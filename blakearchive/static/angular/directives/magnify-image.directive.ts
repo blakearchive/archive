@@ -204,12 +204,28 @@ export class MagnifyImageDirective implements OnInit, OnDestroy {
   }
 }
 
-/** The width an element is laid out at, in pixels (not changed by a CSS rotation). */
+/**
+ * The width of an element's content in pixels, without padding and border and
+ * not changed by a CSS rotation (jQuery's .width()). The image in the object
+ * viewer has a border, which is not part of the picture.
+ */
 function width(element: HTMLElement): number {
-  return parseFloat(getComputedStyle(element).width) || 0;
+  const styles = getComputedStyle(element);
+  let value = parseFloat(styles.width) || 0;
+  if (styles.boxSizing === 'border-box') {
+    value -= (parseFloat(styles.paddingLeft) || 0) + (parseFloat(styles.paddingRight) || 0) +
+      (parseFloat(styles.borderLeftWidth) || 0) + (parseFloat(styles.borderRightWidth) || 0);
+  }
+  return value;
 }
 
-/** The height an element is laid out at, in pixels (not changed by a CSS rotation). */
+/** The height of an element's content in pixels: see width(). */
 function height(element: HTMLElement): number {
-  return parseFloat(getComputedStyle(element).height) || 0;
+  const styles = getComputedStyle(element);
+  let value = parseFloat(styles.height) || 0;
+  if (styles.boxSizing === 'border-box') {
+    value -= (parseFloat(styles.paddingTop) || 0) + (parseFloat(styles.paddingBottom) || 0) +
+      (parseFloat(styles.borderTopWidth) || 0) + (parseFloat(styles.borderBottomWidth) || 0);
+  }
+  return value;
 }
