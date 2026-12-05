@@ -1,562 +1,413 @@
-import { Component, OnInit, OnDestroy, ViewChild, ElementRef } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { Subject, fromEvent } from 'rxjs';
-import { takeUntil } from 'rxjs/operators';
+import { AfterViewInit, Component, ElementRef, NgZone, OnDestroy, SecurityContext, ViewChild } from '@angular/core';
+import { DomSanitizer } from '@angular/platform-browser';
+import { fabric } from 'fabric';
+import { TooltipDirective } from '../directives/tooltip.directive';
 import { LightboxService } from '../services/lightbox.service';
+import { StaticModalService } from '../services/static-modal.service';
 
-export interface LightboxImage {
-  id?: number;
-  url: string;
-  title?: string;
-  caption?: string;
-  alt?: string;
-}
-
+/**
+ * The lightbox (/lightbox, AngularJS LightboxController), which opens in a
+ * window of its own from the counter in the banner. The images the visitor
+ * collected with "Add To Lightbox" are laid out on one large canvas, where
+ * they can be dragged, resized and rotated to compare them. The buttons in the
+ * banner crop the selected image (in the cropper window), remove it, save the
+ * arrangement to a file and load it again.
+ *
+ * The canvas is a fabric.js canvas. AngularJS reached it through the
+ * angular-fabric library (js/angular-fabric: the `fabric` directive on the
+ * <canvas> and the Fabric, FabricCanvas and FabricDirtyStatus services), most
+ * of which is about editing text and shapes. What the lightbox used of it is
+ * in createCanvas() below.
+ *
+ * The window is told about new images by the other windows through
+ * localStorage (see LightboxService). Removing an image here only takes it off
+ * the canvas; the collection itself is emptied with the X in the main window's
+ * banner. Like the AngularJS page, the canvas takes the size the window has
+ * when the page loads and keeps it.
+ */
 @Component({
   selector: 'app-lightbox',
   standalone: true,
-  imports: [CommonModule],
-  template: `
-    <div class="lightbox-container">
-      <!-- Canvas area -->
-      <div class="canvas-container">
-        <canvas 
-          #fabricCanvas
-          class="fabric-canvas"
-          width="800" 
-          height="600"
-        ></canvas>
-        
-        <!-- Loading indicator -->
-        <div *ngIf="loading" class="loading-overlay">
-          <p>Loading images...</p>
-        </div>
-      </div>
+  imports: [TooltipDirective],
+  // The template is the AngularJS one, white space included.
+  preserveWhitespaces: true,
+  template: `<nav class="navbar navbar-default navbar-fixed-top">
+	<div class="container-fluid site-header-container">
+			<!-- Brand and toggle get grouped for better mobile display -->
+			<div class="navbar-header">
+					<button type="button" class="navbar-toggle collapsed" data-toggle="collapse" data-target="#bs-example-navbar-collapse-1" aria-expanded="false">
+							<span class="sr-only">Toggle navigation</span>
+							<span class="icon-bar"></span>
+							<span class="icon-bar"></span>
+							<span class="icon-bar"></span>
+					</button>
+					<a class="navbar-brand" href="https://www.blakearchive.org" target="_blank">
+					<span style="margin-left:15px" class="name">The William Blake Archive</span>
+					<span class="sig" ></span></a>
 
-      <!-- Control toolbar -->
-      <div class="toolbar">
-        <button 
-          type="button"
-          class="btn btn-primary"
-          [disabled]="!hasSelectedImage"
-          (click)="cropImage()"
-          id="lb-crop-btn"
-        >
-          Crop
-        </button>
-        
-        <button 
-          type="button"
-          class="btn btn-danger"
-          [disabled]="!hasSelectedImage"
-          (click)="deleteImage()"
-          id="lb-trash-btn"
-        >
-          Delete
-        </button>
-        
-        <button 
-          type="button"
-          class="btn btn-info"
-          (click)="toggleCaption()"
-          id="lb-info-btn"
-        >
-          {{ showCaption ? 'Hide' : 'Show' }} Caption
-        </button>
-        
-        <button 
-          type="button"
-          class="btn btn-success"
-          (click)="saveLayout()"
-          id="lb-save-btn"
-        >
-          Save
-        </button>
-        
-        <button 
-          type="button"
-          class="btn btn-secondary"
-          (click)="loadLayout()"
-          id="lb-load-btn"
-        >
-          Load
-        </button>
-        
-        <button 
-          type="button"
-          class="btn btn-warning"
-          (click)="clearCanvas()"
-          id="lb-clear-btn"
-        >
-          Clear
-        </button>
-        
-        <button 
-          type="button"
-          class="btn btn-light"
-          (click)="showHelp()"
-          id="lb-help"
-        >
-          Help
-        </button>
-      </div>
+			</div>
 
-      <!-- Image gallery -->
-      <div class="image-gallery" *ngIf="images.length > 0">
-        <h3>Cart Items ({{ images.length }})</h3>
-        <div class="image-grid">
-          <div 
-            class="image-item"
-            *ngFor="let image of images; trackBy: trackByImage"
-            (click)="selectImage(image)"
-            [class.selected]="selectedImage?.id === image.id"
-          >
-            <img [src]="image.url" [alt]="image.alt || image.title" />
-            <div class="image-info" *ngIf="showCaption">
-              <p>{{ image.title }}</p>
-              <small>{{ image.caption }}</small>
-            </div>
-          </div>
-        </div>
-      </div>
+			<div class="collapse navbar-collapse" style="text-align: center">
+					<!-- Center Title -->
+					<div class="object-view-menu hidden-xs hidden-sm" style="padding-right:15px">
+							<span class="worktitle" style="padding: 19px;">
+									<span>
+											<a style="color:white;">Lightbox</a>
 
-      <!-- Caption display -->
-      <div id="caption" class="caption" [style.display]="showCaption && focusedImage ? 'block' : 'none'">
-        {{ focusedImage?.alt }}
-      </div>
+									</span>
+							</span>
 
-      <!-- Hidden file input for loading -->
-      <input 
-        type="file" 
-        id="loadfile" 
-        style="display: none" 
-        accept=".json"
-        (change)="onFileSelected($event)"
-      />
-      
-      <!-- Hidden download anchor -->
-      <a id="saver" style="display: none"></a>
-    </div>
-  `,
-  styles: [`
-    .lightbox-container {
-      position: relative;
-      min-height: 100vh;
-      background: #2c3e50;
-      color: white;
-      overflow: hidden;
-    }
-    
-    .canvas-container {
-      position: relative;
-      width: 100%;
-      height: 70vh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    
-    .fabric-canvas {
-      border: 1px solid #34495e;
-      background: white;
-      cursor: crosshair;
-    }
-    
-    .loading-overlay {
-      position: absolute;
-      top: 0;
-      left: 0;
-      right: 0;
-      bottom: 0;
-      background: rgba(0, 0, 0, 0.8);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: white;
-      font-size: 18px;
-    }
-    
-    .toolbar {
-      position: fixed;
-      bottom: 0;
-      left: 0;
-      right: 0;
-      background: rgba(0, 0, 0, 0.9);
-      padding: 15px;
-      display: flex;
-      gap: 10px;
-      flex-wrap: wrap;
-      justify-content: center;
-    }
-    
-    .btn {
-      padding: 10px 20px;
-      border: none;
-      border-radius: 5px;
-      cursor: pointer;
-      font-size: 14px;
-      font-weight: bold;
-      transition: all 0.2s ease;
-    }
-    
-    .btn:disabled {
-      opacity: 0.5;
-      cursor: not-allowed;
-    }
-    
-    .btn-primary { background: #3498db; color: white; }
-    .btn-danger { background: #e74c3c; color: white; }
-    .btn-info { background: #17a2b8; color: white; }
-    .btn-success { background: #28a745; color: white; }
-    .btn-secondary { background: #6c757d; color: white; }
-    .btn-warning { background: #ffc107; color: black; }
-    .btn-light { background: #f8f9fa; color: black; }
-    
-    .image-gallery {
-      position: fixed;
-      right: 0;
-      top: 0;
-      width: 300px;
-      height: 100vh;
-      background: rgba(0, 0, 0, 0.9);
-      padding: 20px;
-      overflow-y: auto;
-      z-index: 1000;
-    }
-    
-    .image-gallery h3 {
-      margin-bottom: 20px;
-      color: #ecf0f1;
-    }
-    
-    .image-grid {
-      display: grid;
-      grid-template-columns: 1fr;
-      gap: 15px;
-    }
-    
-    .image-item {
-      background: #34495e;
-      border-radius: 8px;
-      padding: 10px;
-      cursor: pointer;
-      transition: all 0.2s ease;
-    }
-    
-    .image-item:hover {
-      background: #4a5f7a;
-      transform: translateY(-2px);
-    }
-    
-    .image-item.selected {
-      border: 2px solid #3498db;
-      background: #4a5f7a;
-    }
-    
-    .image-item img {
-      width: 100%;
-      height: 120px;
-      object-fit: cover;
-      border-radius: 4px;
-    }
-    
-    .image-info {
-      margin-top: 10px;
-    }
-    
-    .image-info p {
-      font-size: 14px;
-      margin: 5px 0;
-      font-weight: bold;
-    }
-    
-    .image-info small {
-      font-size: 12px;
-      color: #bdc3c7;
-    }
-    
-    .caption {
-      position: fixed;
-      bottom: 100px;
-      left: 20px;
-      background: rgba(0, 0, 0, 0.8);
-      color: white;
-      padding: 10px 15px;
-      border-radius: 5px;
-      max-width: 300px;
-      font-size: 14px;
-      z-index: 1001;
-    }
-  `]
+					</div>
+					<!--light box ui "buttons" -->
+					<ul class="nav nav-pills navbar-right" style="position:absolute;right:1px;top:6px;padding-right:15px;">
+						<li tooltip="Crop the selected image" tooltip-placement="bottom" class="black-tooltip-arrow"><a href="#" id="lb-crop-btn" #cropButton class="btn btn-lbox" (click)="cropButtonClicked()"><span class="glyphicon glyphicon-pencil" aria-hidden="true"></span></a></li>
+						<li tooltip="Remove the selected image" tooltip-placement="bottom" class="black-tooltip-arrow"><a href="#" id="lb-trash-btn" #trashButton class="btn btn-lbox" (click)="trashButtonClicked()"><span class="glyphicon glyphicon-trash" aria-hidden="true"></span></a></li>
+						<li tooltip="Save the lightbox session (best used with Safari or Firefox)" tooltip-placement="bottom" class="black-tooltip-arrow"><a href="#" id="lb-save-btn" class="btn btn-lbox" (click)="saveButtonClicked()"><span class="glyphicon glyphicon-save" aria-hidden="true"></span></a></li>
+						<li tooltip="Restore a lightbox session" tooltip-placement="bottom" class="black-tooltip-arrow"><a href="#" id="lb-load-btn" class="btn btn-lbox" (click)="loadButtonClicked()"><span class="glyphicon glyphicon-open" aria-hidden="true"></span></a></li>
+						<li>
+						<button id="lb-help" tooltip="Help" tooltip-placement="bottom" style="background-color:rgb(61, 61, 60); color:#e9bc47; margin-top: 2px; height: 35px; width: 46px;" 		class="btn btn-gr-selection black-tooltip-arrow" (click)="helpButtonClicked()">
+            					<span class="gr-abbreviation">?</span>
+        				</button>
+        				</li>
+					</ul>
+			</div>
+	</div>
+</nav>
+<div class='fabric-container' [attr.style]="'top:40;'">
+	<canvas id="lightbox" #canvasElement fabric='fabric'></canvas>
+</div>
+<div id="loader" style="display:none">
+	<input name="Load" id="loadfile" #loadFile type="file" (change)="loadFileSelected()"/>
+</div>
+<div id="caption" #caption style="text-align:center;position:fixed;bottom:0px;width:100%;background-color:black;color:white;">
+
+</div>
+<a style="display:none" id="saver" #saver></a>
+`
 })
-export class LightboxComponent implements OnInit, OnDestroy {
-  @ViewChild('fabricCanvas', { static: true }) canvasRef!: ElementRef<HTMLCanvasElement>;
+export class LightboxComponent implements AfterViewInit, OnDestroy {
+  @ViewChild('canvasElement') private canvasElement!: ElementRef<HTMLCanvasElement>;
+  @ViewChild('cropButton') private cropButton!: ElementRef<HTMLElement>;
+  @ViewChild('trashButton') private trashButton!: ElementRef<HTMLElement>;
+  @ViewChild('loadFile') private loadFile!: ElementRef<HTMLInputElement>;
+  @ViewChild('caption') private caption!: ElementRef<HTMLElement>;
+  @ViewChild('saver') private saver!: ElementRef<HTMLAnchorElement>;
 
-  images: LightboxImage[] = [];
-  selectedImage: LightboxImage | null = null;
-  focusedImage: LightboxImage | null = null;
-  showCaption: boolean = true;
-  loading: boolean = false;
-  hasSelectedImage: boolean = false;
+  /** The fabric.js canvas. */
+  canvas: any;
 
-  private destroy$ = new Subject<void>();
-  private canvas?: HTMLCanvasElement;
-  private ctx?: CanvasRenderingContext2D;
+  /** The height of the tallest image laid out so far; a row of images is this high. */
+  maxHeight = 0;
 
-  constructor(private lightboxService: LightboxService) {}
+  /** The image under the mouse, whose caption is showing. */
+  focusedImage: any = null;
 
-  ngOnInit(): void {
-    this.initializeCanvas();
-    this.loadCartItems();
-    this.setupStorageListener();
+  /** The visitor has selected or changed something since the page loaded. */
+  private dirty = false;
+
+  constructor(
+    private lightbox: LightboxService,
+    private modal: StaticModalService,
+    private sanitizer: DomSanitizer,
+    private zone: NgZone
+  ) {}
+
+  ngAfterViewInit(): void {
+    // fabric listens to every movement of the mouse over the canvas. Nothing
+    // it does changes what Angular displays (the buttons and the caption are
+    // updated directly, as AngularJS did), so it is kept out of Angular's zone.
+    this.zone.runOutsideAngular(() => this.createCanvas());
+    this.init();
   }
 
   ngOnDestroy(): void {
-    this.destroy$.next();
-    this.destroy$.complete();
+    window.removeEventListener('storage', this.onStorage, false);
+    window.onbeforeunload = null;
+    this.canvas?.dispose();
   }
 
   /**
-   * Initialize canvas
+   * Turns the <canvas> into a fabric canvas, set up as angular-fabric set it
+   * up for the lightbox: a white canvas the size of the window, on which only
+   * single objects can be selected.
    */
-  private initializeCanvas(): void {
-    this.canvas = this.canvasRef.nativeElement;
-    this.ctx = this.canvas.getContext('2d')!;
-    
-    // Set canvas size to window size
-    this.resizeCanvas();
-    
-    // Listen for window resize
-    fromEvent(window, 'resize')
-      .pipe(takeUntil(this.destroy$))
-      .subscribe(() => this.resizeCanvas());
-  }
+  private createCanvas(): void {
+    // angular-fabric FabricCanvas.createCanvas(): the element gets a new id.
+    const element = this.canvasElement.nativeElement;
+    element.id = 'fabric-canvas-' + Math.floor(Math.random() * 10000);
+    const canvas = this.canvas = new fabric.Canvas(element);
 
-  /**
-   * Resize canvas to fit window
-   */
-  private resizeCanvas(): void {
-    if (!this.canvas) return;
-    
-    const container = this.canvas.parentElement!;
-    this.canvas.width = container.clientWidth - 40;
-    this.canvas.height = container.clientHeight - 40;
-  }
+    // angular-fabric Fabric.init().
+    canvas.setBackgroundColor('#ffffff');
+    canvas.selection = false; // no selecting several objects by dragging a box around them
 
-  /**
-   * Load items from cart
-   */
-  private loadCartItems(): void {
-    this.loading = true;
-    
-    this.lightboxService.listCartItems().subscribe({
-      next: (items) => {
-        this.images = items.map((item, index) => ({
-          id: index,
-          url: item.url,
-          title: item.title,
-          caption: item.caption,
-          alt: `${item.title}: ${item.caption}`
-        }));
-        this.loading = false;
-      },
-      error: (error) => {
-        console.error('Error loading cart items:', error);
-        this.loading = false;
+    // The handles on a selected object.
+    fabric.Object.prototype.transparentCorners = false;
+    fabric.Object.prototype.rotatingPointOffset = 25;
+    fabric.Object.prototype.padding = 0;
+
+    // The mouse's position is worked out from where the canvas is on the
+    // page, which changes when the page is scrolled.
+    canvas.on('after:render', () => canvas.calcOffset());
+
+    // Once the visitor has selected or changed something, leaving the page
+    // asks first (angular-fabric FabricDirtyStatus).
+    canvas.on('object:selected', () => setTimeout(() => (this.dirty = true)));
+    canvas.on('object:modified', () => setTimeout(() => (this.dirty = true)));
+    window.onbeforeunload = () => {
+      if (this.dirty) {
+        return "Oops! You have unsaved changes.\n\nPlease save before leaving so you don't lose any work.";
       }
-    });
-  }
-
-  /**
-   * Set up storage listener for new cart items
-   */
-  private setupStorageListener(): void {
-    fromEvent(window, 'storage')
-      .pipe(takeUntil(this.destroy$))
-      .subscribe((event: any) => {
-        if (event.key === 'cart-item-added' && event.newValue) {
-          console.log('New item added to cart:', event.newValue);
-          this.loadCartItems(); // Reload cart items
-        } else if (event.key === 'image-cropped-indicator' && event.newValue !== event.oldValue) {
-          console.log('Image was cropped');
-          this.handleCroppedImage();
-        }
-      });
-  }
-
-  /**
-   * Handle cropped image
-   */
-  private handleCroppedImage(): void {
-    this.lightboxService.getCroppedImage().subscribe({
-      next: (cropped) => {
-        if (cropped) {
-          const newImage: LightboxImage = {
-            id: this.images.length,
-            url: cropped.url || '',
-            title: 'Cropped Image',
-            caption: cropped.fullCaption || '',
-            alt: cropped.fullCaption || 'Cropped image'
-          };
-          this.addImageToCanvas(newImage);
-        }
-      },
-      error: (error) => console.error('Error getting cropped image:', error)
-    });
-  }
-
-  /**
-   * Add image to canvas
-   */
-  private addImageToCanvas(image: LightboxImage): void {
-    if (!this.canvas || !this.ctx) return;
-
-    const img = new Image();
-    img.onload = () => {
-      const maxWidth = this.canvas!.width / 3;
-      const scale = maxWidth / img.width;
-      const scaledHeight = img.height * scale;
-
-      // Simple placement - center the image
-      const x = (this.canvas!.width - maxWidth) / 2;
-      const y = (this.canvas!.height - scaledHeight) / 2;
-
-      this.ctx!.drawImage(img, x, y, maxWidth, scaledHeight);
+      return undefined;
     };
-    img.src = image.url;
+
+    // Initial canvas size is the window size.
+    canvas.originalWidth = window.innerWidth;
+    canvas.setWidth(window.innerWidth);
+    canvas.originalHeight = window.innerHeight;
+    canvas.setHeight(window.innerHeight);
+    canvas.calcOffset();
+    canvas.renderAll();
+
+    canvas.on('object:selected', () => this.handleObjectSelected());
+    canvas.on('mouse:up', () => this.handleCanvasClicked());
+    canvas.on('mouse:over', (evt: any) => this.handleMouseOver(evt));
+    canvas.on('mouse:out', (evt: any) => this.handleMouseOut(evt));
+  }
+
+  /** Starts listening to the other windows and puts the collected images on the canvas. */
+  private init(): void {
+    window.addEventListener('storage', this.onStorage, false);
+
+    this.lightbox.listCartItems().subscribe(data => {
+      let idx = 0;
+      const cartLen = data.length;
+      data.forEach(item => {
+        this.addImageMyWay({
+          imageIdx: idx++,
+          imageURL: item.url,
+          imageCaption: item.title + ': ' + item.caption,
+          cartLen: cartLen
+        });
+      });
+    });
   }
 
   /**
-   * Select an image
+   * The other windows report what they have done by setting a value in
+   * localStorage (the 'storage' event is only sent to the other windows of
+   * the site, not to the one that set the value).
    */
-  selectImage(image: LightboxImage): void {
-    this.selectedImage = image;
-    this.hasSelectedImage = true;
-    this.focusedImage = image;
-    
-    // Add to canvas
-    this.addImageToCanvas(image);
+  private onStorage = (e: StorageEvent): void => {
+    if (e.key == 'cart-item-added') {
+      if (e.newValue != null) {
+        // An image was added in the main window: it is the last in the list.
+        this.lightbox.listCartItems().subscribe(data => {
+          const item = data[data.length - 1];
+          if (item) {
+            this.addImageOnTheFly({
+              imageURL: item.url,
+              imageCaption: item.title + ': ' + item.caption
+            });
+          }
+        });
+      }
+    } else if (e.key == 'image-cropped-indicator') {
+      if (e.newValue != e.oldValue) {
+        // The cropper window has stored its result.
+        this.lightbox.getCroppedImage().subscribe(cropped => {
+          if (cropped) {
+            this.addImageOnTheFly({
+              imageURL: cropped.url,
+              imageCaption: cropped.fullCaption
+            });
+          }
+        });
+      }
+    }
+  };
+
+  // ===================================================================
+  // Loading images onto the canvas
+  // ===================================================================
+
+  /** The width images are given when the page loads: up to four fill the window, with room for one more. */
+  determineLoadingWidth(itemsCount: number, containerWidth: number): number {
+    let divisor = 4;
+    if (itemsCount <= 4) divisor = itemsCount;
+    if (divisor < 1) divisor = 1;
+    return containerWidth / (divisor + 1);
   }
 
   /**
-   * Crop selected image
+   * Adds one of the collected images when the page loads, placing it by its
+   * position in the list: rows of five, side by side. A row is as high as the
+   * tallest image that has arrived so far (the images arrive in any order).
    */
-  cropImage(): void {
-    if (!this.selectedImage) return;
+  addImageMyWay(options: { imageIdx: number; imageURL: string; imageCaption: string; cartLen: number }): void {
+    const sensibleWidth = Math.floor(this.determineLoadingWidth(options.cartLen, window.innerWidth));
 
-    this.lightboxService.setImageToCrop({
-      url: this.selectedImage.url,
-      fullCaption: this.selectedImage.alt || this.selectedImage.title || ''
+    this.zone.runOutsideAngular(() => {
+      fabric.Image.fromURL(options.imageURL, (image: any) => {
+        const scale = sensibleWidth / image.width;
+        const scaledHeight = image.height * scale;
+
+        if (scaledHeight > this.maxHeight) {
+          // the next row is governed as a multiple of the scaled max height
+          this.maxHeight = scaledHeight;
+        }
+        const rowNum = Math.floor(options.imageIdx / 5);
+        const colNum = options.imageIdx % 5;
+
+        image.top = this.maxHeight * rowNum;
+        image.left = sensibleWidth * colNum;
+        image.scaleToWidth(sensibleWidth);
+        image.lockUniScaling = true; // resizing keeps the image's proportions
+
+        this.canvas.add(image.set({ alt: options.imageCaption }));
+      });
+    });
+  }
+
+  /** Adds an image that arrives while the lightbox is open (just added, or just cropped): top left, on top of the others. */
+  addImageOnTheFly(options: { imageURL: string; imageCaption: string }): void {
+    this.zone.runOutsideAngular(() => {
+      fabric.Image.fromURL(options.imageURL, (image: any) => {
+        const sensibleWidth = window.innerWidth / 3.5;
+        const scale = sensibleWidth / image.width;
+        const scaledHeight = image.height * scale;
+
+        if (scaledHeight > this.maxHeight) {
+          this.maxHeight = scaledHeight;
+        }
+
+        image.scaleToWidth(sensibleWidth);
+        image.lockUniScaling = true;
+        // As in AngularJS: an image that is not on a canvas yet cannot be
+        // centred on it, so this leaves it at the top left.
+        image.center();
+
+        this.canvas.add(image.set({ alt: options.imageCaption }));
+      });
+    });
+  }
+
+  // ===================================================================
+  // What happens on the canvas
+  // ===================================================================
+
+  /** An image was selected: the crop and remove buttons apply to it, and it comes to the front. */
+  private handleObjectSelected(): void {
+    const img = this.canvas.getActiveObject();
+    if (img != null) {
+      this.enableCropControls();
+      img.bringToFront();
+    }
+  }
+
+  /** A click that leaves nothing selected. */
+  private handleCanvasClicked(): void {
+    if (this.canvas.getActiveObject() == null) {
+      this.disableCropControls();
+    }
+  }
+
+  /** The caption of the image under the mouse is shown at the foot of the window. */
+  private handleMouseOver(evt: any): void {
+    const t = evt.target;
+    if (t instanceof fabric.Image) {
+      this.focusedImage = t;
+      const caption = this.caption.nativeElement;
+      // Captions come from the Archive's data and may contain markup (a
+      // title in italics). They can also come from a file the visitor loads,
+      // so anything that could run is removed.
+      caption.innerHTML = this.sanitizer.sanitize(SecurityContext.HTML, (t as any).alt ?? '') || '';
+      caption.style.display = 'block';
+    }
+  }
+
+  private handleMouseOut(evt: any): void {
+    if (evt.target instanceof fabric.Image) {
+      this.focusedImage = null;
+      this.caption.nativeElement.style.display = 'none';
+    }
+  }
+
+  // Disabling the crop and remove buttons is a matter of Bootstrap's class.
+  private disableCropControls(): void {
+    this.cropButton.nativeElement.classList.add('disabled');
+    this.trashButton.nativeElement.classList.add('disabled');
+  }
+
+  private enableCropControls(): void {
+    this.cropButton.nativeElement.classList.remove('disabled');
+    this.trashButton.nativeElement.classList.remove('disabled');
+  }
+
+  // ===================================================================
+  // The buttons in the banner
+  // ===================================================================
+
+  /** Hands the selected image to the cropper, which opens in a window of its own. */
+  cropButtonClicked(): void {
+    const ao = this.canvas.getActiveObject();
+    if (!ao) {
+      return; // nothing is selected (the buttons only look disabled after the first click on the canvas)
+    }
+
+    this.lightbox.setImageToCrop({
+      url: ao.getSrc(),
+      fullCaption: ao.alt
     });
 
-    // Open cropper window
+    // The cropper reads the image from the database; the last part of the address is not used.
     window.open('/cropper/crop', '_blank', 'toolbar=no,scrollbars=yes,resizable=yes,width=1200,height=800');
   }
 
-  /**
-   * Delete selected image
-   */
-  deleteImage(): void {
-    if (!this.selectedImage) return;
-
-    // Remove from images array
-    const index = this.images.findIndex(img => img.id === this.selectedImage!.id);
-    if (index > -1) {
-      this.images.splice(index, 1);
+  /** Takes the selected image off the canvas. It stays in the visitor's collection. */
+  trashButtonClicked(): void {
+    const ao = this.canvas.getActiveObject();
+    if (!ao) {
+      return;
     }
+    ao.remove();
+    this.disableCropControls();
+  }
 
-    // Clear selection
-    this.selectedImage = null;
-    this.hasSelectedImage = false;
-    this.focusedImage = null;
+  helpButtonClicked(): void {
+    this.modal.open('/static/html/help-lightbox.html');
+  }
 
-    // Clear canvas area where image was
-    if (this.ctx) {
-      this.ctx.clearRect(0, 0, this.canvas!.width, this.canvas!.height);
+  /** Downloads the arrangement (the images, their places, sizes and captions) as lightbox.json. */
+  saveButtonClicked(): void {
+    const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(this.canvas.toDatalessJSON(['alt'])));
+    const dlAnchorElem = this.saver.nativeElement;
+    dlAnchorElem.setAttribute('href', dataStr);
+    dlAnchorElem.setAttribute('download', 'lightbox.json');
+    dlAnchorElem.click();
+  }
+
+  /** Opens the browser's file dialog, through the hidden file input; loadFileSelected() follows. */
+  loadButtonClicked(): void {
+    this.loadFile.nativeElement.click();
+  }
+
+  /** Replaces what is on the canvas with the arrangement in the chosen file. */
+  loadFileSelected(): void {
+    const file = this.loadFile.nativeElement.files?.[0];
+    if (!file) {
+      return;
     }
-  }
-
-  /**
-   * Toggle caption display
-   */
-  toggleCaption(): void {
-    this.showCaption = !this.showCaption;
-  }
-
-  /**
-   * Save canvas layout
-   */
-  saveLayout(): void {
-    if (!this.canvas) return;
-
-    // Create download data
-    const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify({
-      images: this.images,
-      canvasSize: { width: this.canvas.width, height: this.canvas.height },
-      timestamp: new Date().toISOString()
-    }));
-
-    const downloadAnchor = document.getElementById('saver') as HTMLAnchorElement;
-    downloadAnchor.setAttribute("href", dataStr);
-    downloadAnchor.setAttribute("download", "lightbox.json");
-    downloadAnchor.click();
-  }
-
-  /**
-   * Load canvas layout
-   */
-  loadLayout(): void {
-    const fileInput = document.getElementById('loadfile') as HTMLInputElement;
-    fileInput.click();
-  }
-
-  /**
-   * Handle file selection
-   */
-  onFileSelected(event: Event): void {
-    const target = event.target as HTMLInputElement;
-    const file = target.files?.[0];
-    
-    if (!file) return;
 
     const reader = new FileReader();
-    reader.onload = (e) => {
-      try {
-        const data = JSON.parse(e.target?.result as string);
-        if (data.images) {
-          this.images = data.images;
-        }
-      } catch (error) {
-        console.error('Error loading layout:', error);
-      }
-    };
+    reader.addEventListener('load', () => {
+      const canvas = this.canvas;
+      this.zone.runOutsideAngular(() => {
+        canvas.loadFromJSON(reader.result, canvas.renderAll.bind(canvas), (o: any, object: any) => {
+          object.lockUniScaling = true;
+        });
+      });
+    }, false);
     reader.readAsText(file);
-  }
-
-  /**
-   * Clear canvas
-   */
-  clearCanvas(): void {
-    if (this.ctx) {
-      this.ctx.clearRect(0, 0, this.canvas!.width, this.canvas!.height);
-    }
-    this.selectedImage = null;
-    this.hasSelectedImage = false;
-    this.focusedImage = null;
-  }
-
-  /**
-   * Show help modal
-   */
-  showHelp(): void {
-    // TODO: Implement help modal
-    alert('Lightbox Help:\n\n1. Select images from the cart panel\n2. Use toolbar to crop, delete, or manipulate images\n3. Save/load your canvas layouts\n4. Toggle captions on/off');
-  }
-
-  /**
-   * Track by function for image rendering
-   */
-  trackByImage(index: number, image: LightboxImage): any {
-    return image.id || index;
   }
 }

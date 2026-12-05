@@ -1,315 +1,145 @@
-import { Component, OnInit, OnDestroy } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { ActivatedRoute } from '@angular/router';
-import { Subject } from 'rxjs';
-import { takeUntil } from 'rxjs/operators';
+import { Component, ElementRef, NgZone, OnDestroy, OnInit, ViewChild } from '@angular/core';
+import { TooltipDirective } from '../directives/tooltip.directive';
 import { LightboxService } from '../services/lightbox.service';
 
+/**
+ * The cropper (/cropper/crop, AngularJS CropperController): a window the
+ * lightbox opens for the image selected there. The visitor moves and zooms the
+ * image under a crop box, and the button in the banner hands the part inside
+ * the box back to the lightbox and closes the window.
+ *
+ * The image and its caption do not come from the address (its last part is
+ * not used) but from the database, where the lightbox left them, and the
+ * result goes back the same way (see LightboxService).
+ *
+ * The cropping itself is done by Cropper.js, which is not part of the
+ * application's bundle: html/lightbox.html, the page this window is served
+ * with, loads it and its stylesheet.
+ */
 @Component({
   selector: 'app-cropper',
   standalone: true,
-  imports: [CommonModule],
-  template: `
-    <div class="cropper-container">
-      <div class="cropper-header">
-        <h1>Image Cropper</h1>
-        <button type="button" class="close-btn" (click)="closeWindow()">
-          ×
-        </button>
-      </div>
-      
-      <div class="cropper-content">
-        <div *ngIf="imageUrl" class="image-container">
-          <img 
-            [src]="imageUrl" 
-            [alt]="imageCaption"
-            class="crop-image"
-            #cropImage
-          />
-        </div>
-        
-        <div *ngIf="!imageUrl" class="no-image">
-          <p>No image selected for cropping</p>
-        </div>
-      </div>
-      
-      <div class="cropper-controls">
-        <button 
-          type="button" 
-          class="btn btn-primary"
-          [disabled]="!imageUrl"
-          (click)="cropImage()"
-        >
-          Crop Image
-        </button>
-        
-        <button 
-          type="button" 
-          class="btn btn-secondary"
-          (click)="resetCrop()"
-          [disabled]="!imageUrl"
-        >
-          Reset
-        </button>
-        
-        <button 
-          type="button" 
-          class="btn btn-success"
-          [disabled]="!croppedData"
-          (click)="saveCroppedImage()"
-        >
-          Save Cropped Image
-        </button>
-        
-        <button 
-          type="button" 
-          class="btn btn-light"
-          (click)="closeWindow()"
-        >
-          Cancel
-        </button>
-      </div>
-      
-      <div class="crop-info" *ngIf="imageCaption">
-        <p><strong>Image Info:</strong> {{ imageCaption }}</p>
-      </div>
-    </div>
-  `,
-  styles: [`
-    .cropper-container {
-      min-height: 100vh;
-      background: #f8f9fa;
-      display: flex;
-      flex-direction: column;
-    }
-    
-    .cropper-header {
-      background: #343a40;
-      color: white;
-      padding: 15px 20px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-    
-    .cropper-header h1 {
-      margin: 0;
-      font-size: 24px;
-    }
-    
-    .close-btn {
-      background: none;
-      border: none;
-      color: white;
-      font-size: 24px;
-      cursor: pointer;
-      padding: 0;
-      width: 30px;
-      height: 30px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    
-    .close-btn:hover {
-      background: rgba(255, 255, 255, 0.1);
-      border-radius: 4px;
-    }
-    
-    .cropper-content {
-      flex: 1;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 20px;
-      min-height: 500px;
-    }
-    
-    .image-container {
-      max-width: 100%;
-      max-height: 100%;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    
-    .crop-image {
-      max-width: 90%;
-      max-height: 70vh;
-      border: 2px solid #007bff;
-      border-radius: 4px;
-      cursor: crosshair;
-    }
-    
-    .no-image {
-      text-align: center;
-      color: #6c757d;
-      font-size: 18px;
-    }
-    
-    .cropper-controls {
-      background: white;
-      border-top: 1px solid #dee2e6;
-      padding: 20px;
-      display: flex;
-      gap: 15px;
-      justify-content: center;
-      flex-wrap: wrap;
-    }
-    
-    .btn {
-      padding: 10px 20px;
-      border: none;
-      border-radius: 4px;
-      cursor: pointer;
-      font-size: 14px;
-      font-weight: 500;
-      transition: all 0.2s ease;
-    }
-    
-    .btn:disabled {
-      opacity: 0.5;
-      cursor: not-allowed;
-    }
-    
-    .btn-primary {
-      background-color: #007bff;
-      color: white;
-    }
-    
-    .btn-secondary {
-      background-color: #6c757d;
-      color: white;
-    }
-    
-    .btn-success {
-      background-color: #28a745;
-      color: white;
-    }
-    
-    .btn-light {
-      background-color: #f8f9fa;
-      color: #495057;
-      border: 1px solid #dee2e6;
-    }
-    
-    .btn:hover:not(:disabled) {
-      transform: translateY(-1px);
-      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-    }
-    
-    .crop-info {
-      background: #e9ecef;
-      padding: 15px 20px;
-      border-top: 1px solid #dee2e6;
-    }
-    
-    .crop-info p {
-      margin: 0;
-      color: #495057;
-    }
-  `]
+  imports: [TooltipDirective],
+  // The template is the AngularJS one, white space included.
+  preserveWhitespaces: true,
+  template: `<nav class="navbar navbar-default navbar-fixed-top">
+	<div class="container-fluid site-header-container">
+			<!-- Brand and toggle get grouped for better mobile display -->
+			<div class="navbar-header">
+					<button type="button" class="navbar-toggle collapsed" data-toggle="collapse" data-target="#bs-example-navbar-collapse-1" aria-expanded="false">
+							<span class="sr-only">Toggle navigation</span>
+							<span class="icon-bar"></span>
+							<span class="icon-bar"></span>
+							<span class="icon-bar"></span>
+					</button>
+					<a class="navbar-brand" href="https://www.blakearchive.org" target="_blank">
+						<span style="margin-left:15px" class="name">The William Blake Archive</span><span class="sig"></span></a>
+
+			</div>
+
+			<div class="collapse navbar-collapse" style="text-align: center">
+					<!-- Center Title -->
+					<div class="object-view-menu hidden-xs hidden-sm" style="padding-right:15px">
+							<span class="worktitle" style="padding: 19px;">
+									<span>
+											<a style="color:white;">Lightbox: Crop</a>
+									</span>
+							</span>
+					</div>
+					<!--light box ui "buttons" -->
+					<ul class="nav nav-pills navbar-right" style="position:absolute;right:1px;top:6px;padding-right:15px;">
+						<li tooltip="Execute the crop" tooltip-placement="left"><a href="#"  id="lb-crop-btn" class="btn btn-lbox black-tooltip-arrow" (click)="cropButtonClicked()">
+              <span class="glyphicon glyphicon-pencil" aria-hidden="true"></span>
+            </a></li>
+
+					</ul>
+
+			</div>
+	</div>
+</nav>
+
+<div id="cropper" class="cropper-container" style="height:800px;">
+  <img id="image" #image [attr.src]="imageToCrop" (load)="init()">
+</div>
+`
 })
 export class CropperComponent implements OnInit, OnDestroy {
-  imageUrl: string | null = null;
-  imageCaption: string = '';
-  croppedData: string | null = null;
+  @ViewChild('image') private imageElement!: ElementRef<HTMLImageElement>;
 
-  private destroy$ = new Subject<void>();
+  /** The Cropper.js object, once the image has loaded. */
+  cropper: any;
+
+  /** The address of the image to crop (a data: URL when it is itself the result of a crop). */
+  imageToCrop: string | null = null;
+  imageToCropCaption: string | undefined;
 
   constructor(
-    private route: ActivatedRoute,
-    private lightboxService: LightboxService
+    private lightbox: LightboxService,
+    private zone: NgZone
   ) {}
 
   ngOnInit(): void {
-    // Load image to crop from service
-    this.loadImageToCrop();
+    this.lightbox.getImageToCrop().subscribe(imageToCrop => {
+      if (!imageToCrop) {
+        return; // the window was not opened from the lightbox
+      }
+      this.imageToCrop = imageToCrop.url;
+      this.imageToCropCaption = imageToCrop.fullCaption;
+    });
   }
 
   ngOnDestroy(): void {
-    this.destroy$.next();
-    this.destroy$.complete();
+    this.cropper?.destroy();
   }
 
   /**
-   * Load image to crop from lightbox service
+   * Starts Cropper.js on the image, which can only be done once the image
+   * has loaded.
    */
-  private loadImageToCrop(): void {
-    this.lightboxService.getImageToCrop().subscribe({
-      next: (imageToCrop) => {
-        if (imageToCrop) {
-          this.imageUrl = imageToCrop.url;
-          this.imageCaption = imageToCrop.fullCaption || imageToCrop.title || '';
-        } else {
-          console.warn('No image to crop found');
+  init(): void {
+    const Cropper = (window as any).Cropper;
+    if (this.cropper) {
+      return;
+    }
+    if (!Cropper) {
+      console.error('Cropper.js is not loaded (see html/lightbox.html): the image cannot be cropped.');
+      return;
+    }
+
+    // Cropper.js follows the mouse; nothing it does changes what Angular displays.
+    this.zone.runOutsideAngular(() => {
+      this.cropper = new Cropper(this.imageElement.nativeElement, {
+        viewMode: 0,
+        autoCropArea: .4,
+        ratio: 1.0,
+        checkOrientation: false,
+        dragMode: 'move', /* crop/move/none - double click to switch on the fly */
+        zoom: (e: any) => {
+          // prevent zooming past 1.0 ratio... i.e.: image's natural size
+          if (e.detail.ratio > 1.0) {
+            this.cropper.zoomTo(1.0);
+            e.preventDefault();
+          }
         }
-      },
-      error: (error) => {
-        console.error('Error loading image to crop:', error);
-      }
+      });
     });
   }
 
-  /**
-   * Perform crop operation (simplified)
-   */
-  cropImage(): void {
-    if (!this.imageUrl) return;
-
-    // TODO: Implement actual cropping logic
-    // For now, just simulate cropping by using the original image
-    this.croppedData = this.imageUrl;
-    
-    console.log('Image cropped (simulated)');
-  }
-
-  /**
-   * Reset crop selection
-   */
-  resetCrop(): void {
-    this.croppedData = null;
-    console.log('Crop reset');
-  }
-
-  /**
-   * Save the cropped image
-   */
-  saveCroppedImage(): void {
-    if (!this.croppedData) return;
+  /** Hands the part of the image inside the crop box to the lightbox. */
+  cropButtonClicked(): void {
+    if (!this.cropper) {
+      return; // the image has not loaded yet
+    }
 
     const croppedImage = {
-      url: this.croppedData,
-      fullCaption: this.imageCaption,
-      title: 'Cropped Image',
-      cropParameters: {
-        x: 0,
-        y: 0,
-        width: 100,
-        height: 100
-      }
+      id: 1,
+      fullCaption: this.imageToCropCaption,
+      url: this.cropper.getCroppedCanvas().toDataURL()
     };
 
-    this.lightboxService.setCroppedImage(croppedImage, window).subscribe({
-      next: () => {
-        console.log('Cropped image saved successfully');
-        
-        // Signal that image was cropped
-        localStorage.setItem('image-cropped-indicator', Date.now().toString());
-        
-        // Close window
-        this.closeWindow();
-      },
-      error: (error) => {
-        console.error('Error saving cropped image:', error);
-      }
-    });
-  }
-
-  /**
-   * Close the cropper window
-   */
-  closeWindow(): void {
-    window.close();
+    // Stored in the database, after which this window closes ...
+    this.lightbox.setCroppedImage(croppedImage, window);
+    // ... and the lightbox window is told to fetch it from there.
+    window.localStorage.setItem('image-cropped-indicator', String(Date.now()));
   }
 }

@@ -46,21 +46,26 @@ export class TooltipDirective implements OnDestroy {
     tip.style.display = 'block';
     host.insertAdjacentElement('afterend', tip);
 
-    const { offsetTop: top, offsetLeft: left, offsetWidth: width, offsetHeight: height } = host;
-    const tipWidth = tip.offsetWidth;
-    const tipHeight = tip.offsetHeight;
-    const centredTop = top + height / 2 - tipHeight / 2;
-    const centredLeft = left + width / 2 - tipWidth / 2;
+    // Placed twice, as ui-bootstrap did: in a narrow container (the single
+    // button of the cropper window) the tooltip is still squeezed at the
+    // origin, and only has its real size once it has been moved out.
+    for (let pass = 0; pass < 2; pass++) {
+      const { offsetTop: top, offsetLeft: left, offsetWidth: width, offsetHeight: height } = host;
+      const tipWidth = tip.offsetWidth;
+      const tipHeight = tip.offsetHeight;
+      const centredTop = top + height / 2 - tipHeight / 2;
+      const centredLeft = left + width / 2 - tipWidth / 2;
 
-    const position = {
-      top: { top: top - tipHeight, left: centredLeft },
-      bottom: { top: top + height, left: centredLeft },
-      left: { top: centredTop, left: left - tipWidth },
-      right: { top: centredTop, left: left + width }
-    }[this.placement];
+      const position = {
+        top: { top: top - tipHeight, left: centredLeft },
+        bottom: { top: top + height, left: centredLeft },
+        left: { top: centredTop, left: left - tipWidth },
+        right: { top: centredTop, left: left + width }
+      }[this.placement];
 
-    tip.style.top = `${position.top}px`;
-    tip.style.left = `${position.left}px`;
+      tip.style.top = `${position.top}px`;
+      tip.style.left = `${position.left}px`;
+    }
     tip.classList.add('in');
     this.tip = tip;
   }
