@@ -12,11 +12,6 @@ import { TextTranscriptionComponent } from './text-transcription.component';
 
 declare const require: any;
 
-// The library the AngularJS site used for ng-sortable (static/js/Sortable/),
-// loaded as it is ("!!": without the build's Babel step, whose output of this
-// file calls itself without end).
-const Sortable = require('!!../../js/Sortable/Sortable.js');
-
 /**
  * The Compare view of a copy page (AngularJS <object-compare>,
  * ObjectCompareController, directives/object-compare/): the object the page is
@@ -163,6 +158,10 @@ export class ObjectComparisonComponent implements OnInit, DoCheck, AfterViewInit
  * Angular moves it and keeps track of its elements.
  */
 export function makeSortable(element: HTMLElement, items: () => any[], zone: NgZone): any {
+  // The library the AngularJS site used for ng-sortable (static/js/Sortable/),
+  // loaded as it is ("!!": without the build's Babel step, whose output of
+  // this file calls itself without end).
+  const Sortable = require('!!../../js/Sortable/Sortable.js');
   let nextSibling: Node | null = null;
 
   return Sortable.create(element, {

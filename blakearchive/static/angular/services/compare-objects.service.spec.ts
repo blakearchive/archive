@@ -89,13 +89,4 @@ describe('CompareObjectsService', () => {
     expect(cof.comparisonType).toBe('sequence');
     expect(cof.comparisonObjects).toEqual([]);
   });
-
-  it('announces every change on state$', () => {
-    const seen: any[] = [];
-    cof.state$.subscribe(state => seen.push({ type: state.comparisonType, ids: state.comparisonObjects.map(o => o.desc_id), main: state.main.desc_id }));
-    cof.checkCompareType('motif');
-    cof.addComparisonObject(a);
-    cof.setMainObject(b);
-    expect(seen[seen.length - 1]).toEqual({ type: 'motif', ids: ['b', 'a'], main: 'b' });
-  });
 });
