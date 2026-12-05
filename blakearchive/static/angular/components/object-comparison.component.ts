@@ -1,390 +1,189 @@
-import { Component, OnInit, OnDestroy } from '@angular/core';
+import { AfterViewInit, Component, DoCheck, ElementRef, NgZone, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Subject } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
+import { ApplicationState, ApplicationStateService } from '../services/application-state.service';
 import { BlakeDataService } from '../services/blake-data.service';
-import { CompareObjectsService, ComparisonObject, ComparisonState } from '../services/compare-objects.service';
-import { ApplicationStateService } from '../services/application-state.service';
-import { DpiSelectorComponent } from './dpi-selector.component';
+import { CompareObjectsService } from '../services/compare-objects.service';
+import { AutoHeightDirective } from '../directives/auto-height.directive';
+import { MagnifyImageDirective } from '../directives/magnify-image.directive';
+import { OvpImageDirective } from '../directives/ovp-image.directive';
+import { TextTranscriptionComponent } from './text-transcription.component';
 
+declare const require: any;
+
+// The library the AngularJS site used for ng-sortable (static/js/Sortable/),
+// loaded as it is ("!!": without the build's Babel step, whose output of this
+// file calls itself without end).
+const Sortable = require('!!../../js/Sortable/Sortable.js');
+
+/**
+ * The Compare view of a copy page (AngularJS <object-compare>,
+ * ObjectCompareController, directives/object-compare/): the object the page is
+ * on and the objects ticked in one of the tabs under it (same matrix, same
+ * production sequence, similar design, matching text), side by side, as
+ * images, transcriptions or both (view.scope, chosen in the banner).
+ *
+ * - Clicking an object makes it the main one (its copy is loaded, the view
+ *   stays); on the "Objects with Matching Text" tab it opens the object in the
+ *   object view instead, as a double click always does.
+ * - On the matching-text tab the passages the objects share
+ *   (bds.fragment_pairs) are highlighted in the transcriptions.
+ * - The objects can be put in another order by dragging them (ng-sortable).
+ *
+ * The objects are CompareObjectsService's: the main object (bds.object) is
+ * put first in the list whenever the selected object changes.
+ */
 @Component({
   selector: 'app-object-comparison',
   standalone: true,
-  imports: [CommonModule, DpiSelectorComponent],
+  imports: [CommonModule, AutoHeightDirective, MagnifyImageDirective, OvpImageDirective, TextTranscriptionComponent],
   template: `
-    <div class="comparison-container" *ngIf="comparisonState">
-      <!-- Comparison Header -->
-      <div class="comparison-header">
-        <div class="comparison-title">
-          <h3>Object Comparison</h3>
-          <div class="comparison-info">
-            <span class="comparison-type">{{ comparisonState.comparisonType | titlecase }}</span>
-            <span class="object-count">
-              {{ comparisonState.comparisonObjects.length + 1 }} objects
-            </span>
-          </div>
-        </div>
-        
-        <div class="comparison-controls">
-          <app-dpi-selector
-            [currentDpi]="currentDpi"
-            (dpiChange)="onDpiChange($event)">
-          </app-dpi-selector>
-          
-          <button 
-            class="btn btn-secondary"
-            (click)="exitComparison()">
-            Exit Comparison
-          </button>
-        </div>
-      </div>
+<!-- compare -->
+<div id="compare" class="scrollbar">
+    <div class="featured-object">
+        <div #sortable class="compare-inner" ng-sortable="{ group: 'o', animation: 150 }">
+            <div class="item" *ngFor="let o of cof.comparisonObjects" [ngClass]="{active:cof.isMain(o)}" (click)="click(o)" (dblclick)="doubleClick(o)">
 
-      <!-- Main Object -->
-      <div class="main-object-section">
-        <h4>Main Object</h4>
-        <div class="object-display main-object" *ngIf="comparisonState.main">
-          <div class="object-image">
-            <img 
-              [src]="getImageUrl(comparisonState.main)"
-              [alt]="comparisonState.main.title || 'Blake Archive Object'"
-              (error)="onImageError($event)"
-              [style.transform]="getImageTransform()"
-            />
-          </div>
-          <div class="object-info">
-            <h5>{{ comparisonState.main.title || 'Untitled' }}</h5>
-            <p class="object-id">{{ comparisonState.main.full_object_id }}</p>
-            <p class="object-date" *ngIf="comparisonState.main.compdate">
-              {{ comparisonState.main.compdate }}
-            </p>
-          </div>
-        </div>
-      </div>
+                <p [ngClass]="{active:cof.isMain(o)}" class="object-title"><a href="/copy/{{o.copy_bad_id}}">{{ o.copy_title }}</a></p>
+                <div class="compare-wrapper flex" auto-height adjust="270" breakpoint="768">
+                    <div class="object-img-container" [ngClass]="{hidden: state.view.scope == 'text'}" ovp-image>
+                        <img src="/images/{{ o.dbi }}.{{dpi}}.jpg" magnify-image>
+                    </div>
+                    <div class="reading-copy" [ngClass]="{hidden: state.view.scope == 'image'}">
+                        <div class="reading-copy-inner">
+                            <app-text-transcription *ngIf="state.selectedTab != '#objects-with-text-matches'" [object]="o"></app-text-transcription>
+                            <app-text-transcription *ngIf="state.selectedTab == '#objects-with-text-matches'"
+                              [object]="o" [highlight]="fragmentPairs()">
 
-      <!-- Comparison Objects Grid -->
-      <div class="comparison-objects-section">
-        <h4>Comparison Objects</h4>
-        <div class="comparison-grid">
-          <div 
-            *ngFor="let object of comparisonState.comparisonObjects; trackBy: trackByObjectId"
-            class="object-display comparison-object">
-            <div class="object-image">
-              <img 
-                [src]="getImageUrl(object)"
-                [alt]="object.title || 'Blake Archive Object'"
-                (error)="onImageError($event)"
-                [style.transform]="getImageTransform()"
-              />
+                            </app-text-transcription>
+
+                        </div>
+                    </div>
+                </div>
+                <p class="object-subtitle text-capitalize"><a href="/copy/{{o.copy_bad_id}}?descId={{o.desc_id}}">{{ o.full_object_id }}, Composed {{ o.copy_composition_date_string }}<span *ngIf="o.copy_print_date_string">; Printed {{ o.copy_print_date_string }}</span>, {{ o.copy_institution }}</a></p>
             </div>
-            <div class="object-info">
-              <h5>{{ object.title || 'Untitled' }}</h5>
-              <p class="object-id">{{ object.full_object_id }}</p>
-              <p class="object-date" *ngIf="object.compdate">
-                {{ object.compdate }}
-              </p>
-              <button 
-                class="btn btn-sm btn-outline-secondary"
-                (click)="removeFromComparison(object)">
-                Remove
-              </button>
-            </div>
-          </div>
         </div>
-      </div>
-
-      <!-- No Comparison Objects Message -->
-      <div class="no-objects" *ngIf="comparisonState.comparisonObjects.length === 0">
-        <p>No objects selected for comparison.</p>
-        <p>Use the comparison tools to add objects.</p>
-      </div>
     </div>
-  `,
-  styles: [`
-    .comparison-container {
-      padding: 20px;
-      background: #fff;
-      min-height: 100vh;
-    }
-
-    .comparison-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding-bottom: 20px;
-      border-bottom: 2px solid #dee2e6;
-      margin-bottom: 30px;
-    }
-
-    .comparison-title h3 {
-      margin: 0 0 5px 0;
-      color: #2c3e50;
-      font-size: 24px;
-      font-weight: 600;
-    }
-
-    .comparison-info {
-      display: flex;
-      gap: 15px;
-    }
-
-    .comparison-type {
-      background: #3498db;
-      color: white;
-      padding: 4px 12px;
-      border-radius: 12px;
-      font-size: 12px;
-      font-weight: 500;
-    }
-
-    .object-count {
-      color: #7f8c8d;
-      font-size: 14px;
-    }
-
-    .comparison-controls {
-      display: flex;
-      align-items: center;
-      gap: 15px;
-    }
-
-    .btn {
-      padding: 8px 16px;
-      border: 1px solid #ddd;
-      border-radius: 4px;
-      background: white;
-      cursor: pointer;
-      font-size: 14px;
-      transition: all 0.2s ease;
-    }
-
-    .btn-secondary {
-      background: #6c757d;
-      border-color: #6c757d;
-      color: white;
-    }
-
-    .btn-secondary:hover {
-      background: #545b62;
-      border-color: #4e555b;
-    }
-
-    .btn-outline-secondary {
-      border-color: #6c757d;
-      color: #6c757d;
-    }
-
-    .btn-outline-secondary:hover {
-      background: #6c757d;
-      color: white;
-    }
-
-    .btn-sm {
-      padding: 4px 8px;
-      font-size: 12px;
-    }
-
-    .main-object-section,
-    .comparison-objects-section {
-      margin-bottom: 40px;
-    }
-
-    .main-object-section h4,
-    .comparison-objects-section h4 {
-      margin: 0 0 20px 0;
-      color: #34495e;
-      font-size: 18px;
-      font-weight: 600;
-      padding-bottom: 10px;
-      border-bottom: 1px solid #ecf0f1;
-    }
-
-    .object-display {
-      background: #f8f9fa;
-      border-radius: 8px;
-      padding: 20px;
-      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-    }
-
-    .main-object {
-      max-width: 600px;
-    }
-
-    .comparison-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-      gap: 20px;
-    }
-
-    .object-image {
-      text-align: center;
-      margin-bottom: 15px;
-      background: white;
-      padding: 15px;
-      border-radius: 6px;
-      border: 1px solid #e9ecef;
-    }
-
-    .object-image img {
-      max-width: 100%;
-      max-height: 300px;
-      height: auto;
-      transition: transform 0.3s ease;
-      cursor: zoom-in;
-    }
-
-    .object-image img:hover {
-      transform: scale(1.05);
-    }
-
-    .object-info {
-      text-align: center;
-    }
-
-    .object-info h5 {
-      margin: 0 0 8px 0;
-      color: #2c3e50;
-      font-size: 16px;
-      font-weight: 600;
-    }
-
-    .object-id {
-      color: #7f8c8d;
-      font-size: 13px;
-      margin: 0 0 5px 0;
-      font-family: 'Courier New', monospace;
-    }
-
-    .object-date {
-      color: #95a5a6;
-      font-size: 12px;
-      margin: 0 0 15px 0;
-      font-style: italic;
-    }
-
-    .no-objects {
-      text-align: center;
-      padding: 60px 20px;
-      color: #7f8c8d;
-      background: #f8f9fa;
-      border-radius: 8px;
-      border: 2px dashed #dee2e6;
-    }
-
-    .no-objects p {
-      margin: 0 0 10px 0;
-      font-size: 16px;
-    }
-
-    .no-objects p:last-child {
-      font-size: 14px;
-      color: #95a5a6;
-    }
-
-    /* Responsive design */
-    @media (max-width: 768px) {
-      .comparison-header {
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 15px;
-      }
-
-      .comparison-controls {
-        width: 100%;
-        justify-content: space-between;
-      }
-
-      .comparison-grid {
-        grid-template-columns: 1fr;
-      }
-
-      .object-image img {
-        max-height: 250px;
-      }
-    }
-  `]
+</div>
+`
 })
-export class ObjectComparisonComponent implements OnInit, OnDestroy {
-  comparisonState: ComparisonState | null = null;
-  currentDpi: string = '100';
-  
+export class ObjectComparisonComponent implements OnInit, DoCheck, AfterViewInit, OnDestroy {
+  @ViewChild('sortable') sortableElement?: ElementRef<HTMLElement>;
+
+  state: ApplicationState;
+
+  /** The selected object last made the main one. */
+  private mainSource: any;
+  private sortable: any;
   private destroy$ = new Subject<void>();
 
   constructor(
-    private blakeDataService: BlakeDataService,
-    private compareObjectsService: CompareObjectsService,
-    private appState: ApplicationStateService
-  ) {}
+    public bds: BlakeDataService,
+    public cof: CompareObjectsService,
+    private appState: ApplicationStateService,
+    private zone: NgZone
+  ) {
+    this.state = this.appState.getCurrentState();
+  }
 
   ngOnInit(): void {
-    // Subscribe to comparison state changes
-    this.compareObjectsService.state$
+    this.appState.updateState({ onWorkPage: false });
+    this.appState.state$
       .pipe(takeUntil(this.destroy$))
-      .subscribe(state => {
-        this.comparisonState = state;
-      });
+      .subscribe(state => (this.state = state));
+  }
+
+  /** The selected object is the main one, first in the list (AngularJS: a watch on bds.object). */
+  ngDoCheck(): void {
+    const object = this.bds.object;
+    if (object !== this.mainSource && object) {
+      this.mainSource = object;
+      this.cof.setMainObject(object);
+    }
+  }
+
+  ngAfterViewInit(): void {
+    const element = this.sortableElement?.nativeElement;
+    if (element) {
+      this.sortable = makeSortable(element, () => this.cof.comparisonObjects, this.zone);
+    }
   }
 
   ngOnDestroy(): void {
+    this.sortable?.destroy();
     this.destroy$.next();
     this.destroy$.complete();
   }
 
-  getImageUrl(object: ComparisonObject): string {
-    const dbi = object.dbi || object.desc_id;
-    if (!dbi) return '';
-    return `/static/img/full/${dbi}.${this.currentDpi}.jpg`;
+  /** The resolution of the images: 300 dpi when chosen in the banner, otherwise 100. */
+  get dpi(): string {
+    return this.state.dpiValue == '300' ? '300' : '100';
   }
 
-  getImageTransform(): string {
-    // Future: implement zoom, rotation controls for comparison view
-    return '';
+  /**
+   * The matching passages as the AngularJS template handed them to the
+   * transcription ("{{ bds.fragment_pairs }}"): the list written as JSON.
+   */
+  fragmentPairs(): string {
+    return JSON.stringify(this.bds.fragment_pairs || []);
   }
 
-  onDpiChange(dpi: string): void {
-    this.currentDpi = dpi;
-  }
-
-  onImageError(event: Event): void {
-    const img = event.target as HTMLImageElement;
-    img.style.display = 'none';
-    
-    // Try fallback image
-    const parent = img.parentElement;
-    if (parent) {
-      const fallback = document.createElement('div');
-      fallback.className = 'image-fallback';
-      fallback.textContent = 'Image not available';
-      fallback.style.cssText = `
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        width: 200px;
-        height: 200px;
-        background: #f8f9fa;
-        border: 2px dashed #dee2e6;
-        color: #6c757d;
-        font-size: 14px;
-        margin: 0 auto;
-      `;
-      parent.appendChild(fallback);
+  click(object: any): void {
+    if (this.state.selectedTab == '#objects-with-text-matches') {
+      this.goToObject(object);
+    } else {
+      this.changeObject(object);
     }
   }
 
-  exitComparison(): void {
-    this.compareObjectsService.resetComparisonObjects();
-    
-    // Update application state to exit comparison mode
-    this.appState.setViewMode('object');
-    
-    // Emit custom event for any listening components
-    this.appState.emitEvent('comparison:exit');
+  doubleClick(object: any): void {
+    this.goToObject(object);
   }
 
-  removeFromComparison(object: ComparisonObject): void {
-    this.compareObjectsService.removeComparisonObject(object);
+  /** Makes the object the main one, loading its copy; the page stays in Compare. */
+  changeObject(object: any): void {
+    this.appState.updateState({ descIDFromCompare: object.desc_id });
+    this.bds.changeCopy(object.copy_bad_id, object.desc_id);
   }
 
-  trackByObjectId(index: number, object: ComparisonObject): string {
-    return object.object_id;
+  /** Leaves Compare for the object view of this object. */
+  goToObject(object: any): void {
+    this.cof.resetComparisonObjects();
+    this.appState.updateState({ view: { mode: 'object', scope: 'image' } });
+    this.changeObject(object);
   }
+}
+
+/**
+ * Lets the items of the element be put in another order by dragging, and puts
+ * the list they are drawn from in that order (AngularJS ng-sortable with
+ * { group: 'o', animation: 150 }). Sortable moves the dragged element itself;
+ * it is put back where it was and the list is reordered instead, so that
+ * Angular moves it and keeps track of its elements.
+ */
+export function makeSortable(element: HTMLElement, items: () => any[], zone: NgZone): any {
+  let nextSibling: Node | null = null;
+
+  return Sortable.create(element, {
+    group: 'o',
+    animation: 150,
+    onStart: (evt: any) => {
+      nextSibling = evt.item.nextSibling;
+    },
+    onUpdate: (evt: any) => {
+      zone.run(() => {
+        evt.from.insertBefore(evt.item, nextSibling);
+        moveItem(items(), evt.oldIndex, evt.newIndex);
+      });
+    }
+  });
+}
+
+/** Moves the entry at one place of the list to another, as ng-sortable did. */
+export function moveItem(list: any[], oldIndex: number, newIndex: number): void {
+  if (!list || oldIndex === newIndex) {
+    return;
+  }
+  list.splice(newIndex, 0, list.splice(oldIndex, 1)[0]);
 }

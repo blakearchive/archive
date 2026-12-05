@@ -31,6 +31,9 @@ const APPARATUS = [
   'textreference'
 ];
 
+/** How long the stylesheet's transition on .overlay lasts, in milliseconds. */
+const OVERLAY_TRANSITION = 500;
+
 /** What the per-object buttons of a letter (or a Shakespeare watercolour) can show. */
 const LETTER_APPARATUS = ['transcriptions', 'illustrationdescriptions', 'editorsnotes'];
 
@@ -77,7 +80,7 @@ const LETTER_APPARATUS = ['transcriptions', 'illustrationdescriptions', 'editors
   // For <ng-include>, the element AngularJS left around the essay of "illum".
   schemas: [CUSTOM_ELEMENTS_SCHEMA],
   template: `
-<div id="OverlayCopyInfo" class="overlay" [class.ng-hide]="!(state.showOverlayCompareCopyInfo == true)" [style.display]="state.showOverlayCompareCopyInfo == true ? null : 'none'" style="top:52px">
+<div id="OverlayCopyInfo" class="overlay" [class.ng-hide]="!(state.showOverlayCompareCopyInfo == true)" [style.display]="overlayDisplayed('compare', state.showOverlayCompareCopyInfo == true) ? null : 'none'" style="top:52px">
     <a style="text-decoration: none" href="" class="closebtnleft" (click)="setShowOverlayCompareCopyInfo(false)">&times;</a>
     <header class="page-header">
         <p class="subhead">COPY INFORMATION</p>
@@ -96,7 +99,7 @@ const LETTER_APPARATUS = ['transcriptions', 'illustrationdescriptions', 'editors
     </div>
 </div>
 
-<div id="OverlayCopyInfo2" class="overlay" [class.ng-hide]="!(showOverlayRelatedCopyInfoFlag == true)" [style.display]="showOverlayRelatedCopyInfoFlag == true ? null : 'none'" style="top:52px">
+<div id="OverlayCopyInfo2" class="overlay" [class.ng-hide]="!(showOverlayRelatedCopyInfoFlag == true)" [style.display]="overlayDisplayed('related', showOverlayRelatedCopyInfoFlag == true) ? null : 'none'" style="top:52px">
     <a style="text-decoration: none" href="" class="closebtnleft" (click)="showOverlayRelatedCopyInfoFlag = false">&times;</a>
     <header class="page-header">
         <p class="subhead">COPY INFORMATION</p>
@@ -421,6 +424,14 @@ export class ReadingModeComponent implements OnInit, DoCheck, OnDestroy {
   illumHtml: string | null = null;
   private illumRequested = false;
 
+  /**
+   * The copy-information overlays stay on the screen for the length of their
+   * CSS transition (0.5 s) after being closed: ngAnimate waited for it before
+   * taking a hidden element out of the layout.
+   */
+  private overlayShown: { [which: string]: boolean } = {};
+  private overlayLingers: { [which: string]: any } = {};
+
   private groupCache: { source: any; length: number; group: any; result: any[] } | null = null;
   private mainCache: { source: any; length: number; result: any[] } | null = null;
   private destroy$ = new Subject<void>();
@@ -473,6 +484,7 @@ export class ReadingModeComponent implements OnInit, DoCheck, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    Object.keys(this.overlayLingers).forEach(which => clearTimeout(this.overlayLingers[which]));
     this.destroy$.next();
     this.destroy$.complete();
   }
@@ -573,6 +585,20 @@ export class ReadingModeComponent implements OnInit, DoCheck, OnDestroy {
   letterShows(kind: string, index: number): boolean {
     const own = this.apparatusArray[index];
     return (this.apparatus == kind || own == kind) && !(LETTER_APPARATUS.includes(own) && own != kind) && this.apparatus != 'comparewith';
+  }
+
+  /** Whether an overlay takes up the screen: while shown, and for 0.5 s after it is hidden. */
+  overlayDisplayed(which: string, shown: boolean): boolean {
+    const wasShown = !!this.overlayShown[which];
+    this.overlayShown[which] = shown;
+
+    if (shown) {
+      clearTimeout(this.overlayLingers[which]);
+      this.overlayLingers[which] = null;
+    } else if (wasShown) {
+      this.overlayLingers[which] = setTimeout(() => (this.overlayLingers[which] = null), OVERLAY_TRANSITION);
+    }
+    return shown || !!this.overlayLingers[which];
   }
 
   setShowOverlayCompareCopyInfo(value: boolean): void {
