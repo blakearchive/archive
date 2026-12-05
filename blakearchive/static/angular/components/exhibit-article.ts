@@ -14,6 +14,50 @@
  *   on hover: bindFootnoteHoverHandlers() keeps it inside its column.
  */
 
+/**
+ * The only script the articles carry, besides their ng-click attributes (which
+ * runNgClick() reads, never runs):
+ * - onclick="$('#exhibit_article_content').animate({'scrollTop':$('#g2').offset().top-150});"
+ * - href="javascript:document.getElementById('CH1').scrollIntoView(false);document.getElementById('exhibit_article_content').scrollTop = 0"
+ *   (or "scrollTop += parseInt(document.getElementById('exhibit_article_content').style.height) - 100"),
+ *   the links of the table-of-contents drop-down.
+ */
+const ARTICLE_ONCLICK =
+  /^\$\('#[\w-]+'\)\.animate\(\{'scrollTop':\$\('#[\w-]+'\)\.offset\(\)\.top(-\d+)?\}\);?$/;
+const ARTICLE_SCRIPT_HREF =
+  /^javascript:document\.getElementById\('[\w-]+'\)\.scrollIntoView\(false\);document\.getElementById\('exhibit_article_content'\)\.scrollTop (= 0|\+= parseInt\(document\.getElementById\('exhibit_article_content'\)\.style\.height\) - \d+)$/;
+const SCRIPT_ELEMENTS = 'script, iframe, frame, frameset, object, embed, applet, base, meta, link';
+
+/**
+ * The article as it is put in the page, which shows it as it is (its inline
+ * styles and ids are needed). AngularJS trusted it in the same way. So that it
+ * can run no code but the handlers above, anything else that would run is
+ * left out: other inline event handlers, other javascript: addresses, and
+ * elements that load or run code. The articles have none of these today.
+ */
+export function restrictArticleCode(html: string): string {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  doc.body.querySelectorAll(SCRIPT_ELEMENTS).forEach(element => element.remove());
+  doc.body.querySelectorAll('*').forEach(element => {
+    Array.from(element.attributes).forEach(attribute => {
+      const name = attribute.name.toLowerCase();
+      const value = attribute.value.trim();
+      if (name.startsWith('on')) {
+        if (!(name === 'onclick' && ARTICLE_ONCLICK.test(value))) {
+          element.removeAttribute(attribute.name);
+        }
+      } else if (/^\s*j\s*a\s*v\s*a\s*s\s*c\s*r\s*i\s*p\s*t\s*:/i.test(value.replace(/[\u0000-\u001f]/g, ''))) {
+        if (!(name === 'href' && element.tagName === 'A' && ARTICLE_SCRIPT_HREF.test(value))) {
+          element.removeAttribute(attribute.name);
+        }
+      } else if (name === 'srcdoc') {
+        element.removeAttribute(attribute.name);
+      }
+    });
+  });
+  return doc.body.innerHTML;
+}
+
 /** What an ng-click in an article can ask of the page. */
 export interface ArticleActions {
   scrollTo(id: string | number): void;
