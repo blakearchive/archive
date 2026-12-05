@@ -63,7 +63,9 @@ const routes: Routes = [
   { path: 'preview/:previewId', component: PreviewComponent },
   { path: 'new-window/:what/:copyId', component: ShowmeComponent },
   { path: 'cropper/:imgUrl', component: CropperComponent },
-  { path: 'object/:descId', redirectTo: '/copy/object', pathMatch: 'full' },
+  // The AngularJS table also had '/object/:descId', whose template and
+  // controller did not exist (the page stayed empty with an error); nothing
+  // links to it, and here it leads to the home page like any unknown address.
   // An address the site does not know leads to the home page, without its query
   // (ngRoute's otherwise({redirectTo: '/'})).
   { path: '**', redirectTo: '/' }
