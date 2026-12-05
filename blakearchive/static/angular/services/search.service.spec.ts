@@ -1,254 +1,277 @@
-import { SearchService, SearchConfig } from './search.service';
-import { LoadingService } from './loading.service';
-import { CacheService } from './cache.service';
-import { HttpClient } from '@angular/common/http';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
+import { SearchService } from './search.service';
+
+/** Results of the object query as the API gives them: copies and objects as ids. */
+function objectResults(): any {
+  return {
+    title: [],
+    tag: [],
+    text: [
+      [{ bad_id: 'vda', title: 'Visions', composition_date_string: '1793', virtual: false }, 4, [
+        ['vda.b', 2, [['vda.b.illbk.06', 1], ['vda.b.illbk.11', 1]]],
+        ['vda.a', 2, [['vda.a.illbk.05', 1], ['vda.a.illbk.10', 1]]]
+      ]],
+      [{ bad_id: 'letters', title: 'Letters', composition_date_string: '1791-1827', virtual: true }, 1, [
+        ['letters', 1, [['letters.1.ltr.01', 1]]]
+      ]]
+    ],
+    description: [],
+    notes: [],
+    source: []
+  };
+}
 
 describe('SearchService', () => {
   let service: SearchService;
-  let mockHttpClient: jest.MockedObjectDeep<HttpClient>;
-  let mockLoadingService: jest.MockedObjectDeep<LoadingService>;
-  let mockCacheService: jest.MockedObjectDeep<CacheService>;
+  let bds: any;
+  let appState: any;
+  let lightbox: any;
+  let router: any;
 
   beforeEach(() => {
-    // Create mock services
-    mockHttpClient = {
-      post: jest.fn().mockReturnValue(of({ results: [] })),
-      get: jest.fn().mockReturnValue(of({}))
-    } as any;
-
-    mockLoadingService = {
-      setLoading: jest.fn(),
-      isLoading: jest.fn().mockReturnValue(false),
-      clearError: jest.fn(),
-      withLoading: jest.fn().mockImplementation((key, observable) => {
-        // Simulate the loading service behavior
-        mockLoadingService.setLoading(key, true);
-        return observable || of([]);
-      })
-    } as any;
-
-    mockCacheService = {
-      get: jest.fn().mockImplementation((key, fallbackObservable) => fallbackObservable || of([])),
-      set: jest.fn(),
-      clear: jest.fn(),
-      createKey: jest.fn().mockReturnValue('mock-cache-key'),
-      createSearchKey: jest.fn().mockReturnValue('mock-search-key')
-    } as any;
-
-    service = new SearchService(mockHttpClient, mockLoadingService, mockCacheService);
+    bds = {
+      queryObjects: jest.fn(() => of(objectResults())),
+      queryCopies: jest.fn(() => of({ 'copy-title': [], 'copy-info': [
+        [{ bad_id: 'bb134', title: 'Receipts', composition_date_string: '1805-1829' }, 2, [['bb134.1', 1], ['bb134.2', 1]]]
+      ] })),
+      queryWorks: jest.fn(() => of({ title: { count: 0, results: [] }, info: { count: 1, results: [{ bad_id: 'urizen', title: 'Urizen' }] } })),
+      getObject: jest.fn((id: string) => of({ desc_id: id, dbi: id + '.dbi' })),
+      getCopy: jest.fn((id: string) => of({ bad_id: id, image: id + '.img' })),
+      getCopies: jest.fn((ids: string[]) => of(ids.map(id => ({ bad_id: id, print_date: id == 'vda.b' ? 1795 : 1793 })))),
+      getObjects: jest.fn((ids: string[]) => of(ids.map(id => ({ desc_id: id, dbi: id + '.dbi', title: 'T ' + id })))),
+    };
+    appState = { emitEvent: jest.fn(), setCartItems: jest.fn() };
+    lightbox = { addToCart: jest.fn(() => of([])), listCartItems: jest.fn(() => of(['stored'])) };
+    router = { navigateByUrl: jest.fn() };
+    service = new SearchService(bds, appState, lightbox, router);
   });
 
-  it('should be created', () => {
-    expect(service).toBeTruthy();
-  });
-
-  describe('Initial State', () => {
-    it('should have default initial state', () => {
-      const state = service.currentState;
-      expect(state.selectedWork).toBe(-1);
-      expect(state.selectedCopy).toBe(0);
-      expect(state.selectedObject).toBe(0);
-      expect(state.searching).toBe(false);
-      expect(state.queryString).toBe('');
-      expect(state.objectResults).toEqual([]);
-      expect(state.copyResults).toEqual([]);
-      expect(state.workResults).toEqual([]);
-    });
-
-    it('should have default search config', () => {
-      const config = service.currentState.searchConfig;
-      expect(config.searchString).toBe('');
-      expect(config.searchAllFields).toBe(true);
-      expect(config.minDate).toBe(1772);
-      expect(config.maxDate).toBe(1827);
-      expect(config.searchTitle).toBe(false);
-      expect(config.searchText).toBe(false);
-    });
-  });
-
-  describe('Search Configuration', () => {
-    it('should update search string', () => {
-      const testString = 'jerusalem';
-      service.setSearchString(testString);
-      
-      expect(service.currentState.searchConfig.searchString).toBe(testString);
-    });
-
-    it('should update search config', () => {
-      const config: Partial<SearchConfig> = {
-        searchTitle: true,
-        searchText: true,
-        minDate: 1800
-      };
-
-      service.updateSearchConfig(config);
-      const updatedConfig = service.currentState.searchConfig;
-
-      expect(updatedConfig.searchTitle).toBe(true);
-      expect(updatedConfig.searchText).toBe(true);
-      expect(updatedConfig.minDate).toBe(1800);
-    });
-
-    it('should reset filters to default', () => {
-      // First modify config
-      service.updateSearchConfig({
-        searchTitle: true,
-        searchText: true,
-        minDate: 1800
-      });
-
-      // Then reset
-      service.resetFilters();
-      const config = service.currentState.searchConfig;
-
-      expect(config.searchTitle).toBe(false);
-      expect(config.searchText).toBe(false);
-      expect(config.minDate).toBe(1772);
-    });
-  });
-
-  describe('Search Types', () => {
-    it('should check if search title is enabled', () => {
-      expect(service.shouldSearchTitle()).toBe(false);
-      
-      service.updateSearchConfig({ searchTitle: true });
-      expect(service.shouldSearchTitle()).toBe(true);
-    });
-
-    it('should check if search text is enabled', () => {
-      expect(service.shouldSearchText()).toBe(false);
-      
-      service.updateSearchConfig({ searchText: true });
-      expect(service.shouldSearchText()).toBe(true);
-    });
-
-    it('should check if all fields search is enabled', () => {
-      expect(service.shouldSearchAllFields()).toBe(true);
-      
-      service.updateSearchConfig({ searchAllFields: false });
-      expect(service.shouldSearchAllFields()).toBe(false);
-    });
-
-    it('should toggle search types', () => {
-      service.toggleSearchType('searchIlluminatedBooks', true);
-      expect(service.currentState.searchConfig.searchIlluminatedBooks).toBe(true);
-
-      service.toggleSearchType('searchIlluminatedBooks', false);
-      expect(service.currentState.searchConfig.searchIlluminatedBooks).toBe(false);
-    });
-  });
-
-  describe('Stop Words Removal', () => {
-    it('should remove stop words from search string', () => {
-      service.setSearchString('the quick brown fox and the lazy dog');
+  describe('removeStopWords', () => {
+    it('takes out stop words wherever they are', () => {
+      service.searchConfig.searchString = 'the songs of urizen and the lamb';
       service.removeStopWords();
-      
-      const queryString = service.currentState.queryString;
-      expect(queryString).not.toContain('the');
-      expect(queryString).not.toContain('and');
-      expect(queryString).toContain('quick');
-      expect(queryString).toContain('brown');
-      expect(queryString).toContain('fox');
+      expect(service.searchConfig.searchString).toBe('songs urizen lamb');
     });
 
-    it('should handle empty search string', () => {
-      service.setSearchString('');
+    it('leaves a phrase in double quotes as it is', () => {
+      service.searchConfig.searchString = '"the tyger"';
       service.removeStopWords();
-      
-      expect(service.currentState.queryString).toBe('');
+      expect(service.searchConfig.searchString).toBe('"the tyger"');
     });
 
-    it('should preserve non-stop words', () => {
-      service.setSearchString('jerusalem america blake');
+    it('leaves nothing of a string of stop words', () => {
+      service.searchConfig.searchString = 'the of';
       service.removeStopWords();
-      
-      const queryString = service.currentState.queryString;
-      expect(queryString).toContain('jerusalem');
-      expect(queryString).toContain('america');
-      expect(queryString).toContain('blake');
+      expect(service.searchConfig.searchString).toBe('');
     });
   });
 
-  describe('Search Results', () => {
-    it('should check if has results', () => {
+  describe('search', () => {
+    it('resets the filters and asks each query once for a search from the address', async () => {
+      service.searchConfig.searchString = 'tyger';
+      service.searchConfig.searchIlluminatedBooks = true;
+      service.searchConfig.searchAllTypes = false;
+      service.searchConfig.searchTitle = true;
+      service.searchConfig.searchAllFields = false;
+      service.searchConfig.minDate = 1800;
+      service.type = 'text';
+
+      await service.search();
+
+      expect(service.type).toBeUndefined();
+      expect(service.queryString).toBe('tyger');
+      expect(service.persistingQueryString).toBe('tyger');
+      expect(service.highlight).toBe('tyger');
+      const c = service.searchConfig;
+      expect([c.searchAllTypes, c.searchIlluminatedBooks, c.searchAllFields, c.searchTitle, c.minDate, c.maxDate])
+        .toEqual([true, false, true, false, 1772, 1827]);
+      expect(bds.queryObjects).toHaveBeenCalledTimes(1);
+      expect(bds.queryCopies).toHaveBeenCalledTimes(1);
+      expect(bds.queryWorks).toHaveBeenCalledTimes(1);
+      expect(service.searching).toBe(false);
+      expect(appState.emitEvent).toHaveBeenCalledWith('searchCtrl::newSearch');
+    });
+
+    it('fetches the thumbnails\' records in place and turns works into [work, 1]', async () => {
+      service.searchConfig.searchString = 'tyger';
+      await service.search();
+
+      expect(service.objectResults.text[0][2][0][2][0][0]).toEqual({ desc_id: 'vda.b.illbk.06', dbi: 'vda.b.illbk.06.dbi' });
+      expect(service.objectResults.text[0][2][0][2][1][0]).toBe('vda.b.illbk.11');
+      expect(service.copyResults['copy-info'][0][2][0][0]).toEqual({ bad_id: 'bb134.1', image: 'bb134.1.img' });
+      expect(service.workResults.info).toEqual([[{ bad_id: 'urizen', title: 'Urizen' }, 1]]);
+      expect(service.hasResults()).toBe(true);
+      expect(service.getWorkImage('object', service.objectResults.text, 0)).toBe('vda.b.illbk.06.dbi.100.jpg');
+    });
+
+    it('searches again for the last words when a filter changes, reporting what is in the box', async () => {
+      service.searchConfig.searchString = 'tyger';
+      await service.search();
+
+      service.searchConfig.searchString = 'typed but not sent';
+      service.searchConfig.searchIlluminatedBooks = true;
+      service.changeType();
+
+      expect(service.searchConfig.searchAllTypes).toBe(false);
+      expect(service.searchConfig.searchIlluminatedBooks).toBe(true);
+      expect(service.queryString).toBe('typed but not sent');
+      expect(service.searchConfig.searchString).toBe('tyger');
+      const sent = bds.queryObjects.mock.calls[bds.queryObjects.mock.calls.length - 1][0];
+      expect([sent.searchString, sent.searchIlluminatedBooks]).toEqual(['tyger', true]);
+    });
+
+    it('counts a failed query as no results', async () => {
+      bds.queryObjects.mockReturnValue(throwError(() => new Error('500')));
+      bds.queryCopies.mockReturnValue(throwError(() => new Error('500')));
+      bds.queryWorks.mockReturnValue(throwError(() => new Error('500')));
+      service.searchConfig.searchString = '';
+
+      await service.search();
+
+      expect(service.searching).toBe(false);
       expect(service.hasResults()).toBe(false);
-      
-      // Test with actual search results would require mocking HTTP
-      // For now just test initial state
-      expect(service.currentState.objectResults).toEqual([]);
-      expect(service.currentState.copyResults).toEqual([]);
-      expect(service.currentState.workResults).toEqual([]);
-    });
-
-    it('should get total result count', () => {
-      // Initially should be 0
-      expect(service.getTotalResultCount()).toBe(0);
-    });
-
-    it('should check if searching', () => {
-      expect(service.isSearching()).toBe(false);
+      expect(service.queryString).toBe('');
     });
   });
 
-  describe('HTTP Search Operations', () => {
-    it('should call loading service when performing search', () => {
-      service.setSearchString('test');
-      service.performSearch();
+  describe('filters', () => {
+    it('ticks "Any" medium when none is left, and clears the others when "Any" is ticked', () => {
+      service.searchConfig.searchAllTypes = false;
+      service.changeType();
+      expect(service.searchConfig.searchAllTypes).toBe(true);
 
-      expect(mockLoadingService.setLoading).toHaveBeenCalledWith('search-objects', true);
+      service.searchConfig.searchManuscripts = true;
+      service.searchConfig.searchAllTypes = true;
+      service.allTypes();
+      expect(service.searchConfig.searchManuscripts).toBe(false);
+      expect(bds.queryObjects).toHaveBeenCalledTimes(2);
     });
 
-    it('should call cache service to check for cached results', () => {
-      mockCacheService.get.mockReturnValue(null);
-      
-      service.setSearchString('test');
-      service.performSearch();
+    it('changes the fields shown without searching', () => {
+      service.searchConfig.searchTitle = true;
+      service.changeField();
+      expect(service.searchConfig.searchAllFields).toBe(false);
 
-      expect(mockCacheService.get).toHaveBeenCalled();
-    });
-  });
+      service.searchConfig.searchTitle = false;
+      service.changeField();
+      expect(service.searchConfig.searchAllFields).toBe(true);
 
-  describe('Cache Integration', () => {
-    it('should call cache service methods', () => {
-      service.setSearchString('cached-query');
-      service.performSearch();
-
-      expect(mockCacheService.get).toHaveBeenCalled();
-    });
-  });
-
-  describe('State Management', () => {
-    it('should emit state changes', () => {
-      let stateEmissions = 0;
-      service.state$.subscribe(() => stateEmissions++);
-
-      service.setSearchString('test');
-
-      expect(stateEmissions).toBeGreaterThan(0);
-    });
-
-    it('should clear search results', () => {
-      service.resetResults();
-
-      expect(service.currentState.objectResults).toEqual([]);
-      expect(service.currentState.copyResults).toEqual([]);
-      expect(service.currentState.workResults).toEqual([]);
+      service.searchConfig.searchNotes = true;
+      service.allFields();
+      expect(service.searchConfig.searchNotes).toBe(false);
+      expect(bds.queryObjects).not.toHaveBeenCalled();
     });
   });
 
-  describe('Search Types', () => {
-    it('should get selected search types', () => {
-      service.updateSearchConfig({
-        searchIlluminatedBooks: true,
-        searchManuscripts: true,
-        searchSeparatePrints: false
+  describe('a chosen work', () => {
+    let results: any[];
+
+    beforeEach(async () => {
+      service.searchConfig.searchString = 'tyger';
+      await service.search();
+      results = service.objectResults.text;
+    });
+
+    it('opens its preview: copies and objects fetched in place, copies sorted by print date', () => {
+      service.showCopies('text', results, 0);
+
+      expect(service.selectedWork).toBe(0);
+      expect(service.type).toBe('text');
+      expect(appState.emitEvent).toHaveBeenCalledWith('searchCtrl::changeResult', { type: 'text', objectIndex: 0 });
+      expect(results[0][2].map((c: any) => c[0].bad_id)).toEqual(['vda.a', 'vda.b']);
+      // The first object was already a record: only ids are asked for.
+      expect(bds.getObjects).toHaveBeenCalledWith(['vda.b.illbk.11', 'vda.a.illbk.05', 'vda.a.illbk.10']);
+      expect(results[0][2][1][2][1][0].title).toBe('T vda.b.illbk.11');
+    });
+
+    it('gives the address, image and label of the selected object', () => {
+      service.showCopies('text', results, 0);
+      service.showHighlight('object', 1);
+
+      expect(service.getPreviewHref('object', results)).toBe('copy/vda.a?descId=vda.a.illbk.10');
+      expect(service.getPreviewImage('object', results)).toBe('vda.a.illbk.10.dbi');
+      expect(service.getPreviewTitle('object', results)).toBe('T vda.a.illbk.10');
+
+      service.showCopies('text', results, 1);
+      expect(service.getPreviewHref('object', results)).toBe('copy/letters?descId=letters.1.ltr.01');
+    });
+
+    it('links a work in preview to its preview page', () => {
+      const tree: any[] = [[{ bad_id: 'but639', image: 'preview' }, 1, [[{ bad_id: 'but639.1' }, 1, [[{ desc_id: 'but639.1.1.wc.01' }, 1]]]]]];
+      service.selectedWork = 0;
+      expect(service.getPreviewHref('object', tree)).toBe('preview/but639?descId=but639.1.1.wc.01');
+      expect(service.getPreviewHref('copy', tree)).toBe('preview/but639');
+    });
+
+    it('names a copy, a set or a receipt', () => {
+      service.selectedWork = 0;
+      service.selectedCopy = 0;
+      expect(service.getPreviewLabel('copy', [[{ bad_id: 'vda' }, 1, [[{ archive_copy_id: 'B', archive_set_id: null }]]]])).toBe('Copy B');
+      expect(service.getPreviewLabel('copy', [[{ bad_id: 'bb134' }, 1, [[{ archive_copy_id: '3', archive_set_id: null }]]]])).toBe('Receipt 3');
+      expect(service.getPreviewLabel('copy', [[{ bad_id: 'x' }, 1, [[{ archive_copy_id: 'A', archive_set_id: 'Set 1' }]]]])).toBe('Set 1');
+    });
+
+    it('moves to the next and previous work within the row', () => {
+      service.showCopies('text', results, 0);
+      service.selectedObject = 1;
+      service.nextResult('text', results);
+      expect(service.selectedWork).toBe(1);
+      expect(service.selectedObject).toBe(0);
+      service.nextResult('text', results);
+      expect(service.selectedWork).toBe(1);
+      service.previousResult('text', results);
+      service.previousResult('text', results);
+      expect(service.selectedWork).toBe(0);
+    });
+
+    it('puts the selected object in the lightbox and updates the counter', () => {
+      service.selectedWork = 0;
+      service.selectedCopy = 0;
+      service.selectedObject = 0;
+      const tree: any[] = [[{}, 1, [[{}, 1, [[{
+        dbi: 'vda.b.p6', copy_title: 'Visions Copy B', copy_print_date: '1793', title: 'Plate 3',
+        full_object_id: 'Object 6', physical_description: { objsize: { '#text': '17 x 12 cm' } }
+      }, 1]]]]]];
+
+      service.addToLightBox('object', tree);
+
+      expect(lightbox.addToCart).toHaveBeenCalledWith({
+        url: '/images/vda.b.p6.300.jpg',
+        title: 'Visions Copy B (Printed 1793)',
+        caption: 'Plate 3, Object 6, 17 x 12 cm'
       });
-
-      const selectedTypes = service.getSelectedSearchTypes();
-      expect(selectedTypes).toContain('searchIlluminatedBooks');
-      expect(selectedTypes).toContain('searchManuscripts');
-      expect(selectedTypes).not.toContain('searchSeparatePrints');
+      expect(appState.setCartItems).toHaveBeenCalledWith(['stored']);
     });
+  });
+
+  describe('captions', () => {
+    const work = { title: 'Visions', composition_date_string: '1793', virtual: false };
+
+    it('counts objects and copies', () => {
+      expect(service.getHandprintDescription('object', [[work, 4, [1, 2]]], 0, 'Transcription'))
+        .toBe('<strong>Visions (Composed 1793)</strong><br>(4 Objects across 2 Copies/Sets)');
+      expect(service.getHandprintDescription('object', [[work, 1, [1]]], 0, 'Transcription'))
+        .toBe('<strong>Visions (Composed 1793)</strong><br>(1 Object across 1 Copy/Set/Receipt/Work in Preview)');
+      expect(service.getHandprintDescription('object', [[{ ...work, virtual: true }, 3, [1]]], 0, 'Title'))
+        .toBe('<strong>Visions (Composed 1793)</strong><br>(3 Objects)');
+    });
+
+    it('counts copies only in the copy-information row, and nothing for a work', () => {
+      expect(service.getHandprintDescription('copy', [[work, 2, [1, 2]]], 0, 'Copy/Set/Receipt/Work-in-Preview Information'))
+        .toBe('<strong>Visions (Composed 1793)</strong><br>(2 Copies/Sets)');
+      expect(service.getHandprintDescription('work', [[work, 1]], 0, 'Work Information'))
+        .toBe('<strong>Visions (Composed 1793)</strong>');
+    });
+  });
+
+  it('opens the search page for what is in the box', () => {
+    service.searchConfig.searchString = 'tyger & lamb';
+    service.loadSearchPage();
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/search?search=tyger%20%26%20lamb');
+
+    router.navigateByUrl.mockClear();
+    service.searchConfig.searchString = null;
+    service.loadSearchPage();
+    expect(router.navigateByUrl).not.toHaveBeenCalled();
   });
 });
