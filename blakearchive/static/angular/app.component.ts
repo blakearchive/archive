@@ -139,6 +139,11 @@ export class AppComponent implements OnInit, OnDestroy {
   // The lightbox and its cropper open in windows of their own, which have no banner and no footer
   bareShell = AppComponent.isBareShell(window.location.pathname);
 
+  /** The routes that had reloadOnSearch: false in the AngularJS route table. */
+  private static keepsPageOnSearch(path: string): boolean {
+    return /^\/(staticpage|copy|exhibit|preview|new-window|lightbox|cropper)(\/|$)/.test(path);
+  }
+
   private static isBareShell(path: string): boolean {
     return /^\/(lightbox|cropper)(\/|$)/.test(path);
   }
@@ -160,8 +165,10 @@ export class AppComponent implements OnInit, OnDestroy {
       .subscribe(state => (this.showmePage = state.showmePage));
 
     // A new page starts at its top (ng-view autoscroll in the AngularJS app).
-    // A change of query on the same page keeps its place, as it did there
-    // (a copy page moving between objects), except that a new search is a new page.
+    // A change of query keeps the place on the pages whose AngularJS route had
+    // reloadOnSearch: false (a copy page moving between objects); on the others
+    // (home, work, search) ngRoute built the page again, so a new search, for
+    // one, starts at the top.
     this.router.events
       .pipe(
         filter((event): event is NavigationEnd => event instanceof NavigationEnd),
@@ -172,7 +179,7 @@ export class AppComponent implements OnInit, OnDestroy {
         const url = event.urlAfterRedirects.split('#')[0];
         const path = url.split('?')[0];
         const newPage = this.lastPath !== null &&
-          (path !== this.lastPath || (path === '/search' && url !== this.lastUrl));
+          (path !== this.lastPath || (url !== this.lastUrl && !AppComponent.keepsPageOnSearch(path)));
         this.lastPath = path;
         this.lastUrl = url;
         this.bareShell = AppComponent.isBareShell(path);
