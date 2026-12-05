@@ -1,102 +1,246 @@
-import { Component, OnInit, OnDestroy } from '@angular/core';
+import { Component, ElementRef, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
-import { ApplicationStateService } from '../services/application-state.service';
-import { BlakeDataService } from '../services/blake-data.service';
 import { EMPTY, Subject } from 'rxjs';
-import { catchError, switchMap, takeUntil, tap } from 'rxjs/operators';
+import { catchError, switchMap, takeUntil } from 'rxjs/operators';
+import { ApplicationState, ApplicationStateService } from '../services/application-state.service';
+import { BlakeDataService } from '../services/blake-data.service';
+import { LightboxService } from '../services/lightbox.service';
+import { WorkTitleService } from '../services/worktitle.service';
+import { AutoHeightDirective } from '../directives/auto-height.directive';
+import { ScrollToTopDirective } from '../directives/scroll-to-top.directive';
+import { CopyInformationComponent } from './copy-information.component';
+import { EditorNotesComponent } from './editor-notes.component';
+import { RangeSliderComponent } from './range-slider.component';
+import { SeadragonComponent } from './seadragon.component';
 
+/**
+ * A work in preview, /preview/:previewId (AngularJS PreviewController and
+ * controllers/preview/preview.html): a work published before its edition,
+ * shown as its one object in a zoomable viewer (OpenSeadragon, with its
+ * buttons in #toolbar), a brightness slider above it and, under it, "Work
+ * Information" (the copy information in an overlay), "Editors' Notes", "Add to
+ * Lightbox" and "Enter/Exit Full Screen".
+ *
+ * The id is the work's id (/api/work/<id>). The page selects the work and its
+ * first copy, and shows that copy's first object, the deep-zoom image
+ * /images/<dbi>.300.dzi. The preview API (/api/preview/<id>) is not used.
+ */
 @Component({
   selector: 'app-preview',
   standalone: true,
-  imports: [CommonModule],
-  template: `
-    <div class="preview-container">
-      <div *ngIf="previewId" class="preview-content">
-        <h1>Preview: {{ previewId }}</h1>
-        <div class="preview-body">
-          <!-- Preview content would be loaded here -->
-          <p>Loading preview content...</p>
-          <!-- TODO: Implement preview display logic -->
+  imports: [
+    CommonModule,
+    AutoHeightDirective,
+    ScrollToTopDirective,
+    CopyInformationComponent,
+    EditorNotesComponent,
+    RangeSliderComponent,
+    SeadragonComponent
+  ],
+  // The AngularJS template's .compare-inner also had a malformed attribute
+  // (an inline style written without style=" "), which the browser kept as
+  // an attribute with a name of its own; it had no effect and is left out.
+  template: `<div class="scrollbar">
+    <div style="width:-webkit-fill-available;background:#1d1d1d" id="compare" class="featured-object">
+        <div class="compare-inner">
+            <div class="item" style="height:100vh">
+                <div id="OverlayCopyInfo" class="overlay" [class.ng-hide]="!(state.showOverlayCopyInfoForPreview == true)" [style.display]="state.showOverlayCopyInfoForPreview == true ? null : 'none'">
+                    <a style="text-decoration: none" class="closebtnleft" (click)="setOverlayCopyInfo(false)">&times;</a>
+                    <header class="page-header">
+                        <p class="subhead">WORK INFORMATION</p>
+                        <h1 style="color:rgba(233,188,71,1)">{{ bds.copy?.title }} (Composed {{ bds.copy?.composition_date_string }})</h1>
+                    </header>
+                    <div id="archive-tabs" role="tabpanel">
+                        <div class="container-fluid overlaycopyinfo">
+                            <div class="container">
+                                <div class="tab-content">
+                                    <div role="tabpanel" class="fadeinout tab-pane active in">
+                                        <app-copy-information [copy]="bds.copy"></app-copy-information>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div style="height: 1%;background:#1d1d1d;"></div>
+                <div id="toolbar" #toolbar style="z-index:999;"></div>
+                <div style="width:20%; position:relative;margin:auto; margin-bottom:0%; z-index:999;background:none;border:#1d1d1d;" class="contrast-slider" range-slider min="0" max="200" show-values="false" [modelMax]="state.mycontrast" (modelMaxChange)="setContrast($event)" pin-handle="min" step="5" attach-handle-values="true"></div>
+
+
+
+
+                <div id="previewwindow" class="reading-wrapper" auto-height adjust="120" breakpoint="768" [ngStyle]="{'filter':'brightness('+state.mycontrast+'%)'}" style="height:96%;margin-left:0px">
+
+
+
+
+
+                    <seadragon id="seadragon" *ngIf="optionsSet" [options]="options"></seadragon>
+
+
+
+
+
+
+
+                </div>
+                <div [ngStyle]="{'filter':'contrast('+state.mycontrastForMenu+'%)'}" style="display:grid;align-content:center;"><span style="float:right;margin:auto;position:relative"><a style="color:#e3b838;" scroll-to-top href="" (click)="setOverlayCopyInfo(true)">Work Information</a> <span style="color:#e3b838;">|</span> <span (click)="toggleEditorsNotes()" style="color:#e3b838;">Editors' Notes</span>
+                <div class="editorsnotesInPreview" [class.ng-hide]="!showEditorsNotes" [style.display]="showEditorsNotes ? null : 'none'">
+                    <a style="text-decoration: none;color:white;font-size:25px;float:right;margin-top:-9px" class="closebtnright" (click)="showEditorsNotes = false">&times;</a>
+                    <app-editor-notes [object]="bds.copyObjects?.[0]">
+                    </app-editor-notes>
+
+                </div>
+                <span style="color:#e3b838;">|</span>
+                <a style="color:#e3b838;" scroll-to-top href="" (click)="addToLightBox()">Add to Lightbox</a>
+                <span style="color:#e3b838;">|</span>
+                <a style="color:#e3b838;" scroll-to-top href="javascript:toggleFullscreen();" (click)="toggleFullscreen($event)">Enter/Exit Full Screen</a>
+
+            </span></div>
+
+
+
+
+
+            </div>
+
         </div>
-      </div>
-      
-      <div *ngIf="!previewId" class="no-preview">
-        <h2>Preview Not Found</h2>
-        <p>The requested preview could not be found.</p>
-      </div>
+
+
     </div>
-  `,
-  styles: [`
-    .preview-container {
-      padding: 20px;
-      max-width: 1200px;
-      margin: 0 auto;
-      min-height: 400px;
-    }
-    
-    .preview-content h1 {
-      color: #333;
-      margin-bottom: 30px;
-    }
-    
-    .preview-body {
-      line-height: 1.6;
-      color: #555;
-    }
-    
-    .no-preview {
-      text-align: center;
-      margin-top: 100px;
-    }
-    
-    .no-preview h2 {
-      color: #e74c3c;
-      margin-bottom: 20px;
-    }
-  `]
+</div>
+`
 })
 export class PreviewComponent implements OnInit, OnDestroy {
-  previewId: string | null = null;
+  pId = '';
+  state: ApplicationState;
+  showEditorsNotes = false;
+  optionsSet = false;
+  options: any = PreviewComponent.defaultOptions();
+
+  @ViewChild('toolbar', { static: true }) private toolbar!: ElementRef<HTMLElement>;
 
   private destroy$ = new Subject<void>();
 
   constructor(
     private route: ActivatedRoute,
     private appState: ApplicationStateService,
-    private blakeDataService: BlakeDataService
-  ) {}
+    public bds: BlakeDataService,
+    private lightbox: LightboxService,
+    private wts: WorkTitleService
+  ) {
+    this.state = this.appState.getCurrentState();
+  }
+
+  /** The viewer's settings: its buttons go in #toolbar, their pictures come from OpenSeadragon's site. */
+  private static defaultOptions(): any {
+    return {
+      id: 'example',
+      toolbar: 'toolbar',
+      showFullPageControl: false,
+      nextButton: 'en',
+      prefixUrl: 'https://openseadragon.github.io/openseadragon/images/',
+      tileSources: {
+        type: 'image',
+        url: ''
+      }
+    };
+  }
 
   ngOnInit(): void {
+    this.appState.state$
+      .pipe(takeUntil(this.destroy$))
+      .subscribe(state => this.state = state);
+
+    // Angular keeps this component when the visitor goes from one work in
+    // preview to another; AngularJS made a new controller, so start again.
     this.route.params
       .pipe(
-        tap(params => {
-          // Set on every arrival: Angular keeps this component when the
-          // visitor goes from one work in preview to another.
-          this.appState.updateState({
-            showWorkTitle: 'work',
-            help: 'preview',
-            worksNavState: false,
-            zoom: false
-          });
-          this.previewId = params['previewId'];
+        switchMap(params => {
+          this.start(params['previewId']);
+          return this.bds.setSelectedWork(this.pId).pipe(
+            switchMap(() => this.bds.setSelectedCopy(this.bds.workCopies[0].bad_id)),
+            // A work that is not there leaves the page without a viewer, as before.
+            catchError(() => EMPTY)
+          );
         }),
-        // A work in preview is a work record: the banner shows its title and date.
-        switchMap(params => this.blakeDataService.getWork(params['previewId']).pipe(
-          catchError(error => {
-            console.error('Error loading the work in preview:', error);
-            return EMPTY;
-          })
-        )),
         takeUntil(this.destroy$)
       )
-      .subscribe(work => {
-        this.blakeDataService.blakeData.work = work;
+      .subscribe(() => {
+        this.options.tileSources = 'images/' + this.bds.copyObjects[0].dbi + '.300.dzi';
+        this.optionsSet = true;
+        this.showEditorsNotes = false;
       });
   }
 
   ngOnDestroy(): void {
     this.destroy$.next();
     this.destroy$.complete();
+  }
+
+  private start(previewId: string): void {
+    this.pId = previewId;
+    this.optionsSet = false;
+    // OpenSeadragon leaves its buttons in #toolbar when its viewer goes. The
+    // AngularJS page started from a new template for each work; empty it here.
+    this.toolbar.nativeElement.replaceChildren();
+    this.options = PreviewComponent.defaultOptions();
+    this.showEditorsNotes = false;
+
+    const mycontrast = 100;
+    this.appState.updateState({
+      showWorkTitle: 'work',
+      help: 'preview',
+      worksNavState: false,
+      activeapparatus: 'none',
+      buttonsleft: '74%',
+      zoom: false,
+      mycontrast,
+      // Set once: the links under the viewer keep this contrast whatever the slider says.
+      mycontrastForMenu: mycontrast + 5
+    });
+  }
+
+  setContrast(value: number): void {
+    this.appState.updateState({ mycontrast: value });
+  }
+
+  setOverlayCopyInfo(open: boolean): void {
+    this.appState.updateState({ showOverlayCopyInfoForPreview: open });
+  }
+
+  toggleEditorsNotes(): void {
+    this.showEditorsNotes = !this.showEditorsNotes;
+  }
+
+  /** Adds the object's 300 dpi image to the lightbox and brings the banner's count up to date. */
+  addToLightBox(): void {
+    const item: any = {};
+    item.url = '/images/' + this.bds.copyObjects[0].dbi + '.300.jpg';
+    item.title = this.wts.getFullTitle();
+    item.caption = this.wts.getCaptionFromGallery();
+    this.lightbox.addToCart(item);
+
+    // Updates the cart counter.
+    this.lightbox.listCartItems().subscribe(data => this.appState.setCartItems(data));
+  }
+
+  /**
+   * Shows the viewer (#compare) on the whole screen, or leaves full screen.
+   * The AngularJS page did this with a script in its template, called from the
+   * link's javascript: address; the click is handled here instead.
+   */
+  toggleFullscreen(event: Event): void {
+    event.preventDefault();
+    const element: any = document.getElementById('compare');
+    const doc: any = document;
+    const isFullscreen = doc.fullscreenElement || doc.webkitIsFullScreen || doc.mozFullScreen || false;
+    const request = element.requestFullscreen || element.webkitRequestFullScreen || element.mozRequestFullScreen;
+    const cancel = doc.exitFullscreen || doc.webkitCancelFullScreen || doc.mozCancelFullScreen;
+    const result = isFullscreen ? cancel?.call(doc) : request?.call(element);
+    // A browser that refuses (no user gesture, an iframe) simply stays as it is.
+    result?.catch?.(() => {});
   }
 }

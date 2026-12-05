@@ -42,8 +42,13 @@ export class LeftOnBroadcastDirective implements OnInit, OnDestroy {
           this.timers.push(setTimeout(() => {
             const element = this.element.nativeElement;
             let target: HTMLElement | null = null;
+            // jQuery's find() accepted ids that start with a digit ('#1', the
+            // exhibitions' images), which querySelector rejects as a selector.
+            const id = /^#([\w-]+)$/.exec(data.target);
             try {
-              target = element.querySelector<HTMLElement>(data.target);
+              target = id
+                ? element.querySelector<HTMLElement>('[id="' + id[1] + '"]')
+                : element.querySelector<HTMLElement>(data.target);
             } catch (error) {
               // An id that does not make a valid selector matches nothing.
             }

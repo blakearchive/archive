@@ -1,269 +1,312 @@
-import { AfterViewInit, Component, ElementRef, EventEmitter, Input, OnChanges, OnDestroy, Output } from '@angular/core';
+import {
+  Component, ElementRef, EventEmitter, HostBinding, HostListener, Input, NgZone, OnChanges, OnDestroy, Output
+} from '@angular/core';
 
 /**
- * A slider with two handles that picks a range of numbers: the date filter of
- * the search page (AngularJS rangeSlider directive, angular.rangeSlider.js
- * 0.0.13, styled by static/css/angular.rangeSlider.css).
+ * A slider with a handle at each end of a range (the AngularJS angular-rangeslider
+ * library, static/js/angular.rangeSlider.js, the "range-slider" directive). It
+ * goes on a div, which becomes the slider, and renders the library's DOM and
+ * classes, which static/css/angular.rangeSlider.css styles:
  *
- *   <div range-slider min="1772" max="1827" show-values="true"
- *        [(modelMin)]="config.minDate" [(modelMax)]="config.maxDate"
- *        (onHandleUp)="search()"></div>
+ *   <div class="contrast-slider" range-slider min="0" max="200" show-values="false"
+ *        [modelMax]="state.mycontrast" (modelMaxChange)="..." pin-handle="min" step="5"
+ *        attach-handle-values="true"></div>
  *
- * The element carrying the attribute becomes the slider, as the directive
- * (replace: true) put its template in the element's place. Dragging a handle
- * changes modelMin / modelMax as it moves; onHandleUp is emitted when the
- * handle is let go. The values under the runner are the model values.
+ * min, max: the ends of the scale. modelMin / modelMax: the values, bound both
+ * ways ((modelMinChange), (modelMaxChange) while a handle is dragged).
+ * pin-handle="min" or "max" hides that handle, leaving a one-value slider.
+ * step: values move in steps of this size; decimal-places: the values' decimals.
+ * show-values="false" hides the numbers; attach-handle-values="true" keeps them
+ * over their handles. prevent-equal-min-max keeps the two values apart.
+ * (onHandleDown) and (onHandleUp) when a handle is grabbed and let go (the
+ * library's on-handle-down and on-handle-up).
  *
- * Only what the site used is ported: horizontal, no step, no filter, no pinned
- * or disabled state. As there, the handles are only positioned once min, max
- * and both model values are known.
+ * Only the horizontal orientation and plain numbers (no filter) are ported:
+ * the AngularJS site used nothing else.
  */
 @Component({
   selector: '[range-slider]',
   standalone: true,
-  host: {
-    'class': 'ngrs-range-slider',
-    '(selectstart)': 'false',
-    '(click)': '$event.stopPropagation()'
-  },
-  template: `<div class="ngrs-runner"><div class="ngrs-handle ngrs-handle-min" (mousedown)="handleDown($event, 0)" (touchstart)="handleDown($event, 0); handleOver(0)" (mouseover)="handleOver(0)" (mouseout)="handleOut(0)"><i></i></div><div class="ngrs-handle ngrs-handle-max" (mousedown)="handleDown($event, 1)" (touchstart)="handleDown($event, 1); handleOver(1)" (mouseover)="handleOver(1)" (mouseout)="handleOut(1)"><i></i></div><div class="ngrs-join"></div></div><div class="ngrs-value-runner"><div class="ngrs-value ngrs-value-min" [class.ng-hide]="!showValuesOn" [style.display]="showValuesOn ? null : 'none'"><div>{{filteredModelMin}}</div></div><div class="ngrs-value ngrs-value-max" [class.ng-hide]="!showValuesOn" [style.display]="showValuesOn ? null : 'none'"><div>{{filteredModelMax}}</div></div></div>`
+  template: `<div class="ngrs-runner"><div class="ngrs-handle ngrs-handle-min" [class.ngrs-down]="down === 0" [class.ngrs-over]="over === 0" [style.left]="handlePos[0]" [style.display]="pinHandle === 'min' ? 'none' : 'block'" [style.z-index]="handleZ[0]" (mousedown)="grab(0, $event)" (touchstart)="grab(0, $event)" (mouseover)="over = 0" (mouseout)="out(0)"><i></i></div><div class="ngrs-handle ngrs-handle-max" [class.ngrs-down]="down === 1" [class.ngrs-over]="over === 1" [style.left]="handlePos[1]" [style.display]="pinHandle === 'max' ? 'none' : 'block'" [style.z-index]="handleZ[1]" (mousedown)="grab(1, $event)" (touchstart)="grab(1, $event)" (mouseover)="over = 1" (mouseout)="out(1)"><i></i></div><div class="ngrs-join" [style.left]="joinPos[0]" [style.right]="joinPos[1]"></div></div><div class="ngrs-value-runner" [class.ngrs-attached-handles]="attached"><div class="ngrs-value ngrs-value-min" [class.ng-hide]="!values" [style.display]="values ? null : 'none'" [style.left]="attached ? handlePos[0] : null"><div>{{filteredModelMin}}</div></div><div class="ngrs-value ngrs-value-max" [class.ng-hide]="!values" [style.display]="values ? null : 'none'" [style.left]="attached ? handlePos[1] : null" [style.right]="attached ? 'auto' : null"><div>{{filteredModelMax}}</div></div></div>`
 })
-export class RangeSliderComponent implements OnChanges, AfterViewInit, OnDestroy {
+export class RangeSliderComponent implements OnChanges, OnDestroy {
+  @HostBinding('class.ngrs-range-slider') readonly sliderClass = true;
+
   @Input() min: any;
   @Input() max: any;
   @Input() modelMin: any;
   @Input() modelMax: any;
+  @Input() disabled: any;
+  @Input() step: any;
+  @Input('decimal-places') decimalPlaces: any;
   @Input('show-values') showValues: any;
+  @Input('pin-handle') pinHandle: any;
+  @Input('prevent-equal-min-max') preventEqualMinMax: any;
+  @Input('attach-handle-values') attachHandleValues: any;
 
   @Output() modelMinChange = new EventEmitter<number>();
   @Output() modelMaxChange = new EventEmitter<number>();
+  @Output() onHandleDown = new EventEmitter<void>();
   @Output() onHandleUp = new EventEmitter<void>();
 
+  /** Positions of the handles, and of the join between them (left, right). */
+  handlePos = ['', ''];
+  handleZ: Array<number | null> = [null, null];
+  joinPos = ['', ''];
   filteredModelMin: any;
   filteredModelMax: any;
+  down: number | null = null;
+  over: number | null = null;
 
-  private range = 0;
-  private down = false;
-  private stopDragging: (() => void) | null = null;
+  private removeDocumentListeners: (() => void) | null = null;
 
-  constructor(private element: ElementRef<HTMLElement>) {}
+  constructor(private element: ElementRef<HTMLElement>, private zone: NgZone) {}
 
-  /** show-values: shown unless the attribute says "false". */
-  get showValuesOn(): boolean {
-    return this.showValues === undefined || this.showValues !== 'false';
+  @HostBinding('class.ngrs-disabled') get isDisabled(): boolean {
+    return this.disabled === true || this.disabled === 'true';
   }
 
-  private get minNumber(): number { return Number(this.min); }
-  private get maxNumber(): number { return Number(this.max); }
-
-  private part(selector: string): HTMLElement {
-    return this.element.nativeElement.querySelector(selector) as HTMLElement;
+  @HostBinding('class.ngrs-focus') get focused(): boolean {
+    return this.down !== null;
   }
+
+  @HostBinding('class.ngrs-handle-min-down') get minDown(): boolean {
+    return this.down === 0;
+  }
+
+  @HostBinding('class.ngrs-handle-max-down') get maxDown(): boolean {
+    return this.down === 1;
+  }
+
+  get values(): boolean {
+    return this.showValues === undefined ? true : String(this.showValues) !== 'false';
+  }
+
+  get attached(): boolean {
+    return this.attachHandleValues === true || this.attachHandleValues === 'true' || this.attachHandleValues === '';
+  }
+
+  private get preventEqual(): boolean {
+    return this.preventEqualMinMax !== undefined && String(this.preventEqualMinMax) !== 'false';
+  }
+
+  private get pinned(): 'min' | 'max' | null {
+    return this.pinHandle === 'min' || this.pinHandle === 'max' ? this.pinHandle : null;
+  }
+
+  private get lo(): number { return Number(this.min); }
+  private get hi(): number { return Number(this.max); }
+  private get range(): number { return this.hi - this.lo; }
+  private get stepSize(): number { return Number(this.step) || 0; }
 
   ngOnChanges(): void {
-    if (this.minNumber > this.maxNumber) {
-      throw new Error('RangeSlider: min must be less than or equal to max');
-    }
-    this.range = this.maxNumber - this.minNumber;
-    this.filteredModelMin = this.modelMin;
-    this.filteredModelMax = this.modelMax;
-    this.setModelMinMax();
-  }
-
-  ngAfterViewInit(): void {
     this.setModelMinMax();
   }
 
   ngOnDestroy(): void {
-    this.stopDragging?.();
+    this.removeDocumentListeners?.();
   }
 
-  private setModelMin(value: number): void {
-    if (value !== this.modelMin) {
-      this.modelMin = value;
-      this.modelMinChange.emit(value);
-    }
+  /** The library stopped clicks on the slider from reaching the page. */
+  @HostListener('click', ['$event'])
+  onClick(event: Event): void {
+    event.stopPropagation();
   }
 
-  private setModelMax(value: number): void {
-    if (value !== this.modelMax) {
-      this.modelMax = value;
-      this.modelMaxChange.emit(value);
-    }
+  @HostListener('selectstart')
+  onSelectStart(): boolean {
+    return false;
   }
 
-  /** Puts the handles and the bar between them where the model values are. */
+  /** Places the handles, the join and the values for the current model values. */
   private setModelMinMax(): void {
-    if (this.modelMin > this.modelMax) {
-      console.warn('modelMin must be less than or equal to modelMax');
-      this.setModelMin(this.modelMax);
-    }
-
-    if (this.modelMin === undefined || this.modelMax === undefined) {
+    if (!isNumber(this.min) || !isNumber(this.max)) {
       return;
     }
+
+    if (this.modelMin > this.modelMax) {
+      // The library warned and put the minimum back to the maximum.
+      this.setModel(0, this.modelMax);
+    }
+
+    // Only do stuff when both values are ready.
+    if ((this.modelMin === undefined && this.pinned !== 'min') ||
+        (this.modelMax === undefined && this.pinned !== 'max')) {
+      return;
+    }
+
     if (!isNumber(this.modelMin)) {
-      console.warn('modelMin must be a number');
-      this.setModelMin(this.minNumber);
+      this.setModel(0, this.lo);
     }
     if (!isNumber(this.modelMax)) {
-      console.warn('modelMax must be a number');
-      this.setModelMax(this.maxNumber);
+      this.setModel(1, this.hi);
     }
 
-    const handle1pos = restrict(((this.modelMin - this.minNumber) / this.range) * 100);
-    const handle2pos = restrict(((this.modelMax - this.minNumber) / this.range) * 100);
+    const handle1pos = restrict(((this.modelMin - this.lo) / this.range) * 100);
+    const handle2pos = restrict(((this.modelMax - this.lo) / this.range) * 100);
 
-    this.setModelMin(Math.max(this.minNumber, this.modelMin));
-    this.setModelMax(Math.min(this.maxNumber, this.modelMax));
+    // Make sure the model values are within the allowed range.
+    if (this.modelMin < this.lo) {
+      this.setModel(0, this.lo);
+    }
+    if (this.modelMax > this.hi) {
+      this.setModel(1, this.hi);
+    }
 
     this.filteredModelMin = this.modelMin;
     this.filteredModelMax = this.modelMax;
 
-    const handles = [this.part('.ngrs-handle-min'), this.part('.ngrs-handle-max')];
-    const join = this.part('.ngrs-join');
-    if (!join) {
-      // Not rendered yet: ngAfterViewInit places them.
-      return;
-    }
-
-    if (this.minNumber === this.maxNumber && this.modelMin == this.modelMax) {
-      handles[0].style.left = '0%';
-      handles[1].style.left = '100%';
-      join.style.left = '0%';
-      join.style.right = '0%';
+    if (this.lo === this.hi && this.modelMin == this.modelMax) {
+      this.handlePos = ['0%', '100%'];
+      this.joinPos = ['0%', '0%'];
     } else {
-      handles[0].style.left = handle1pos + '%';
-      handles[1].style.left = handle2pos + '%';
-      join.style.left = handle1pos + '%';
-      join.style.right = (100 - handle2pos) + '%';
+      this.handlePos = [handle1pos + '%', handle2pos + '%'];
+      this.joinPos = [handle1pos + '%', (100 - handle2pos) + '%'];
+      // Ensure the min handle can't be hidden behind the max handle.
       if (handle1pos > 95) {
-        handles[0].style.zIndex = '3';
+        this.handleZ[0] = 3;
       }
     }
   }
 
-  handleOver(index: number): void {
-    this.part(index === 0 ? '.ngrs-handle-min' : '.ngrs-handle-max').classList.add('ngrs-over');
-  }
-
-  handleOut(index: number): void {
-    if (!this.down) {
-      this.part(index === 0 ? '.ngrs-handle-min' : '.ngrs-handle-max').classList.remove('ngrs-over');
+  private setModel(index: number, value: number): void {
+    if (index === 0) {
+      this.modelMin = value;
+    } else {
+      this.modelMax = value;
     }
   }
 
-  /** A handle was grabbed: follow the pointer until it is let go. */
-  handleDown(event: MouseEvent | TouchEvent, index: number): void {
-    const slider = this.element.nativeElement;
-    const handle = this.part(index === 0 ? '.ngrs-handle-min' : '.ngrs-handle-max');
-    const handleDownClass = (index === 0 ? 'ngrs-handle-min' : 'ngrs-handle-max') + '-down';
-    const modelValue = (index === 0 ? this.modelMin : this.modelMax) - this.minNumber;
+  out(index: number): void {
+    if (this.down === null && this.over === index) {
+      this.over = null;
+    }
+  }
+
+  /** A handle is grabbed: follow the mouse or finger until it is let go. */
+  grab(index: number, event: MouseEvent | TouchEvent): void {
+    const modelValue = (index === 0 ? this.modelMin : this.modelMax) - this.lo;
     const originalPosition = (modelValue / this.range) * 100;
     const originalClick = client(event);
-    let previousClick: any[] = originalClick;
+    let previousClick = originalClick;
     let previousProposal: number | false = false;
 
-    if (this.stopDragging) {
+    this.onHandleDown.emit();
+    this.over = index;
+
+    if (this.isDisabled) {
       return;
     }
 
-    const noSelect = () => false;
-    document.body.addEventListener('selectstart', noSelect);
-
-    this.down = true;
-    handle.classList.add('ngrs-down');
-    slider.classList.add('ngrs-focus', handleDownClass);
+    this.down = index;
     document.body.classList.add('ngrs-touching');
 
     const move = (e: MouseEvent | TouchEvent) => {
       e.preventDefault();
-      const currentClick: any[] = client(e);
-      let proposal: number;
-      const otherModelPosition = (((index === 0 ? this.modelMax : this.modelMin) - this.minNumber) / this.range) * 100;
-
-      if (currentClick[0] === 'x') {
+      const currentClick = client(e);
+      if (!currentClick || !originalClick) {
         return;
       }
 
-      currentClick[0] -= originalClick[0] as number;
-      currentClick[1] -= originalClick[1] as number;
+      let per = (this.stepSize / this.range) * 100;
+      let otherModelPosition = (((index === 0 ? this.modelMax : this.modelMin) - this.lo) / this.range) * 100;
 
-      const moved = previousClick[0] !== currentClick[0];
+      // Calculate deltas.
+      const delta = currentClick[0] - originalClick[0];
+      const movement = previousClick ? previousClick[0] - originalClick[0] !== delta : true;
 
-      proposal = originalPosition + ((currentClick[0] * 100) / slider.offsetWidth);
-      proposal = restrict(proposal);
+      // Propose a movement, normalized so it can't move out of bounds.
+      let proposal = restrict(originalPosition + ((delta * 100) / contentWidth(this.element.nativeElement)));
 
+      if (this.preventEqual) {
+        if (per === 0) {
+          per = (1 / this.range) * 100; // restrict to 1
+        }
+        otherModelPosition = index === 0 ? otherModelPosition - per : otherModelPosition + per;
+      }
+
+      // A handle cannot pass the other one.
       if (index === 0) {
         proposal = proposal > otherModelPosition ? otherModelPosition : proposal;
       } else {
         proposal = proposal < otherModelPosition ? otherModelPosition : proposal;
       }
 
-      if (proposal > 95 && index === 0) {
-        handle.style.zIndex = '3';
-      } else {
-        handle.style.zIndex = '';
+      if (this.stepSize > 0) {
+        // Only change if we are within the extremes, otherwise we get strange rounding.
+        if (proposal < 100 && proposal > 0) {
+          proposal = Math.round(proposal / per) * per;
+        }
       }
 
-      if (moved && proposal != previousProposal) {
-        const value = parseFloat(parseFloat(String(((proposal * this.range) / 100) + this.minNumber)).toFixed(0));
-        if (index === 0) {
-          this.setModelMin(value);
-        } else {
-          this.setModelMax(value);
-        }
-        this.setModelMinMax();
+      this.handleZ[index] = proposal > 95 && index === 0 ? 3 : null;
+
+      if (movement && proposal != previousProposal) {
+        const places = Number(this.decimalPlaces) || 0;
+        const value = parseFloat(parseFloat(String(((proposal * this.range) / 100) + this.lo)).toFixed(places));
+        this.zone.run(() => {
+          this.setModel(index, value);
+          this.setModelMinMax();
+          (index === 0 ? this.modelMinChange : this.modelMaxChange).emit(value);
+        });
         previousProposal = proposal;
       }
+
       previousClick = currentClick;
     };
 
-    const up = () => {
-      this.onHandleUp.emit();
-      this.stopDragging?.();
-      document.body.classList.remove('ngrs-touching');
-      this.down = false;
-      handle.classList.remove('ngrs-down');
-      handle.classList.remove('ngrs-over');
-      slider.classList.remove('ngrs-focus', handleDownClass);
+    const end = () => {
+      this.zone.run(() => {
+        this.onHandleUp.emit();
+        this.removeDocumentListeners?.();
+        document.body.classList.remove('ngrs-touching');
+        this.down = null;
+        this.over = null;
+      });
     };
 
-    document.addEventListener('mousemove', move);
-    document.addEventListener('touchmove', move, { passive: false });
-    document.addEventListener('mouseup', up);
-    document.addEventListener('touchend', up);
-
-    this.stopDragging = () => {
+    this.removeDocumentListeners?.();
+    this.zone.runOutsideAngular(() => {
+      document.addEventListener('mousemove', move);
+      document.addEventListener('touchmove', move, { passive: false });
+      document.addEventListener('mouseup', end);
+      document.addEventListener('touchend', end);
+    });
+    this.removeDocumentListeners = () => {
       document.removeEventListener('mousemove', move);
       document.removeEventListener('touchmove', move);
-      document.removeEventListener('mouseup', up);
-      document.removeEventListener('touchend', up);
-      document.body.removeEventListener('selectstart', noSelect);
-      this.stopDragging = null;
+      document.removeEventListener('mouseup', end);
+      document.removeEventListener('touchend', end);
+      this.removeDocumentListeners = null;
     };
   }
-}
-
-function restrict(value: number): number {
-  return value < 0 ? 0 : (value > 100 ? 100 : value);
 }
 
 function isNumber(n: any): boolean {
   return !isNaN(parseFloat(n)) && isFinite(n);
 }
 
-/** Where the pointer is: [x, y], or ['x', 'y'] when the event has no position. */
-function client(event: any): any[] {
-  try {
-    if (event.touches && event.touches.length) {
-      return [event.touches[0].clientX, event.touches[0].clientY];
-    }
-    if (event.clientX === undefined) {
-      return ['x', 'y'];
-    }
-    return [event.clientX, event.clientY];
-  } catch (e) {
-    return ['x', 'y'];
+/** Normalize so it can't move out of bounds. */
+function restrict(value: number): number {
+  return value < 0 ? 0 : (value > 100 ? 100 : value);
+}
+
+/** The pointer's position, for the mouse and for touch. */
+function client(event: MouseEvent | TouchEvent): [number, number] | null {
+  if ('touches' in event) {
+    const touch = event.touches[0];
+    return touch ? [touch.clientX, touch.clientY] : null;
   }
+  return [event.clientX, event.clientY];
+}
+
+/** Width of the element's content, without padding and border (jQuery's width()). */
+function contentWidth(element: HTMLElement): number {
+  const styles = getComputedStyle(element);
+  let value = parseFloat(styles.width) || 0;
+  if (styles.boxSizing === 'border-box') {
+    value -= (parseFloat(styles.paddingLeft) || 0) + (parseFloat(styles.paddingRight) || 0) +
+      (parseFloat(styles.borderLeftWidth) || 0) + (parseFloat(styles.borderRightWidth) || 0);
+  }
+  return value;
 }

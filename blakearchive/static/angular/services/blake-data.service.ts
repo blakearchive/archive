@@ -719,12 +719,12 @@ export class BlakeDataService {
     );
   }
 
-  /** Puts the object's id in the address bar of a copy page or a "show me" window. */
+  /** Puts the object's id in the address bar of a copy page, a "show me" window or a work in preview. */
   private setUrlDescId(descId: string): void {
     const tree = this.router.parseUrl(this.router.url);
     const path = this.router.url.split(/[?#]/)[0];
 
-    if (!path.startsWith('/copy/') && !path.startsWith('/new-window/')) {
+    if (!path.startsWith('/copy/') && !path.startsWith('/new-window/') && !path.startsWith('/preview/')) {
       return;
     }
 

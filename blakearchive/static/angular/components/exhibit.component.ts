@@ -1,104 +1,609 @@
-import { Component, OnInit, OnDestroy } from '@angular/core';
+import { Component, ElementRef, HostListener, NgZone, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { HttpClient } from '@angular/common/http';
 import { ActivatedRoute } from '@angular/router';
-import { ApplicationStateService } from '../services/application-state.service';
+import { Subject, of } from 'rxjs';
+import { catchError, takeUntil } from 'rxjs/operators';
+import { ApplicationState, ApplicationStateService } from '../services/application-state.service';
 import { BlakeDataService } from '../services/blake-data.service';
-import { EMPTY, Subject } from 'rxjs';
-import { catchError, switchMap, takeUntil, tap } from 'rxjs/operators';
+import { SafeHtmlPipe } from '../pipes/safe-html.pipe';
+import { AutoHeightDirective } from '../directives/auto-height.directive';
+import { LeftOnBroadcastDirective } from '../directives/left-on-broadcast.directive';
+import { MagnifyImageDirective } from '../directives/magnify-image.directive';
+import { TooltipDirective } from '../directives/tooltip.directive';
+import { animateScrollTop } from '../directives/scroll-to-top.directive';
+import { SlideBoxComponent } from './slide-box.component';
+import {
+  bindFootnoteHoverHandlers,
+  closeArticleDropdowns,
+  initArticleDropdowns,
+  inlineJQuery,
+  provideInlineJQuery,
+  runNgClick,
+  toggleArticleDropdown
+} from './exhibit-article';
 
+/**
+ * An Archive Exhibition, /exhibit/:exhibitId (AngularJS ExhibitController and
+ * controllers/exhibit/exhibit.html). An article (/api/exhibit-html/<id>) beside
+ * a gallery that scrolls sideways: each image of the exhibition with its title
+ * and captions, and under it a strip of thumbnails; a thumbnail brings its
+ * image into view. "Galleries Only" hides the article, "Magnify" switches on
+ * the magnifying glass.
+ *
+ * The template has one block per layout, chosen by the exhibition's id as the
+ * AngularJS one did: "fakeblakes" and "absorbedbythepoets" show the article as
+ * an overlay above a full-width gallery ("Exhibition Info"), "illuminatingvala"
+ * has a white article, every other exhibition the dark one.
+ *
+ * The article is HTML written for the AngularJS page: see exhibit-article.ts
+ * for how its ng-click links, drop-down menu, jQuery handlers and footnotes
+ * are made to work.
+ */
 @Component({
   selector: 'app-exhibit',
   standalone: true,
-  imports: [CommonModule],
-  template: `
-    <div class="exhibit-container">
-      <div *ngIf="exhibitId" class="exhibit-content">
-        <h1>Exhibit: {{ exhibitId }}</h1>
-        <div class="exhibit-body">
-          <!-- Exhibit content would be loaded here -->
-          <p>Loading exhibit content...</p>
-          <!-- TODO: Implement exhibit display logic -->
+  imports: [
+    CommonModule,
+    SafeHtmlPipe,
+    AutoHeightDirective,
+    LeftOnBroadcastDirective,
+    MagnifyImageDirective,
+    TooltipDirective,
+    SlideBoxComponent
+  ],
+  template: `<div *ngIf="exId != 'illuminatingvala' && exId != 'fakeblakes' && exId != 'absorbedbythepoets'" id="archive" class="container-fluid archive-top">
+  <div id="object-container" class="row" >
+
+    <div id="object-view" class="reading-view">
+      <div *ngIf="state.showArticle == true" auto-height adjust="60" breakpoint="768" style="overflow-y:scroll; overflow-x:none; float:left; width:33%; min-width:300px;background:#171515" id="exhibit_article_content" >
+
+        <div (click)="onArticleClick($event)" [innerHTML]="exhibit_article_content | safeHtml">
+
         </div>
       </div>
-      
-      <div *ngIf="!exhibitId" class="no-exhibit">
-        <h2>Exhibit Not Found</h2>
-        <p>The requested exhibit could not be found.</p>
+      <div id="gallery" auto-height adjust="60" breakpoint="768"  class="container-fluid" [ngStyle]="{'margin-left':state.galleriesMarginLeft}">
+      <div style="height:80%; overflow-y:hidden; margin-bottom:0px; "
+        id="compare" class="scrollbar"  left-on-broadcast="viewSubMenu::readingMode">
+
+        <div class="featured-object" style="height:100%;">
+
+          <div class="compare-inner" style="height:100%; padding-bottom:6px;padding-top:10px;padding-left:0px;font-size:13px; width:max-content;width:-moz-max-content" >
+
+
+            <div [ngStyle]="{'left': state.buttonsleft}" style="position:sticky; bottom:1%" class="btn-group edit-object " role="group ">
+        <button [ngClass]="{ 'hover':state.activeapparatus=='galleriesonly' }" type="button " style="height:21px;line-height:0.6;" class="btn btn-default " (click)="toggleArticle()">
+            <span class="gr-abbreviation " style="height:21px;font-size:13px; ">Galleries Only</span>
+            <span class="gr-title "></span>
+        </button>
+        <button type="button " style="height:21px;line-height:0.6;" class="btn btn-default " [ngClass]="{ 'hover':state.zoom==true, 'inactive':state.zoom==false}" (click)="zoom()" tooltip="Mouse over an image" tooltip-placement="top" tooltip-trigger="click">
+            <span class="gr-abbreviation " style="height:21px;font-size:13px; ">Magnify</span>
+            <span class="gr-title "></span>
+        </button>
+      </div>
+
+            <div style="height:100%;" class="item" *ngFor="let i of images; let index = index" id="item-{{index}}">
+
+              <div class="reading-wrapper" style="height:100%;" breakpoint="768" id="">
+
+                <img *ngIf="i.dbi != ''" magnify-image src="/images/exhibits/{{exId}}/{{ i.dbi }}.jpg" id="{{ index+1 }}">
+                <div class="reading-copy " style="width:min-content;width:-moz-min-content">
+                  <div id="reading-copy-item-{{index}}" style="width:10%" class="reading-copy-inner ">
+                    <h2 *ngIf="i.title" style="margin-top:-10px; line-height:0px; color:rgba(233,188,71,1)"><span [innerHTML]="i.title | safeHtml"></span></h2>
+
+                    <ng-container *ngTemplateOutlet="captionsOf; context: { $implicit: index }"></ng-container>
+
+
+
+
+                  </div>
+
+                </div>
+
+              </div>
+            </div>
+
+          </div>
+
+
+        </div>
+
+
+
+      </div>
+      <div id="thumbs" style="height:20%;display:relative;">
+
+              <app-slide-box class="exhibit-thumb-slide" style="" >
+                <ng-container *ngTemplateOutlet="thumbnails"></ng-container>
+              </app-slide-box>
+
+            </div>
+
+
       </div>
     </div>
-  `,
-  styles: [`
-    .exhibit-container {
-      padding: 20px;
-      max-width: 1200px;
-      margin: 0 auto;
-      min-height: 400px;
-    }
-    
-    .exhibit-content h1 {
-      color: #333;
-      margin-bottom: 30px;
-    }
-    
-    .exhibit-body {
-      line-height: 1.6;
-      color: #555;
-    }
-    
-    .no-exhibit {
-      text-align: center;
-      margin-top: 100px;
-    }
-    
-    .no-exhibit h2 {
-      color: #e74c3c;
-      margin-bottom: 20px;
-    }
-  `]
+  </div>
+</div>
+
+
+<div *ngIf="exId != 'illuminatingvala' && exId == 'absorbedbythepoets'" id="archive" class="container-fluid archive-top">
+  <ng-container *ngTemplateOutlet="overlayLayout"></ng-container>
+</div>
+
+
+<div *ngIf="exId != 'illuminatingvala' && exId == 'fakeblakes'" id="archive" class="container-fluid archive-top">
+  <ng-container *ngTemplateOutlet="overlayLayout"></ng-container>
+</div>
+
+
+<div *ngIf="exId == 'illuminatingvala'" id="archive" class="container-fluid archive-top">
+  <div id="object-container" class="row" >
+
+    <div id="object-view" class="reading-view">
+      <div *ngIf="state.showArticle == true" auto-height adjust="60" breakpoint="768" style="overflow-y:scroll; overflow-x:none; float:left; width:33%; background:white" id="exhibit_article_content" >
+
+        <div (click)="onArticleClick($event)" [innerHTML]="exhibit_article_content | safeHtml">
+
+        </div>
+      </div>
+      <div auto-height adjust="60" breakpoint="768"  class="container-fluid" [ngStyle]="{'margin-left':state.galleriesMarginLeft}">
+      <div style="height:80%; overflow-y:hidden; margin-bottom:0px; "
+        id="compare" class="scrollbar"  left-on-broadcast="viewSubMenu::readingMode">
+
+        <div class="featured-object" style="height:100%;">
+
+          <div class="compare-inner" style="height:100%; padding-bottom:6px;padding-top:10px;padding-left:0px;font-size:13px; width:max-content;width:-moz-max-content" >
+
+
+            <div [ngStyle]="{'left': state.buttonsleft}" style="position:sticky; bottom:1%" class="btn-group edit-object " role="group ">
+        <button [ngClass]="{ 'hover':state.activeapparatus=='galleriesonly' }" type="button " style="height:21px;line-height:0.6;" class="btn btn-default " (click)="toggleArticle()">
+            <span class="gr-abbreviation " style="height:21px;font-size:13px; ">Galleries Only</span>
+            <span class="gr-title "></span>
+        </button>
+        <button type="button " style="height:21px;line-height:0.6;" class="btn btn-default " [ngClass]="{ 'hover':state.zoom==true, 'inactive':state.zoom==false}" (click)="zoom()" tooltip="Mouse over an image" tooltip-placement="top" tooltip-trigger="click">
+            <span class="gr-abbreviation " style="height:21px;font-size:13px; ">Magnify</span>
+            <span class="gr-title "></span>
+        </button>
+      </div>
+
+            <div style="height:100%;" class="item" *ngFor="let i of images; let index = index" id="item-{{index}}">
+
+              <div class="reading-wrapper" style="height:100%;" breakpoint="768" id="">
+
+                <img *ngIf="i.dbi != ''" magnify-image src="/images/exhibits/{{exId}}/{{ i.dbi }}.jpg" id="{{ index+1 }}">
+                <div class="reading-copy " style="width:max-content;width:-moz-max-content">
+                  <div style="width:10%; min-width:max-content" class="reading-copy-inner ">
+                    <h2 *ngIf="i.title" style="margin-top:-10px; line-height:0px; color:rgba(233,188,71,1)"><span [innerHTML]="i.title | safeHtml"></span></h2>
+
+                    <ng-container *ngTemplateOutlet="captionsOf; context: { $implicit: index }"></ng-container>
+
+
+
+
+                  </div>
+
+                </div>
+
+              </div>
+            </div>
+
+          </div>
+
+
+        </div>
+
+
+
+      </div>
+      <div id="thumbs" style="height:20%;display:relative;">
+
+              <app-slide-box class="exhibit-thumb-slide" style="" >
+                <ng-container *ngTemplateOutlet="thumbnails"></ng-container>
+              </app-slide-box>
+
+            </div>
+
+
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- The overlay layout of "fakeblakes" and "absorbedbythepoets": the article over a full-width gallery. -->
+<ng-template #overlayLayout>
+  <div id="object-container" class="row" >
+
+    <div id="object-view" class="reading-view">
+
+      <div id="Overlay" class="overlay" *ngIf="state.showArticle == true" style="position:absolute">
+
+        <a style="text-decoration: none;z-index:999" href="" class="closebtnleft" (click)="setShowArticle(false)">&times;</a>
+        <div (click)="onArticleClick($event)" [innerHTML]="exhibit_article_content | safeHtml"></div>
+      </div>
+
+      <div id="gallery" auto-height adjust="60" breakpoint="768"  class="container-fluid" [ngStyle]="{'margin-left':0}">
+      <div style="text-align:center">
+        <div style="margin-bottom:0" class="btn-group edit-object " role="group ">
+        <button [ngClass]="{ 'hover':state.activeapparatus=='galleriesonly' }" type="button " style="height:21px;line-height:0.6;border-top: none;border-top-left-radius: 0px;" class="btn btn-default " (click)="toggleArticle()">
+            <span class="gr-abbreviation " style="height:21px;font-size:13px; ">Exhibition Info</span>
+            <span class="gr-title "></span>
+        </button>
+        <button type="button " style="height:21px;line-height:0.6;border-top: none;border-top-right-radius: 0px;" class="btn btn-default " [ngClass]="{ 'hover':state.zoom==true, 'inactive':state.zoom==false}" (click)="zoom()" tooltip="Mouse over an image" tooltip-placement="top" tooltip-trigger="click">
+            <span class="gr-abbreviation " style="height:21px;font-size:13px; ">Magnify</span>
+            <span class="gr-title "></span>
+        </button>
+      </div>
+    </div>
+
+
+
+      <div style="height:80%; overflow-y:hidden; margin-bottom:0px; "
+        id="compare" class="scrollbar"  left-on-broadcast="viewSubMenu::readingMode">
+
+        <div class="featured-object" style="height:100%;">
+
+          <div class="compare-inner" style="height:100%; padding-bottom:6px;padding-top:10px;padding-left:0px;font-size:13px; width:max-content;width:-moz-max-content" >
+
+
+
+
+            <div style="height:100%;" class="item" *ngFor="let i of images; let index = index" id="item-{{index}}">
+
+
+              <div class="reading-wrapper" style="height:100%;float:right" breakpoint="768" id="">
+
+              <h2 id="{{ index+1 }}galleryheader" *ngIf="i.title" style="margin-top:-10px; margin-right: 10px;float: left;width: min-content;width: -moz-min-content; color:rgba(233,188,71,1)">
+
+                      <span style="font-size: 12px;margin-top: 10px;" [innerHTML]="i.title | safeHtml"></span>
+                    </h2>
+
+
+                <img *ngIf="i.dbi != ''" magnify-image src="/images/exhibits/{{exId}}/{{ i.dbi }}.jpg" id="{{ index+1 }}">
+                <div class="reading-copy " style="width:min-content;width:-moz-min-content">
+                  <div id="reading-copy-item-{{index}}" style="width:10%" class="reading-copy-inner ">
+
+
+                    <ng-container *ngTemplateOutlet="captionsOf; context: { $implicit: index }"></ng-container>
+
+
+
+
+                  </div>
+
+                </div>
+
+              </div>
+            </div>
+
+          </div>
+
+
+        </div>
+
+
+
+      </div>
+      <div id="thumbs" style="height:18%;display:relative;">
+
+              <app-slide-box class="exhibit-thumb-slide" style="" >
+                <ng-container *ngTemplateOutlet="thumbnails"></ng-container>
+              </app-slide-box>
+
+            </div>
+
+
+      </div>
+    </div>
+  </div>
+</ng-template>
+
+<!-- The captions of the image at an index. An image with one caption shows it;
+     an image with several shows each under a heading with a checkbox that
+     shows and hides it. -->
+<ng-template #captionsOf let-index>
+                    <span *ngFor="let c of captionGroups(index)">
+
+                      <ng-container *ngIf="c.length > 1"><span *ngFor="let ct of c">
+                        <h2 style="margin-top:0px; color:rgba(233,188,71,1)">
+                          <label style="cursor:pointer"><input style="cursor:pointer" type=checkbox [checked]="isShown(ct)" (change)="setShown(ct, $any($event.target).checked)" [ngClass]="{open:isShown(ct)}">
+                          {{ct.title}}</label>
+                        </h2>
+                        <p [class.ng-hide]="!isShown(ct)" [style.display]="isShown(ct) ? null : 'none'" [innerHTML]="ct.caption | safeHtml"></p><br/>
+                      </span></ng-container>
+
+                      <ng-container *ngIf="c.length == 1"><span *ngFor="let ct of c">
+                        <p [innerHTML]="ct.caption | safeHtml"></p><br/>
+                      </span></ng-container>
+
+                    </span>
+</ng-template>
+
+<!-- The thumbnails strip: a thumbnail brings its image into view. -->
+<ng-template #thumbnails>
+                <span *ngFor="let i of images; let index = index">
+                <a href="" (click)="scrollTo(index+1)"><img src="/images/exhibits/{{exId}}/{{ i.dbi }}.jpg"/></a>
+                </span>
+</ng-template>
+`
 })
 export class ExhibitComponent implements OnInit, OnDestroy {
-  exhibitId: string | null = null;
+  exId = '';
+  images: any[] = [];
+  /** The captions answer for each image, in the order of the images (undefined where it failed). */
+  captions: any[] = [];
+  exhibit_article_content = '';
+  state: ApplicationState;
 
+  /** Captions whose checkbox is ticked (AngularJS ng-model="show" in each caption's scope). */
+  private shownCaptions = new Set<any>();
+  private currentIndex = 0;
+  private timers: any[] = [];
   private destroy$ = new Subject<void>();
+  /** Ends the requests of the exhibition shown before, when another one is opened. */
+  private load$ = new Subject<void>();
+  private inlineJQuery = inlineJQuery((element, to, duration) => animateScrollTop([element], to, duration));
 
   constructor(
     private route: ActivatedRoute,
+    private http: HttpClient,
     private appState: ApplicationStateService,
-    private blakeDataService: BlakeDataService
-  ) {}
+    private bds: BlakeDataService,
+    private host: ElementRef<HTMLElement>,
+    private zone: NgZone
+  ) {
+    this.state = this.appState.getCurrentState();
+  }
 
   ngOnInit(): void {
+    this.appState.state$
+      .pipe(takeUntil(this.destroy$))
+      .subscribe(state => this.state = state);
+
+    // Angular keeps this component when the visitor goes from one exhibition
+    // to another; AngularJS made a new controller, so everything starts again.
     this.route.params
-      .pipe(
-        tap(params => {
-          // Set on every arrival: Angular keeps this component when the
-          // visitor goes from one exhibition to another.
-          this.appState.updateState({
-            showWorkTitle: 'exhibit',
-            help: 'exhibit',
-            worksNavState: false,
-            showArticle: true,
-            zoom: false,
-            doneSettingExhibit: false
-          });
-          this.exhibitId = params['exhibitId'];
-        }),
-        // The banner shows the selected exhibition's title and date.
-        switchMap(params => this.blakeDataService.setSelectedExhibit(params['exhibitId']).pipe(
-          catchError(error => {
-            console.error('Error loading the exhibition:', error);
-            return EMPTY;
-          })
-        )),
-        takeUntil(this.destroy$)
-      )
-      .subscribe(() => {
-        this.appState.setDoneSettingExhibit(true);
-      });
+      .pipe(takeUntil(this.destroy$))
+      .subscribe(params => this.load(params['exhibitId']));
   }
 
   ngOnDestroy(): void {
+    this.timers.forEach(timer => clearTimeout(timer));
+    this.load$.next();
+    this.load$.complete();
     this.destroy$.next();
     this.destroy$.complete();
+  }
+
+  private load(exhibitId: string): void {
+    this.load$.next();
+    this.timers.forEach(timer => clearTimeout(timer));
+    this.timers = [];
+
+    this.exId = exhibitId;
+    this.images = [];
+    this.captions = [];
+    this.shownCaptions.clear();
+    this.currentIndex = 0;
+    this.exhibit_article_content = '';
+
+    this.appState.updateState({
+      showWorkTitle: 'exhibit',
+      help: 'exhibit',
+      worksNavState: false,
+      showArticle: true,
+      activeapparatus: 'none',
+      borderleftwidth: '13px',
+      thumbsliderwidth: '66%',
+      thumbslidermarginleft: '13px',
+      buttonsleft: '74%',
+      galleriesMarginLeft: '33%',
+      zoom: false
+    });
+
+    this.bds.getImagesForExhibit(exhibitId)
+      .pipe(
+        // The AngularJS page was left without images when this failed.
+        catchError(() => of([])),
+        takeUntil(this.load$)
+      )
+      .subscribe(result => {
+        this.images = result || [];
+        this.setNextCaption(exhibitId);
+      });
+
+    this.appState.updateState({ doneSettingExhibit: false });
+    this.bds.setSelectedExhibit(exhibitId)
+      .pipe(
+        // The AngularJS service answered undefined for an exhibition it could
+        // not load, and the banner then shows no title.
+        catchError(() => {
+          this.bds.exhibit = undefined;
+          return of(void 0);
+        }),
+        takeUntil(this.load$)
+      )
+      .subscribe(() => {
+        this.appState.updateState({ doneSettingExhibit: true });
+        if (exhibitId == 'fakeblakes' || exhibitId == 'absorbedbythepoets') {
+          this.scrollTo('1galleryheader');
+        } else {
+          this.scrollTo(1);
+        }
+      });
+
+    this.http.get('/api/exhibit-html/' + exhibitId, { responseType: 'text' })
+      .pipe(
+        catchError(() => of(null)),
+        takeUntil(this.load$)
+      )
+      .subscribe(html => {
+        if (html === null) {
+          return;
+        }
+        this.exhibit_article_content = html;
+
+        // The article is in the page after this change has been rendered.
+        this.later(() => {
+          this.compileArticle();
+          // Add handler to any newly added footnotes which will properly align the
+          // footnote's span if it falls outside of it's parent container.
+          const footnotes = document.querySelectorAll("div[id='exhibit_article_content'] a[class='footnote']");
+          bindFootnoteHoverHandlers(footnotes, '#exhibit_article_content');
+        }, 10);
+      });
+  }
+
+  /** Loads the captions of the images one after another, in their order. */
+  private setNextCaption(exhibitId: string): void {
+    if (this.currentIndex >= this.images.length) {
+      // Add handler to any newly added footnotes which will properly align the
+      // footnote's span if it falls outside of it's parent container.
+      this.later(() => {
+        const footnotes = document.querySelectorAll('.reading-wrapper .footnote');
+        bindFootnoteHoverHandlers(footnotes, '.reading-copy-inner');
+      }, 10);
+      return;
+    }
+
+    this.bds.getCaptionsForImage(exhibitId, this.images[this.currentIndex++].image_id)
+      .pipe(
+        // A caption that cannot be loaded leaves its image without one.
+        catchError(() => of(undefined)),
+        takeUntil(this.load$)
+      )
+      .subscribe(r2 => {
+        this.captions.push(r2);
+        this.setNextCaption(exhibitId);
+      });
+  }
+
+  /**
+   * The lists of captions of an image. The AngularJS template went through the
+   * values of the answer ({ results: [...] }) with ng-repeat.
+   */
+  captionGroups(index: number): any[] {
+    const answer = this.captions[index];
+    return answer && typeof answer === 'object' ? Object.values(answer) : [];
+  }
+
+  isShown(caption: any): boolean {
+    return this.shownCaptions.has(caption);
+  }
+
+  setShown(caption: any, shown: boolean): void {
+    if (shown) {
+      this.shownCaptions.add(caption);
+    } else {
+      this.shownCaptions.delete(caption);
+    }
+  }
+
+  zoom(): void {
+    this.appState.updateState({ zoom: !this.appState.getCurrentState().zoom });
+  }
+
+  setShowArticle(value: boolean): void {
+    this.appState.updateState({ showArticle: value });
+  }
+
+  /** "Galleries Only" / "Exhibition Info": hides or shows the article. */
+  toggleArticle(): void {
+    if (this.appState.getCurrentState().showArticle == true) {
+      this.appState.updateState({
+        showArticle: false,
+        activeapparatus: 'galleriesonly',
+        borderleftwidth: '0px',
+        thumbsliderwidth: '100%',
+        thumbslidermarginleft: '0px',
+        buttonsleft: '82.75%',
+        galleriesMarginLeft: '0%'
+      });
+    } else {
+      this.appState.updateState({
+        showArticle: true,
+        activeapparatus: 'none',
+        borderleftwidth: '13px',
+        thumbsliderwidth: '66%',
+        thumbslidermarginleft: '13px',
+        buttonsleft: '74%',
+        galleriesMarginLeft: '33%'
+      });
+
+      // The article is back in the page: make its links and footnotes work again.
+      this.later(() => {
+        this.compileArticle();
+        const footnotes = document.querySelectorAll("div[id='exhibit_article_content'] a[class='footnote']");
+        bindFootnoteHoverHandlers(footnotes, '#exhibit_article_content');
+      }, 10);
+    }
+  }
+
+  /**
+   * Brings the gallery item with this id ('1' the first image, '1galleryheader'
+   * its heading) into view: the gallery's left-on-broadcast scrolls to it.
+   */
+  scrollTo(id: string | number): void {
+    this.appState.updateState({ doneSettingCopy: true });
+    const target = '#' + id;
+    this.appState.emitEvent('viewSubMenu::readingMode', { target });
+  }
+
+  /** The ng-click links of the article (AngularJS compiled the article's HTML). */
+  onArticleClick(event: MouseEvent): void {
+    const container = event.currentTarget as Element;
+    let element = event.target as Element | null;
+
+    const toggle = element?.closest?.('[dropdown-toggle]');
+    if (toggle && container.contains(toggle)) {
+      event.preventDefault();
+      toggleArticleDropdown(toggle, container);
+    }
+
+    // Every element with an ng-click between the one clicked and the article
+    // answers, the innermost first, as the click bubbles.
+    while (element && element !== container) {
+      const expression = element.getAttribute('ng-click');
+      if (expression) {
+        runNgClick(expression, {
+          scrollTo: id => this.scrollTo(id),
+          setRoot: (name, value) => this.appState.updateState({ [name]: value })
+        });
+      }
+      element = element.parentElement;
+    }
+  }
+
+  /** A click outside an open drop-down of the article closes it. */
+  @HostListener('document:click', ['$event'])
+  onDocumentClick(event: MouseEvent): void {
+    const target = event.target as Element | null;
+    this.articleContainers().forEach(container => {
+      const toggle = target?.closest?.('[dropdown-toggle]');
+      if (!toggle || !container.contains(toggle)) {
+        closeArticleDropdowns(container);
+      }
+    });
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscape(): void {
+    this.articleContainers().forEach(container => closeArticleDropdowns(container));
+  }
+
+  /** The elements the article is in (one, or none when it is hidden). */
+  private articleContainers(): Element[] {
+    return Array.from(this.host.nativeElement.querySelectorAll('#exhibit_article_content > div, #Overlay > div'));
+  }
+
+  /** What compiling the article did for its drop-down and its jQuery handlers. */
+  private compileArticle(): void {
+    this.articleContainers().forEach(container => {
+      initArticleDropdowns(container);
+      provideInlineJQuery(container, this.inlineJQuery);
+    });
+  }
+
+  private later(fn: () => void, ms: number): void {
+    this.timers.push(setTimeout(() => this.zone.run(fn), ms));
   }
 }

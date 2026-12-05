@@ -1,90 +1,74 @@
 import { Component } from '@angular/core';
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { TestBed } from '@angular/core/testing';
 import { RangeSliderComponent } from './range-slider.component';
 
 @Component({
   standalone: true,
   imports: [RangeSliderComponent],
-  template: `<div range-slider min="1772" max="1827" show-values="true" [(modelMin)]="min" [(modelMax)]="max" (onHandleUp)="ups = ups + 1"></div>`
+  template: `<div class="contrast-slider" style="width:200px" range-slider min="0" max="200" show-values="false" [modelMax]="value" (modelMaxChange)="value = $event; changes.push($event)" pin-handle="min" step="5" attach-handle-values="true"></div>`
 })
 class HostComponent {
-  min = 1772;
-  max = 1827;
-  ups = 0;
+  value = 100;
+  changes: number[] = [];
 }
 
 describe('RangeSliderComponent', () => {
-  let fixture: ComponentFixture<HostComponent>;
-  let host: HostComponent;
-
-  const slider = (): HTMLElement => fixture.nativeElement.querySelector('.ngrs-range-slider');
-  const part = (selector: string): HTMLElement => slider().querySelector(selector) as HTMLElement;
-  const values = (): string[] => Array.from(slider().querySelectorAll('.ngrs-value')).map(v => v.textContent!.trim());
-
-  beforeEach(async () => {
-    await TestBed.configureTestingModule({ imports: [HostComponent] }).compileComponents();
-    fixture = TestBed.createComponent(HostComponent);
-    host = fixture.componentInstance;
+  function render() {
+    const fixture = TestBed.createComponent(HostComponent);
     fixture.detectChanges();
-    // jsdom lays nothing out: give the slider a width.
-    Object.defineProperty(slider(), 'offsetWidth', { value: 550 });
+    const slider = fixture.nativeElement.querySelector('[range-slider]') as HTMLElement;
+    return { fixture, slider };
+  }
+
+  it('renders the library DOM: one handle (min pinned), the join and the hidden values', () => {
+    const { slider } = render();
+    expect(slider.classList.contains('ngrs-range-slider')).toBe(true);
+
+    const min = slider.querySelector('.ngrs-handle-min') as HTMLElement;
+    const max = slider.querySelector('.ngrs-handle-max') as HTMLElement;
+    expect(min.style.display).toBe('none');
+    expect(min.style.left).toBe('0%');
+    expect(max.style.display).toBe('block');
+    expect(max.style.left).toBe('50%');
+
+    const join = slider.querySelector('.ngrs-join') as HTMLElement;
+    expect(join.style.left).toBe('0%');
+    expect(join.style.right).toBe('50%');
+
+    expect(slider.querySelector('.ngrs-value-runner')!.classList.contains('ngrs-attached-handles')).toBe(true);
+    const values = Array.from(slider.querySelectorAll('.ngrs-value')) as HTMLElement[];
+    expect(values.map(v => v.classList.contains('ng-hide'))).toEqual([true, true]);
+    expect(values.map(v => v.textContent)).toEqual(['0', '100']);
   });
 
-  it('renders the AngularJS slider: handles at the ends and the model values under them', () => {
-    expect(slider().getAttribute('range-slider')).toBe('');
-    expect(part('.ngrs-handle-min').style.left).toBe('0%');
-    expect(part('.ngrs-handle-max').style.left).toBe('100%');
-    expect(part('.ngrs-join').style.left).toBe('0%');
-    expect(part('.ngrs-join').style.right).toBe('0%');
-    expect(values()).toEqual(['1772', '1827']);
+  it('moves the value in steps while the handle is dragged, and lets go on mouseup', () => {
+    const { fixture, slider } = render();
+    const host = fixture.componentInstance;
+    const max = slider.querySelector('.ngrs-handle-max') as HTMLElement;
+
+    max.dispatchEvent(new MouseEvent('mousedown', { clientX: 100, clientY: 0 }));
+    fixture.detectChanges();
+    expect(slider.classList.contains('ngrs-focus')).toBe(true);
+    expect(slider.classList.contains('ngrs-handle-max-down')).toBe(true);
+
+    // 81 px of 200 is 40.5% of the scale: 50% - 40.5% = 9.5%, to the nearest step (2.5%) 10%, the value 20.
+    document.dispatchEvent(new MouseEvent('mousemove', { clientX: 19, clientY: 0 }));
+    fixture.detectChanges();
+    expect(host.value).toBe(20);
+    expect(max.style.left).toBe('10%');
+
+    document.dispatchEvent(new MouseEvent('mouseup'));
+    fixture.detectChanges();
+    expect(slider.classList.contains('ngrs-focus')).toBe(false);
+
+    document.dispatchEvent(new MouseEvent('mousemove', { clientX: 200, clientY: 0 }));
+    expect(host.changes).toEqual([20]);
   });
 
-  it('follows the model', () => {
-    host.min = 1783;
-    host.max = 1816;
+  it('follows the model when it changes from outside', () => {
+    const { fixture, slider } = render();
+    fixture.componentInstance.value = 150;
     fixture.detectChanges();
-    expect(part('.ngrs-handle-min').style.left).toBe('20%');
-    expect(part('.ngrs-handle-max').style.left).toBe('80%');
-    expect(part('.ngrs-join').style.right).toBe('20%');
-    expect(values()).toEqual(['1783', '1816']);
-  });
-
-  it('moves a handle with the mouse and reports when it is let go', () => {
-    const handle = part('.ngrs-handle-min');
-    handle.dispatchEvent(new MouseEvent('mousedown', { clientX: 100, clientY: 10, bubbles: true }));
-    expect(slider().classList).toContain('ngrs-focus');
-    expect(slider().classList).toContain('ngrs-handle-min-down');
-    expect(handle.classList).toContain('ngrs-down');
-    expect(document.body.classList).toContain('ngrs-touching');
-
-    // 110px of 550 is a fifth of the 55 years.
-    document.dispatchEvent(new MouseEvent('mousemove', { clientX: 210, clientY: 10, bubbles: true }));
-    fixture.detectChanges();
-    expect(host.min).toBe(1783);
-    expect(handle.style.left).toBe('20%');
-    expect(host.ups).toBe(0);
-
-    document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
-    fixture.detectChanges();
-    expect(host.ups).toBe(1);
-    expect(slider().classList).not.toContain('ngrs-focus');
-    expect(document.body.classList).not.toContain('ngrs-touching');
-
-    // Let go, it no longer follows the mouse.
-    document.dispatchEvent(new MouseEvent('mousemove', { clientX: 400, clientY: 10, bubbles: true }));
-    expect(host.min).toBe(1783);
-  });
-
-  it('does not let the handles cross', () => {
-    const handle = part('.ngrs-handle-max');
-    handle.dispatchEvent(new MouseEvent('mousedown', { clientX: 500, clientY: 10, bubbles: true }));
-    // (As in AngularJS, a first move straight to position 0 is not taken:
-    // the last position starts as false, and 0 != false is false.)
-    document.dispatchEvent(new MouseEvent('mousemove', { clientX: 300, clientY: 10, bubbles: true }));
-    document.dispatchEvent(new MouseEvent('mousemove', { clientX: -400, clientY: 10, bubbles: true }));
-    document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
-    fixture.detectChanges();
-    expect(host.max).toBe(1772);
-    expect(host.min).toBe(1772);
+    expect((slider.querySelector('.ngrs-handle-max') as HTMLElement).style.left).toBe('75%');
   });
 });
