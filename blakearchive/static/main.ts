@@ -35,7 +35,6 @@ import { BlakeExhibitCaptionService } from './angular/services/blake-exhibit-cap
 import { BlakePreviewImageService } from './angular/services/blake-preview-image.service';
 import { AlertFactoryService } from './angular/services/alert-factory.service';
 import { LoadingService } from './angular/services/loading.service';
-import { CacheService } from './angular/services/cache.service';
 import { ApplicationStateService } from './angular/services/application-state.service';
 import { ReactiveStateService } from './angular/services/reactive-state.service';
 import { ModalService } from './angular/services/modal.service';
@@ -105,7 +104,6 @@ bootstrapApplication(AppComponent, {
     BlakePreviewImageService,
     AlertFactoryService,
     LoadingService,
-    CacheService,
     ApplicationStateService,
     ReactiveStateService,
     ModalService,

@@ -67,7 +67,15 @@ export class HighlightPipe implements PipeTransform {
         return text.replace(new RegExp('(' + phrase + ')', 'gi'), '<span class="highlighted">$1</span>');
       }
 
-      phrase = phrase.replace(/AND/g, '');
+      // The AngularJS filter tested indexOf(' ') and indexOf('AND') for
+      // truth, so a phrase that starts with a space is matched whole, as one
+      // pattern, and an "AND" at the very start is kept as a word to find.
+      if (!phrase.indexOf(' ')) {
+        return text.replace(new RegExp('(' + phrase + ')', 'gi'), '<span class="highlighted">$1</span>');
+      }
+      if (phrase.indexOf('AND')) {
+        phrase = phrase.replace(/AND/g, '');
+      }
       const phraseArray = (phrase.match(/\w+|"(?:\\"|[^"])+"/g) || []).map(s => s.replace(/['"]/g, ''));
       const textMatches = this.appState.getCurrentState().selectedTab === '#objects-with-text-matches';
 

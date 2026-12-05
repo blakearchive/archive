@@ -775,20 +775,6 @@ export class BlakeDataService {
     return loaded;
   }
 
-  /**
-   * Get the currently selected object
-   */
-  getCurrentObject(): any {
-    return this.blakeData.object || null;
-  }
-
-  /**
-   * Get the currently selected copy
-   */
-  getCurrentCopy(): any {
-    return this.blakeData.copy || null;
-  }
-
   setSelectedExhibit(exhibitId: string): Observable<void> {
     const request = ++this.exhibitRequest;
 
