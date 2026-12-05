@@ -25,7 +25,10 @@ import { ReadingModeComponent } from './reading-mode.component';
   selector: 'app-copy',
   standalone: true,
   imports: [CommonModule, ObjectViewerComponent, ObjectEditButtonsComponent, InfoTrayComponent, CopyTabsComponent, ObjectComparisonComponent, ReadingModeComponent],
-  template: `
+  // The page is built afresh for every copy it arrives at (see arrive()): the
+  // ngFor over the one-item list [pageKey] replaces its content whenever
+  // pageKey changes.
+  template: `<ng-container *ngFor="let page of [pageKey]">
     <div id="archive" class="container-fluid archive-top">
         <div id="object-container" class="row" [ngClass]="{'tray-open': trayOpen, 'tray-closed': !trayOpen || state.view.mode == 'read'}">
             <app-info-tray *ngIf="state.persistentMode != 'reading'" (toggle)="toggleTray()"></app-info-tray>
@@ -41,7 +44,7 @@ import { ReadingModeComponent } from './reading-mode.component';
     <div id="archive-tabs" role="tabpanel" *ngIf="state.persistentMode != 'reading'">
         <app-copy-tabs></app-copy-tabs>
     </div>
-  `
+  </ng-container>`
 })
 export class CopyComponent implements OnInit, OnDestroy {
   state: ApplicationState;
@@ -52,6 +55,9 @@ export class CopyComponent implements OnInit, OnDestroy {
    */
   showTools = true;
   trayOpen = false;
+
+  /** Changes with each arrival at a copy, so that the page is built afresh. */
+  pageKey = 0;
 
   /** The copy whose data is in place (set once setSelectedCopy has finished). */
   private loadedCopyId: string | null = null;
@@ -131,6 +137,13 @@ export class CopyComponent implements OnInit, OnDestroy {
 
   private arrive(copyId: string, descId?: string): void {
     this.loadedCopyId = null;
+
+    // AngularJS made a new page for every copy the address led to: the tray
+    // closed with all its panels, the tools shown, no tooltip left open.
+    // Angular keeps this component, so its content is replaced instead.
+    this.pageKey++;
+    this.trayOpen = false;
+    this.showTools = true;
 
     // persistentMode ('gallery' unless the visitor chose Reading Mode) is kept.
     this.appState.updateState({
