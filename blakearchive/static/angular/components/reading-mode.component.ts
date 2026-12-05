@@ -243,7 +243,7 @@ const LETTER_APPARATUS = ['transcriptions', 'illustrationdescriptions', 'editors
                         <div auto-height adjust="150 " breakpoint="768 " class="reading-copy-inner" style="width:90vh" [class.ng-hide]="!shows('samematrix', $index)" [style.display]="shows('samematrix', $index) ? null : 'none'">
 
                             <ng-container *ngIf="objectsSameMatrix != null && done1 == true"><div (mouseover)="HoveredObject = sm" style="height:100%" *ngFor="let sm of list(objectsSameMatrix)">
-                            <img style="margin-bottom:10%" src="/images/{{ sm.dbi }}.{{dpi}}.jpg" (click)="changeCopy(sm.copy_bad_id,sm.desc_id)">
+                            <img style="margin-bottom:10%" [attr.src]="src('/images/', sm.dbi, '.', dpi, '.jpg')" (click)="changeCopy(sm.copy_bad_id,sm.desc_id)">
                             </div></ng-container>
 
                             <div *ngIf="isBlank(objectsSameMatrix) && done1 == true">
@@ -255,7 +255,7 @@ const LETTER_APPARATUS = ['transcriptions', 'illustrationdescriptions', 'editors
                         <div auto-height adjust="150 " breakpoint="768 " class="reading-copy-inner" style="width:90vh" [class.ng-hide]="!shows('motif', $index)" [style.display]="shows('motif', $index) ? null : 'none'">
 
                             <ng-container *ngIf="objectsWithSameMotif != null && done2 == true"><div (mouseover)="HoveredObject = owsm" style="height:100%" *ngFor="let owsm of list(objectsWithSameMotif)">
-                            <img style="margin-bottom:10%" src="/images/{{ owsm.dbi }}.{{dpi}}.jpg" (click)="changeCopy(owsm.copy_bad_id,undefined)">
+                            <img style="margin-bottom:10%" [attr.src]="src('/images/', owsm.dbi, '.', dpi, '.jpg')" (click)="changeCopy(owsm.copy_bad_id,undefined)">
                             </div></ng-container>
 
                             <div *ngIf="isBlank(objectsWithSameMotif) && done2 == true">
@@ -267,7 +267,7 @@ const LETTER_APPARATUS = ['transcriptions', 'illustrationdescriptions', 'editors
                          <div auto-height adjust="150 " breakpoint="768 " class="reading-copy-inner" style="width:90vh" [class.ng-hide]="!shows('productionsequence', $index)" [style.display]="shows('productionsequence', $index) ? null : 'none'">
 
                             <ng-container *ngIf="objectsProductionSequence != null && done3 == true"><div (mouseover)="HoveredObject = ps" style="height:100%" *ngFor="let ps of list(objectsProductionSequence)">
-                            <img style="margin-bottom:10%" src="/images/{{ ps.dbi }}.{{dpi}}.jpg" (click)="changeCopy(ps.copy_bad_id,undefined)">
+                            <img style="margin-bottom:10%" [attr.src]="src('/images/', ps.dbi, '.', dpi, '.jpg')" (click)="changeCopy(ps.copy_bad_id,undefined)">
                             </div></ng-container>
 
                             <div *ngIf="isBlank(objectsProductionSequence) && done3 == true">
@@ -279,13 +279,13 @@ const LETTER_APPARATUS = ['transcriptions', 'illustrationdescriptions', 'editors
                          <div class="reading-copy-inner" style="width:90vh" [class.ng-hide]="!shows('textreference', $index)" [style.display]="shows('textreference', $index) ? null : 'none'">
 
                             <ng-container *ngIf="!isBlank(objectsTextReference?.objects) && done4 == true"><div (mouseover)="HoveredObject = tr" style="height:100%" *ngFor="let tr of list(objectsTextReference?.objects)">
-                            <img style="margin-bottom:10%" src="/images/{{ tr.dbi }}.{{dpi}}.jpg" (click)="changeCopy(tr.copy_bad_id,undefined)">
+                            <img style="margin-bottom:10%" [attr.src]="src('/images/', tr.dbi, '.', dpi, '.jpg')" (click)="changeCopy(tr.copy_bad_id,undefined)">
                             </div></ng-container>
                             <ng-container *ngIf="!isBlank(objectsTextReference?.copies) && done4 == true"><div (mouseover)="HoveredObject = tr" style="height:100%" *ngFor="let tr of list(objectsTextReference?.copies)">
-                            <img style="margin-bottom:10%" src="/images/{{ tr.image }}.100.jpg" (click)="changeCopy(tr.copy_bad_id,undefined)">
+                            <img style="margin-bottom:10%" [attr.src]="src('/images/', tr.image, '.100.jpg')" (click)="changeCopy(tr.copy_bad_id,undefined)">
                             </div></ng-container>
                             <ng-container *ngIf="!isBlank(objectsTextReference?.works) && done4 == true"><div (mouseover)="HoveredObject = tr" style="height:100%" *ngFor="let tr of list(objectsTextReference?.works)">
-                            <img style="margin-bottom:10%" src="/images/{{ tr.image }}.jpg" (click)="changeCopy(tr.copy_bad_id,undefined)">
+                            <img style="margin-bottom:10%" [attr.src]="src('/images/', tr.image, '.jpg')" (click)="changeCopy(tr.copy_bad_id,undefined)">
                             </div></ng-container>
 
                             <div *ngIf="isBlank(objectsTextReference?.objects) && isBlank(objectsTextReference?.copies) && isBlank(objectsTextReference?.works) && done4 == true">
@@ -546,6 +546,15 @@ export class ReadingModeComponent implements OnInit, DoCheck, OnDestroy {
       this.mainCache = { source, length: source?.length || 0, result };
     }
     return this.mainCache!.result;
+  }
+
+  /**
+   * An image address put together from its parts, or null (no src) when one
+   * of them is missing: AngularJS left ng-src unset while any part of it was
+   * undefined.
+   */
+  src(...parts: any[]): string | null {
+    return parts.some(part => part === undefined || part === null) ? null : parts.join('');
   }
 
   trackByIndex(index: number): number {
