@@ -456,13 +456,10 @@ export class ReadingModeComponent implements OnInit, DoCheck, OnDestroy {
       .subscribe(state => {
         this.state = state;
 
-        // The copy page starts over when another copy is opened (except by
-        // changeCopy() from here or Compare, which keeps the view): AngularJS
-        // created a new reading view then, so this one starts over too. The
-        // state is not changed from inside its own announcement.
-        if (doneSettingCopy && !state.doneSettingCopy) {
-          Promise.resolve().then(() => this.start());
-        }
+        // A new copy needs no reset here: the copy page builds its content,
+        // this view included, afresh for every copy the address leads to
+        // (except one opened by changeCopy() from here or Compare, which keeps
+        // the view), as AngularJS created a new reading view then.
 
         // The AngularJS copy page counted the copy as loaded before its first
         // object had been selected, so the announcement of that object
