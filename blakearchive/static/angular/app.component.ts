@@ -207,6 +207,7 @@ export class AppComponent implements OnInit, OnDestroy {
    */
   private resizeTimer: any;
   private announcedSize = '';
+  private emittedSize = '';
   private sizeObserver?: ResizeObserver;
 
   @HostListener('window:resize')
@@ -221,7 +222,17 @@ export class AppComponent implements OnInit, OnDestroy {
 
     clearTimeout(this.resizeTimer);
     this.resizeTimer = setTimeout(() => {
-      this.appState.emitEvent('resize::resize', { height, width });
+      // A scroll bar that shows for a moment (switching between Gallery and
+      // Reading Mode) can be gone again without the observer hearing of it:
+      // the size is read again, and nothing is announced if it is back to
+      // the one announced last (AngularJS only compared the sizes it saw).
+      const now = { height: this.windowSize.height, width: this.windowSize.width };
+      this.announcedSize = now.height + 'x' + now.width;
+      if (this.announcedSize === this.emittedSize) {
+        return;
+      }
+      this.emittedSize = this.announcedSize;
+      this.appState.emitEvent('resize::resize', now);
     }, 300);
   }
 
