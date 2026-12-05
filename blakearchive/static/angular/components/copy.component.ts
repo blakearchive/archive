@@ -32,8 +32,9 @@ import { ReadingModeComponent } from './reading-mode.component';
             <div id="object-view" [ngClass]="{'show-tools': showTools, 'hide-tools': !showTools, 'view-objects': state.persistentMode == 'gallery', 'reading-view': state.persistentMode == 'reading', 'compare-objects': state.view.mode == 'compare'}">
                 <app-object-viewer *ngIf="state.persistentMode == 'gallery' && state.view.mode != 'compare'"></app-object-viewer>
                 <app-object-comparison *ngIf="state.view.mode == 'compare'"></app-object-comparison>
-                <!-- AngularJS kept the reading view in the page and only hid it (ng-show). -->
-                <app-reading-mode *ngIf="state.persistentMode == 'reading'"></app-reading-mode>
+                <!-- Kept in the page and only hidden in Gallery Mode (AngularJS ng-show): it keeps
+                     what was chosen in it, and scrolls to the object selected meanwhile. -->
+                <app-reading-mode [class.ng-hide]="state.persistentMode != 'reading'" [style.display]="state.persistentMode == 'reading' ? null : 'none'"></app-reading-mode>
                 <app-object-edit-buttons *ngIf="state.persistentMode != 'reading'"></app-object-edit-buttons>
             </div>
         </div>
