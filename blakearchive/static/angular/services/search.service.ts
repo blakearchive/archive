@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import { Router } from '@angular/router';
-import { forkJoin } from 'rxjs';
+import { Observable, forkJoin, of } from 'rxjs';
+import { catchError } from 'rxjs/operators';
 import { ApplicationStateService } from './application-state.service';
 import { BlakeDataService } from './blake-data.service';
 import { LightboxService } from './lightbox.service';
@@ -169,10 +170,14 @@ export class SearchService {
     this.searching = true;
 
     return new Promise<void>(resolve => {
+      // A request that fails counts as no results, as in AngularJS, whose
+      // BlakeDataService logged the failure and resolved with nothing (the
+      // server fails, for instance, when only stop words were searched for).
+      const orNothing = (request: Observable<any>) => request.pipe(catchError(() => of(undefined)));
       forkJoin([
-        this.bds.queryObjects(this.searchConfig),
-        this.bds.queryCopies(this.searchConfig),
-        this.bds.queryWorks(this.searchConfig)
+        orNothing(this.bds.queryObjects(this.searchConfig)),
+        orNothing(this.bds.queryCopies(this.searchConfig)),
+        orNothing(this.bds.queryWorks(this.searchConfig))
       ]).subscribe({
         next: results => {
           // The record fetched for a thumbnail goes into the results it was
@@ -208,10 +213,7 @@ export class SearchService {
           this.searchingFromFilter = false;
           this.searching = false;
           resolve();
-        },
-        // The AngularJS promise was left pending when a request failed: the
-        // page kept saying "Search in progress...".
-        error: () => resolve()
+        }
       });
     });
   }

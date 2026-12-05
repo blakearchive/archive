@@ -51,14 +51,14 @@ import { MediumSearchComponent } from './medium-search.component';
         <div *ngIf="showNull()" style="padding-top:20px; text-align:center; color:white">Search string with stopwords removed: <span style="color:yellow">NULL<span></span></span></div>
         <div *ngIf="showQueryString()" style="padding-top:20px; text-align:center; color:white">Search string with stopwords removed: <i style="color:yellow">{{s.queryString}}</i></div>
 
-        <app-search-results *ngIf="s.searchConfig.searchTitle || s.searchConfig.searchAllFields" label="Title" [results]="s.objectResults['title']" type="title" tree="object"></app-search-results>
-        <app-search-results *ngIf="s.searchConfig.searchText || s.searchConfig.searchAllFields" label="Transcription" [results]="s.objectResults['text']" type="text" tree="object"></app-search-results>
-        <app-search-results *ngIf="s.searchConfig.searchImageDescriptions || s.searchConfig.searchAllFields" label="Illustration Description" [results]="s.objectResults['description']" type="description" tree="object"></app-search-results>
-        <app-search-results *ngIf="s.searchConfig.searchImageKeywords || s.searchConfig.searchAllFields" label="Image Tag" [results]="s.objectResults['tag']" type="tag" tree="object"></app-search-results>
-        <app-search-results *ngIf="s.searchConfig.searchNotes || s.searchConfig.searchAllFields" label="Editors' Note" [results]="s.objectResults['notes']" type="notes" tree="object"></app-search-results>
-        <app-search-results *ngIf="s.searchConfig.searchCopyInformation || s.searchConfig.searchAllFields" label="Copy/Set/Receipt/Work-in-Preview Information" [results]="s.copyResults['copy-info']" type="copy-info" tree="copy"></app-search-results>
-        <app-search-results *ngIf="s.searchConfig.searchCopyInformation || s.searchConfig.searchAllFields" label="Object-in-Virtual-Group Information" [results]="s.objectResults['source']" type="source" tree="object"></app-search-results>
-        <app-search-results *ngIf="s.searchConfig.searchWorkInformation || s.searchConfig.searchAllFields" label="Work Information" [results]="s.workResults['info']" type="work-info" tree="work"></app-search-results>
+        <app-search-results *ngIf="s.searchConfig.searchTitle || s.searchConfig.searchAllFields" label="Title" [results]="s.objectResults?.['title']" type="title" tree="object"></app-search-results>
+        <app-search-results *ngIf="s.searchConfig.searchText || s.searchConfig.searchAllFields" label="Transcription" [results]="s.objectResults?.['text']" type="text" tree="object"></app-search-results>
+        <app-search-results *ngIf="s.searchConfig.searchImageDescriptions || s.searchConfig.searchAllFields" label="Illustration Description" [results]="s.objectResults?.['description']" type="description" tree="object"></app-search-results>
+        <app-search-results *ngIf="s.searchConfig.searchImageKeywords || s.searchConfig.searchAllFields" label="Image Tag" [results]="s.objectResults?.['tag']" type="tag" tree="object"></app-search-results>
+        <app-search-results *ngIf="s.searchConfig.searchNotes || s.searchConfig.searchAllFields" label="Editors' Note" [results]="s.objectResults?.['notes']" type="notes" tree="object"></app-search-results>
+        <app-search-results *ngIf="s.searchConfig.searchCopyInformation || s.searchConfig.searchAllFields" label="Copy/Set/Receipt/Work-in-Preview Information" [results]="s.copyResults?.['copy-info']" type="copy-info" tree="copy"></app-search-results>
+        <app-search-results *ngIf="s.searchConfig.searchCopyInformation || s.searchConfig.searchAllFields" label="Object-in-Virtual-Group Information" [results]="s.objectResults?.['source']" type="source" tree="object"></app-search-results>
+        <app-search-results *ngIf="s.searchConfig.searchWorkInformation || s.searchConfig.searchAllFields" label="Work Information" [results]="s.workResults?.['info']" type="work-info" tree="work"></app-search-results>
 
         <div *ngIf="s.searching" style="padding-bottom:20px; text-align:center; color:yellow">
             Search in progress...
