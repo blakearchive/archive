@@ -137,7 +137,7 @@ export class ObjectsFromSameComponent implements DoCheck {
     if (!this.selectedAll) {
       this.compareText = 'Clear All Objects';
       this.selectedAll = true;
-      this.cof.selectAll(this.bds.object[this.type]);
+      this.cof.selectAll(this.objects);
     } else {
       this.compareText = 'Select All Objects';
       this.selectedAll = false;
