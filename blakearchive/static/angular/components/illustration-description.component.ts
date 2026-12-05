@@ -32,7 +32,7 @@ import { MarkdownPipe } from '../pipes/markdown.pipe';
     </p>
     <p [innerHTML]="comp['#text'] | highlight:highlight"></p>
     <div *ngFor="let c of comp.components">
-        <p><strong>Component (Sector {{ c.component?.['@location'] }})</strong></p>
+        <p><strong>Component (Sector {{ c?.component?.['@location'] }})</strong></p>
 
         <p *ngIf="keywords != 'hidden'" class="keywords">Keywords:</p>
         <ul class="list-inline" *ngIf="keywords != 'hidden'">
@@ -40,7 +40,7 @@ import { MarkdownPipe } from '../pipes/markdown.pipe';
                 <span [innerHTML]="char?.['#text'] | highlight:highlight"></span>
             </li>
         </ul>
-        <p *ngIf="keywords != 'only'" [innerHTML]="c.component?.illusobjdesc?.['#text'] | highlight:highlight | markdown"></p>
+        <p *ngIf="keywords != 'only'" [innerHTML]="c?.component?.illusobjdesc?.['#text'] | highlight:highlight | markdown"></p>
     </div>
     <hr>
 </div></ng-container>
@@ -67,6 +67,6 @@ export class IllustrationDescriptionComponent {
 
   /** A component's keywords: one or a list of them in the data, always a list here. */
   characteristics(c: any): any[] {
-    return [].concat(c.component?.characteristic);
+    return [].concat(c?.component?.characteristic);
   }
 }
