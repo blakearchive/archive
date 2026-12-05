@@ -175,6 +175,21 @@ export class AppComponent implements OnInit, OnDestroy {
   }
 
   /**
+   * AngularJS announced a change of window size to the whole application
+   * ('resize::resize', once the window had been still for 300 ms). The parts
+   * that size themselves to the window listen for it with appState.on().
+   */
+  private resizeTimer: any;
+
+  @HostListener('window:resize')
+  onWindowResize(): void {
+    clearTimeout(this.resizeTimer);
+    this.resizeTimer = setTimeout(() => {
+      this.appState.emitEvent('resize::resize', { height: window.innerHeight, width: window.innerWidth });
+    }, 300);
+  }
+
+  /**
    * Ordinary links, wherever they come from (the work descriptions and static
    * pages are HTML written for the AngularJS site), behave as they did there:
    *
