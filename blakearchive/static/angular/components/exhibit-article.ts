@@ -98,15 +98,19 @@ export function inlineJQuery(animate: (element: Element, to: number, duration: n
     const id = /^#([\w-]+)$/.exec(selector);
     const element = id ? document.getElementById(id[1]) : document.querySelector(selector);
     return {
+      // jQuery answered undefined for an element that is not there, and the
+      // handler then stopped with a TypeError (some articles name sections
+      // they do not have). Not-a-number stops it as quietly: animate() below
+      // ignores it.
       offset: () => {
         if (!element) {
-          return undefined;
+          return { top: NaN, left: NaN };
         }
         const rect = element.getBoundingClientRect();
         return { top: rect.top + window.pageYOffset, left: rect.left + window.pageXOffset };
       },
       animate: (properties: { scrollTop?: number }) => {
-        if (element && properties.scrollTop !== undefined) {
+        if (element && properties.scrollTop !== undefined && isFinite(properties.scrollTop)) {
           animate(element, properties.scrollTop, 400);
         }
       }
