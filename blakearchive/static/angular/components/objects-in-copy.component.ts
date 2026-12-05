@@ -21,10 +21,10 @@ import { HandprintBlockComponent } from './handprint-block.component';
         <br>
         <div class="row">
             <!-- for letters and other multi object groups -->
+            <ng-container *ngIf="isLettersOrShakespeare()">
             <div 
                 *ngFor="let obj of getFilteredObjectsForGroup(); trackBy: trackByIndex" 
-                class="col-sm-6 col-md-3" 
-                *ngIf="isLettersOrShakespeare()">
+                class="col-sm-6 col-md-3">
                 <handprint-block 
                     [scrollToTop]="true"
                     [action]="getChangeObjectAction(obj)"
@@ -32,12 +32,13 @@ import { HandprintBlockComponent } from './handprint-block.component';
                     [footer]="obj.title + '<br>' + obj.full_object_id">
                 </handprint-block>
             </div>
+            </ng-container>
 
             <!-- for everything else -->
+            <ng-container *ngIf="!isLettersOrShakespeare()">
             <div 
                 *ngFor="let obj of getFilteredObjectsRegular(); trackBy: trackByIndex" 
-                class="col-sm-6 col-md-3" 
-                *ngIf="!isLettersOrShakespeare()">
+                class="col-sm-6 col-md-3">
                 <ng-container *ngIf="getWorkProbable() === 'printing'">
                     <!-- No title printing objects -->
                     <handprint-block 
@@ -91,6 +92,7 @@ import { HandprintBlockComponent } from './handprint-block.component';
                     </handprint-block>
                 </ng-container>
             </div>
+            </ng-container>
         </div>
     </div>
   `

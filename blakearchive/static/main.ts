@@ -1,4 +1,6 @@
 // Pure Angular 17 Bootstrap
+// zone.js must load before Angular: bootstrapApplication() throws NG0908 without it.
+import 'zone.js';
 import { bootstrapApplication } from '@angular/platform-browser';
 import { provideRouter, Routes } from '@angular/router';
 import { provideHttpClient } from '@angular/common/http';

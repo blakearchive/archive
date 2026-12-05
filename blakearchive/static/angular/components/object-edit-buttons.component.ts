@@ -1,4 +1,5 @@
 import { Component, OnInit } from '@angular/core';
+import { CommonModule } from '@angular/common';
 import { BlakeDataService } from '../services/blake-data.service';
 import { WorkTitleService } from '../services/worktitle.service';
 import { LightboxService } from '../services/lightbox.service';
@@ -6,10 +7,12 @@ import { CompareObjectsService } from '../services/compare-objects.service';
 import { ApplicationStateService } from '../services/application-state.service';
 import { ModalService } from '../services/modal.service';
 import { ClientPpiModalComponent } from './client-ppi-modal.component';
+import { ShowMeDirective } from '../directives/show-me.directive';
 
 @Component({
   selector: 'app-object-edit-buttons',
   standalone: true,
+  imports: [CommonModule, ShowMeDirective],
   template: `
     <!--Edit buttons-->
     <div id="object-tools" class="hidden-xs">
