@@ -175,21 +175,24 @@ export class SearchService {
         this.bds.queryWorks(this.searchConfig)
       ]).subscribe({
         next: results => {
+          // The record fetched for a thumbnail goes into the results it was
+          // asked for. (AngularJS wrote it into whatever results were current
+          // by then, which failed when another search had come in between.)
           this.objectResults = results[0];
           for (const type in this.objectResults) {
             const works = this.objectResults[type];
-            works.forEach((work: any, index: number) => {
-              this.bds.getObject(this.objectResults[type][index][2][0][2][0][0]).subscribe(object => {
-                this.objectResults[type][index][2][0][2][0][0] = object;
+            works.forEach((work: any) => {
+              this.bds.getObject(work[2][0][2][0][0]).subscribe(object => {
+                work[2][0][2][0][0] = object;
               });
             });
           }
           this.copyResults = results[1];
           for (const type in this.copyResults) {
             const works = this.copyResults[type];
-            works.forEach((work: any, index: number) => {
-              this.bds.getCopy(this.copyResults[type][index][2][0][0]).subscribe(copy => {
-                this.copyResults[type][index][2][0][0] = copy;
+            works.forEach((work: any) => {
+              this.bds.getCopy(work[2][0][0]).subscribe(copy => {
+                work[2][0][0] = copy;
               });
             });
           }
@@ -519,7 +522,9 @@ export class SearchService {
     if (resultTree[workIndex][0].virtual == true) {
       return resultTree[workIndex][0].image;
     } else {
-      if (typeof resultTree[workIndex][2][0][0] === 'string') {
+      // Not fetched yet, or a copy without an image: AngularJS asked for
+      // "undefined.100.jpg" or "null.100.jpg"; no image is shown instead.
+      if (typeof resultTree[workIndex][2][0][0] === 'string' || resultTree[workIndex][2][0][0].image == null) {
         return undefined;
       }
       return resultTree[workIndex][2][0][0].image + '.100.jpg';
