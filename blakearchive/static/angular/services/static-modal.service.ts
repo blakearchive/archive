@@ -1,0 +1,107 @@
+import { Injectable } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+
+/**
+ * Shows one of the static HTML fragments under /static/html (the help pages,
+ * the image-tag list) in a Bootstrap 3 modal.
+ *
+ * The AngularJS app did this with
+ *   $modal.open({ templateUrl, controller: 'ModalController' })
+ * and the only behaviour those fragments expect from the controller is a
+ * working close button: ng-click="close()".
+ */
+@Injectable({
+  providedIn: 'root'
+})
+export class StaticModalService {
+  private closeCurrent: (() => void) | null = null;
+
+  constructor(private http: HttpClient) {}
+
+  open(templateUrl: string, size?: 'sm' | 'lg'): void {
+    this.http.get(templateUrl, { responseType: 'text' }).subscribe({
+      next: html => this.show(html, size),
+      error: error => console.error(`Could not load ${templateUrl}`, error)
+    });
+  }
+
+  private show(html: string, size?: 'sm' | 'lg'): void {
+    this.closeCurrent?.();
+
+    const backdrop = document.createElement('div');
+    backdrop.className = 'modal-backdrop fade';
+    backdrop.style.zIndex = '1040';
+
+    const modal = document.createElement('div');
+    modal.className = 'modal fade';
+    modal.tabIndex = -1;
+    modal.setAttribute('role', 'dialog');
+    modal.style.zIndex = '1050';
+    modal.style.display = 'block';
+
+    const dialog = document.createElement('div');
+    dialog.className = size ? `modal-dialog modal-${size}` : 'modal-dialog';
+
+    const content = document.createElement('div');
+    content.className = 'modal-content';
+    // These are the site's own files, served from the same origin as the
+    // application, so they are inserted as written. (Going through Angular's
+    // sanitizer would strip the video player embedded in the help pages.)
+    content.innerHTML = html;
+
+    dialog.appendChild(content);
+    modal.appendChild(dialog);
+
+    const onKeydown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        close();
+      }
+    };
+
+    const close = () => {
+      document.removeEventListener('keydown', onKeydown);
+      modal.remove();
+      backdrop.remove();
+      document.body.classList.remove('modal-open');
+      if (this.closeCurrent === close) {
+        this.closeCurrent = null;
+      }
+    };
+
+    content.querySelectorAll('[ng-click="close()"]').forEach(button => {
+      button.addEventListener('click', close);
+    });
+
+    modal.addEventListener('click', event => {
+      // A click on the dimmed area around the dialog.
+      if (event.target === modal) {
+        close();
+        return;
+      }
+
+      // Links to a section of the fragment itself (the image-tag index). The
+      // page's <base href> would turn "#figure" into a link to the home page.
+      const link = (event.target as HTMLElement).closest('a');
+      const href = link?.getAttribute('href');
+      if (href && href.startsWith('#')) {
+        event.preventDefault();
+        const name = href.slice(1);
+        if (name) {
+          const target = content.querySelector(`[id="${CSS.escape(name)}"], [name="${CSS.escape(name)}"]`);
+          target?.scrollIntoView();
+        }
+      }
+    });
+
+    document.addEventListener('keydown', onKeydown);
+    document.body.classList.add('modal-open');
+    document.body.append(backdrop, modal);
+
+    // Force a layout so the "in" class animates from the faded state.
+    void modal.offsetWidth;
+    backdrop.classList.add('in');
+    modal.classList.add('in');
+
+    this.closeCurrent = close;
+  }
+}

@@ -1,4 +1,5 @@
-import { Component, Input } from '@angular/core';
+import { Component, Input, inject } from '@angular/core';
+import { ApplicationStateService } from '../services/application-state.service';
 import { CommonModule } from '@angular/common';
 
 export interface HandprintBlockData {
@@ -61,12 +62,11 @@ export class HandprintBlockComponent {
     return '';
   }
 
+  private appState = inject(ApplicationStateService);
+
   handleClick(): void {
     // Hide overlay (equivalent to $root.showOverlay = false)
-    const rootScope = (window as any).$rootScope;
-    if (rootScope) {
-      rootScope.showOverlay = false;
-    }
+    this.appState.setShowOverlay(false);
 
     // Execute action
     if (this.action) {

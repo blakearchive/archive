@@ -58,7 +58,9 @@ export class BlakeWorkService {
       medium_pretty: '',
       probable: '',
       menuTitle: config.title,
-      composition_date_string: config.composition_date || '',
+      // Keep the date string the API sends ("c. 1828"); fall back to the bare
+      // year only when there is none. Overwriting it lost the "c." in the menu.
+      composition_date_string: config['composition_date_string'] || config.composition_date || '',
       virtual: false
     };
 

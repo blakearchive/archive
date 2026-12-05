@@ -105,11 +105,11 @@ describe('SearchBoxComponent (Simple)', () => {
       expect(component.searchString).toBe('');
     });
 
-    it('should not affect valid search string', () => {
+    it('should clear an existing search string, ready for a new search', () => {
       component.searchString = 'valid search';
       component.onSearchInputClick();
       
-      expect(component.searchString).toBe('valid search');
+      expect(component.searchString).toBe('');
     });
   });
 

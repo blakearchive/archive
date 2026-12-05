@@ -1,9 +1,11 @@
-import { Component } from '@angular/core';
+import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Subject } from 'rxjs';
+import { takeUntil } from 'rxjs/operators';
+import { ApplicationStateService } from './services/application-state.service';
 import { CommonModule } from '@angular/common';
 import { RouterOutlet, RouterModule } from '@angular/router';
 
 // Import all components that might be used in templates
-import { ToTopButtonComponent } from './components/to-top-button.component';
 import { BlakeMenuComponent } from './components/blake-menu.component';
 import { SearchBoxComponent } from './components/search-box.component';
 import { ModalComponent } from './components/modal.component';
@@ -34,7 +36,6 @@ import { OvpImageDirective } from './directives/ovp-image.directive';
     CommonModule,
     RouterOutlet,
     RouterModule,
-    ToTopButtonComponent,
     BlakeMenuComponent,
     SearchBoxComponent,
     ModalComponent,
@@ -56,16 +57,15 @@ import { OvpImageDirective } from './directives/ovp-image.directive';
     ToTopButtonDirective,
     OvpImageDirective
   ],
+  // The page shell of the AngularJS main.html: banner, the current view, the
+  // back-to-top button, then the footer. The stylesheet positions each view
+  // under the fixed banner itself, so there is no wrapper or offset here.
   template: `
-    <div class="blake-app">
-      <!-- Main navigation -->
       <app-blake-menu></app-blake-menu>
-      
-      <!-- Main content area -->
-      <main class="main-content">
-        <router-outlet></router-outlet>
-      </main>
-      
+
+      <router-outlet></router-outlet>
+      <span class="back-top" scrollToTop appToTopButton>Back to top</span>
+
       <!-- Footer -->
       <div class="container" [class.hidden]="showmePage">
         <footer>
@@ -130,36 +130,29 @@ import { OvpImageDirective } from './directives/ovp-image.directive';
         </footer>
       </div>
       
-      <!-- Footer and utility components -->
-      <app-to-top-button></app-to-top-button>
-      
       <!-- Modal container -->
       <app-modal></app-modal>
       
       <!-- Global error display -->
       <app-error-display></app-error-display>
-    </div>
-  `,
-  styles: [`
-    .blake-app {
-      min-height: 100vh;
-      display: flex;
-      flex-direction: column;
-    }
-    
-    .main-content {
-      flex: 1;
-      padding-top: 60px; /* Account for fixed navigation */
-    }
-    
-    @media (max-width: 768px) {
-      .main-content {
-        padding-top: 50px;
-      }
-    }
-  `]
+  `
 })
-export class AppComponent {
+export class AppComponent implements OnInit, OnDestroy {
   title = 'Blake Archive';
-  showmePage = false; // Property to control footer visibility
+  showmePage = false; // "Show me" pop-up windows have no footer
+
+  private destroy$ = new Subject<void>();
+
+  constructor(private appState: ApplicationStateService) {}
+
+  ngOnInit(): void {
+    this.appState.uiState$
+      .pipe(takeUntil(this.destroy$))
+      .subscribe(state => (this.showmePage = state.showmePage));
+  }
+
+  ngOnDestroy(): void {
+    this.destroy$.next();
+    this.destroy$.complete();
+  }
 }

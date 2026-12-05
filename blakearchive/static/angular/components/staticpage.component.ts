@@ -1,6 +1,8 @@
 import { Component, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
+import { HttpClient } from '@angular/common/http';
+import { ApplicationStateService } from '../services/application-state.service';
 import { Subject } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
 
@@ -62,7 +64,11 @@ export class StaticpageComponent implements OnInit, OnDestroy {
 
   private destroy$ = new Subject<void>();
 
-  constructor(private route: ActivatedRoute) {}
+  constructor(
+    private route: ActivatedRoute,
+    private http: HttpClient,
+    private appState: ApplicationStateService
+  ) {}
 
   ngOnInit(): void {
     // Get initial page from route parameters
@@ -71,6 +77,22 @@ export class StaticpageComponent implements OnInit, OnDestroy {
       .subscribe(params => {
         this.initialPage = params['initialPage'];
         this.pageTitle = this.formatPageTitle(this.initialPage);
+        this.setBannerState(this.initialPage);
+      });
+  }
+
+  /**
+   * Banner state for a static page: menu closed, the page's title in the banner.
+   * The titles are in the list the AngularJS controller read them from.
+   */
+  private setBannerState(page: string | null): void {
+    this.appState.updateState({ worksNavState: false, showWorkTitle: 'static', help: 'static' });
+
+    this.http.get<any>('/static/controllers/staticpage/meta.json')
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({
+        next: meta => this.appState.setStaticPageTitle((page && meta?.[page]?.title) || ''),
+        error: error => console.error('Could not load the static page titles', error)
       });
   }
 

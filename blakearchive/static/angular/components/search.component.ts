@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Subject } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
+import { ApplicationStateService } from '../services/application-state.service';
 import { SearchService } from '../services/search.service';
 import { SearchResultsComponent } from './search-results.component';
 import { LoadingIndicatorComponent } from './loading-indicator.component';
@@ -183,7 +184,8 @@ export class SearchComponent implements OnInit, OnDestroy {
   constructor(
     private route: ActivatedRoute,
     private router: Router,
-    public searchService: SearchService
+    public searchService: SearchService,
+    private appState: ApplicationStateService
   ) {
     this.isSafari = navigator.userAgent.search("Safari") >= 0 && 
                    navigator.userAgent.search("Chrome") < 0;
@@ -212,12 +214,8 @@ export class SearchComponent implements OnInit, OnDestroy {
    * Set global application state
    */
   private setGlobalState(): void {
-    // In full Angular, these would be managed by services/state management
-    (window as any).$rootScope = (window as any).$rootScope || {};
-    const $rootScope = (window as any).$rootScope;
-    
-    $rootScope.worksNavState = false;
-    $rootScope.showWorkTitle = false;
+    // The search page has no title in the banner.
+    this.appState.updateState({ worksNavState: false, showWorkTitle: '' });
   }
 
   /**

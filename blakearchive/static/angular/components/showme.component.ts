@@ -1,6 +1,7 @@
 import { Component, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
+import { ApplicationStateService } from '../services/application-state.service';
 import { Subject } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
 
@@ -117,7 +118,10 @@ export class ShowmeComponent implements OnInit, OnDestroy {
 
   private destroy$ = new Subject<void>();
 
-  constructor(private route: ActivatedRoute) {}
+  constructor(
+    private route: ActivatedRoute,
+    private appState: ApplicationStateService
+  ) {}
 
   ngOnInit(): void {
     this.route.params
@@ -125,6 +129,8 @@ export class ShowmeComponent implements OnInit, OnDestroy {
       .subscribe(params => {
         this.what = params['what'];
         this.copyId = params['copyId'];
+        // The banner names the kind of window and hides its controls.
+        this.appState.setShowmePage(this.what);
       });
   }
 

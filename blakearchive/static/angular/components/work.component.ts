@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { ActivatedRoute, RouterModule } from '@angular/router';
 import { Subject } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
+import { ApplicationStateService } from '../services/application-state.service';
 import { BlakeDataService } from '../services/blake-data.service';
 import { LoadingIndicatorComponent } from './loading-indicator.component';
 
@@ -80,7 +81,8 @@ export class WorkComponent implements OnInit, OnDestroy {
 
   constructor(
     private route: ActivatedRoute,
-    private blakeDataService: BlakeDataService
+    private blakeDataService: BlakeDataService,
+    private appState: ApplicationStateService
   ) {}
 
   ngOnInit(): void {
@@ -107,14 +109,12 @@ export class WorkComponent implements OnInit, OnDestroy {
    * Set global application state
    */
   private setGlobalState(): void {
-    // Access global scope for AngularJS compatibility
-    (window as any).$rootScope = (window as any).$rootScope || {};
-    const $rootScope = (window as any).$rootScope;
-    
-    $rootScope.showOverlay = false;
-    $rootScope.help = 'work';
-    $rootScope.worksNavState = false;
-    $rootScope.showWorkTitle = 'work';
+    this.appState.updateState({
+      showOverlay: false,
+      help: 'work',
+      worksNavState: false,
+      showWorkTitle: 'work'
+    });
   }
 
   /**
@@ -130,8 +130,11 @@ export class WorkComponent implements OnInit, OnDestroy {
           this.workData = workData;
           this.isLoading = false;
           
+          // The banner shows the selected work's title.
+          this.blakeDataService.blakeData.work = workData;
+
           // Set global state for compatibility
-          const $rootScope = (window as any).$rootScope;
+          const $rootScope = ((window as any).$rootScope = (window as any).$rootScope || {});
           $rootScope.selectedWork = workData;
         },
         error: (error) => {

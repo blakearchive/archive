@@ -332,6 +332,22 @@ export class BlakeDataService {
   }
 
   // Exhibit methods
+  /**
+   * All exhibitions, as plain records ({ exhibit_id, title, composition_date_string, ... }).
+   * The work menu lists these under "Archive Exhibitions".
+   */
+  getExhibits(): Observable<any[]> {
+    const url = `${this.directoryPrefix}/api/exhibits/`;
+
+    return this.http.get(url).pipe(
+      map((response: any) => response.results),
+      catchError(error => {
+        console.error('XHR Failed for getExhibits: multi', error);
+        throw error;
+      })
+    );
+  }
+
   getExhibit(exhibitId: string): Observable<any> {
     const url = `${this.directoryPrefix}/api/exhibit/${exhibitId}`;
     

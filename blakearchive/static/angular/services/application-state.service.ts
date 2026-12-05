@@ -1,17 +1,28 @@
 import { Injectable } from '@angular/core';
-import { BehaviorSubject, Observable, Subject } from 'rxjs';
-import { distinctUntilChanged, map } from 'rxjs/operators';
+import { BehaviorSubject, Observable, Subject, asapScheduler } from 'rxjs';
+import { distinctUntilChanged, map, observeOn } from 'rxjs/operators';
 
 export interface ViewState {
-  mode: 'object' | 'compare' | 'gallery';
+  // 'read' is what the banner's R button sets (viewSubMenu.changeView('read','both')).
+  mode: 'object' | 'compare' | 'gallery' | 'read';
   scope: 'image' | 'text' | 'both';
 }
 
 export interface ApplicationState {
   // Navigation state
   worksNavState: boolean;
+  // Which title the banner shows: 'home' | 'work' | 'copy' | 'static' | 'exhibit',
+  // or '' for none (the search page; AngularJS used false).
   showWorkTitle: string;
   showOverlay: boolean;
+  showOverlayCopyInfo: boolean;
+  staticPageTitle: string;
+  showArticle: boolean;
+
+  // "Show me" pop-up windows (/new-window/...): the banner hides its controls
+  // and names the kind of window instead of the mode.
+  showmePage: boolean;
+  showmeType: string;
   
   // View state
   view: ViewState;
@@ -24,6 +35,7 @@ export interface ApplicationState {
   
   // Loading states
   doneSettingCopy: boolean;
+  doneSettingExhibit: boolean;
   
   // Help state
   help: string;
@@ -34,8 +46,13 @@ export interface ApplicationState {
 
 const initialState: ApplicationState = {
   worksNavState: false,
-  showWorkTitle: 'copy',
+  showWorkTitle: '',
   showOverlay: false,
+  showOverlayCopyInfo: false,
+  staticPageTitle: '',
+  showArticle: false,
+  showmePage: false,
+  showmeType: '',
   view: {
     mode: 'object',
     scope: 'image'
@@ -45,8 +62,16 @@ const initialState: ApplicationState = {
   supplemental: false,
   dpiValue: '100',
   doneSettingCopy: false,
+  doneSettingExhibit: false,
   help: 'copy',
   cartItems: []
+};
+
+// The AngularJS app kept this state on $rootScope, and parts of the port still
+// read it from window.$rootScope. These are the names it used there.
+const GLOBAL_NAMES: { [K in keyof ApplicationState]?: string } = {
+  persistentMode: 'persistentmode',
+  dpiValue: 'dpivalue'
 };
 
 @Injectable({
@@ -59,6 +84,17 @@ export class ApplicationStateService {
   // Observable for reactive updates
   state$ = this.stateSubject.asObservable();
   events$ = this.eventSubject.asObservable();
+
+  /**
+   * The same state, delivered just after the current change-detection pass.
+   *
+   * Pages set the banner's state while they initialise (as the AngularJS
+   * controllers did), which is after Angular has already checked the banner in
+   * that pass. Components that sit above the router outlet (banner, footer)
+   * read this stream so the update lands in a pass of its own instead of being
+   * dropped with an ExpressionChangedAfterItHasBeenChecked error.
+   */
+  uiState$: Observable<ApplicationState> = this.state$.pipe(observeOn(asapScheduler));
 
   constructor() {
     // Initialize state from any existing global state for transition
@@ -78,7 +114,22 @@ export class ApplicationStateService {
   updateState(updates: Partial<ApplicationState>): void {
     const currentState = this.stateSubject.value;
     const newState = { ...currentState, ...updates };
+    this.mirrorToGlobal(updates);
     this.stateSubject.next(newState);
+  }
+
+  /**
+   * Copy the values just set onto window.$rootScope for the code that still
+   * reads state from there. Only the keys in this update are written, so values
+   * that other code keeps on that object are left alone.
+   */
+  private mirrorToGlobal(updates: Partial<ApplicationState>): void {
+    const globalState = ((window as any).$rootScope = (window as any).$rootScope || {});
+    (Object.keys(updates) as Array<keyof ApplicationState>).forEach(key => {
+      const value = updates[key];
+      globalState[GLOBAL_NAMES[key] || key] =
+        key === 'view' && value ? { ...(value as ViewState) } : value;
+    });
   }
 
   /**
@@ -118,7 +169,7 @@ export class ApplicationStateService {
     );
   }
 
-  setViewMode(mode: 'object' | 'compare' | 'gallery'): void {
+  setViewMode(mode: ViewState['mode']): void {
     const currentView = this.getCurrentState().view;
     this.updateState({ 
       view: { ...currentView, mode }
@@ -248,6 +299,30 @@ export class ApplicationStateService {
     this.emitEvent('overlay:changed', value);
   }
 
+  setShowOverlayCopyInfo(value: boolean): void {
+    this.updateState({ showOverlayCopyInfo: value });
+  }
+
+  setStaticPageTitle(value: string): void {
+    this.updateState({ staticPageTitle: value });
+  }
+
+  setShowArticle(value: boolean): void {
+    this.updateState({ showArticle: value });
+  }
+
+  /**
+   * Mark this window as a "show me" pop-up of the given kind
+   * ('text' | 'desc' | 'note' | 'enlargement' | 'truesize').
+   */
+  setShowmePage(type: string): void {
+    this.updateState({ showmePage: true, showmeType: type });
+  }
+
+  setDoneSettingExhibit(value: boolean): void {
+    this.updateState({ doneSettingExhibit: value });
+  }
+
   /**
    * Show Work Title Management
    */
@@ -282,6 +357,7 @@ export class ApplicationStateService {
    * Reset to initial state
    */
   reset(): void {
+    this.mirrorToGlobal(initialState);
     this.stateSubject.next({ ...initialState });
     this.emitEvent('state:reset');
   }
@@ -301,6 +377,8 @@ export class ApplicationStateService {
       
       if (typeof globalState.showWorkTitle === 'string') {
         updates.showWorkTitle = globalState.showWorkTitle;
+      } else if (globalState.showWorkTitle === false) {
+        updates.showWorkTitle = '';
       }
       
       if (typeof globalState.showOverlay === 'boolean') {

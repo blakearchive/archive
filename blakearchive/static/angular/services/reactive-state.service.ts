@@ -1,5 +1,5 @@
 import { Injectable, signal, computed, effect } from '@angular/core';
-import { ApplicationStateService, ApplicationState } from './application-state.service';
+import { ApplicationStateService, ApplicationState, ViewState } from './application-state.service';
 
 /**
  * Enhanced reactive state service using Angular Signals
@@ -13,7 +13,7 @@ export class ReactiveStateService {
   private _worksNavState = signal<boolean>(false);
   private _showWorkTitle = signal<string>('copy');
   private _showOverlay = signal<boolean>(false);
-  private _viewMode = signal<'object' | 'compare' | 'gallery'>('object');
+  private _viewMode = signal<ViewState['mode']>('object');
   private _viewScope = signal<'image' | 'text' | 'both'>('image');
   private _persistentMode = signal<'gallery' | 'reading'>('gallery');
   private _zoom = signal<boolean>(false);
@@ -78,7 +78,7 @@ export class ReactiveStateService {
     this.appState.setShowOverlay(value);
   }
 
-  setViewMode(mode: 'object' | 'compare' | 'gallery'): void {
+  setViewMode(mode: ViewState['mode']): void {
     this._viewMode.set(mode);
     this.appState.setViewMode(mode);
   }
@@ -195,7 +195,7 @@ export class ReactiveStateService {
     worksNavState?: boolean;
     showWorkTitle?: string;
     showOverlay?: boolean;
-    viewMode?: 'object' | 'compare' | 'gallery';
+    viewMode?: ViewState['mode'];
     viewScope?: 'image' | 'text' | 'both';
     persistentMode?: 'gallery' | 'reading';
     zoom?: boolean;
@@ -246,6 +246,8 @@ export class ReactiveStateService {
    */
   getStateSnapshot(): ApplicationState {
     return {
+      // Fields this service keeps no signal for (banner titles, show-me windows).
+      ...this.appState.getCurrentState(),
       worksNavState: this._worksNavState(),
       showWorkTitle: this._showWorkTitle(),
       showOverlay: this._showOverlay(),

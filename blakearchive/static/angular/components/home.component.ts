@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { Subject } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
+import { ApplicationStateService } from '../services/application-state.service';
 import { BlakeDataService } from '../services/blake-data.service';
 import { LoadingIndicatorComponent } from './loading-indicator.component';
 
@@ -80,7 +81,10 @@ export class HomeComponent implements OnInit, OnDestroy {
   columnsArray: ColumnConfig[] = Object.values(this.columns);
   private destroy$ = new Subject<void>();
 
-  constructor(private blakeDataService: BlakeDataService) {
+  constructor(
+    private blakeDataService: BlakeDataService,
+    private appState: ApplicationStateService
+  ) {
     // Pure Angular service injection
   }
 
@@ -107,19 +111,14 @@ export class HomeComponent implements OnInit, OnDestroy {
    * Set global application state
    */
   private setGlobalState(): void {
-    // In full Angular, these would be managed by services/state management
-    // For now, using window object for hybrid compatibility
-    (window as any).$rootScope = (window as any).$rootScope || {};
-    const $rootScope = (window as any).$rootScope;
-    
-    $rootScope.showOverlay = false;
-    $rootScope.worksNavState = true;
-    $rootScope.showWorkTitle = 'home';
-    $rootScope.help = 'home';
-    
-    if (!$rootScope.persistentmode) {
-      $rootScope.persistentmode = 'gallery';
-    }
+    // The home page opens with the works menu showing and the
+    // latest-publication notice in the banner.
+    this.appState.updateState({
+      showOverlay: false,
+      worksNavState: true,
+      showWorkTitle: 'home',
+      help: 'home'
+    });
   }
 
   /**

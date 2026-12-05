@@ -1,6 +1,7 @@
 import { Component, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
+import { ApplicationStateService } from '../services/application-state.service';
 import { Subject } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
 
@@ -59,9 +60,19 @@ export class PreviewComponent implements OnInit, OnDestroy {
 
   private destroy$ = new Subject<void>();
 
-  constructor(private route: ActivatedRoute) {}
+  constructor(
+    private route: ActivatedRoute,
+    private appState: ApplicationStateService
+  ) {}
 
   ngOnInit(): void {
+    this.appState.updateState({
+      showWorkTitle: 'work',
+      help: 'preview',
+      worksNavState: false,
+      zoom: false
+    });
+
     this.route.params
       .pipe(takeUntil(this.destroy$))
       .subscribe(params => {

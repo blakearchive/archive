@@ -2,6 +2,7 @@ import { Component, Input, OnInit, OnDestroy, HostListener } from '@angular/core
 import { CommonModule } from '@angular/common';
 import { Subject, fromEvent } from 'rxjs';
 import { takeUntil, debounceTime } from 'rxjs/operators';
+import { ApplicationStateService } from '../services/application-state.service';
 import { SearchService } from '../services/search.service';
 
 export interface SearchResult {
@@ -311,7 +312,10 @@ export class SearchResultsComponent implements OnInit, OnDestroy {
 
   private destroy$ = new Subject<void>();
 
-  constructor(private searchService: SearchService) {}
+  constructor(
+    private searchService: SearchService,
+    private appState: ApplicationStateService
+  ) {}
 
   ngOnInit(): void {
     // Set initial help state
@@ -330,8 +334,7 @@ export class SearchResultsComponent implements OnInit, OnDestroy {
    * Set global help state for AngularJS compatibility
    */
   private setGlobalHelpState(): void {
-    (window as any).$rootScope = (window as any).$rootScope || {};
-    (window as any).$rootScope.help = 'search';
+    this.appState.setHelp('search');
   }
 
   /**
