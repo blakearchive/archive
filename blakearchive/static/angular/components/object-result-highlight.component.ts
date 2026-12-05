@@ -1,162 +1,105 @@
-import { Component, Input, OnInit } from '@angular/core';
+import { Component, Input } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { AutoWidthDirective } from '../directives/auto-width.directive';
+import { ToTopOnBroadcastDirective } from '../directives/to-top-on-broadcast.directive';
+import { HighlightPipe } from '../pipes/highlight.pipe';
 import { SearchService } from '../services/search.service';
+import { TextTranscriptionComponent } from './text-transcription.component';
+import { IllustrationDescriptionComponent } from './illustration-description.component';
+import { EditorNotesComponent } from './editor-notes.component';
+import { CopyInformationComponent } from './copy-information.component';
 
+/**
+ * The right of a search preview box (AngularJS objectResultHighlight): the
+ * part of the selected object, copy or work that matched, with the search
+ * words highlighted (title, transcription, illustration description, image
+ * tags, editors' notes, copy information or work information, as the row).
+ *
+ *   <app-object-result-highlight [type]="type" [tree]="tree" [results]="results">
+ *
+ * The AngularJS directive replaced its element with its template, hence
+ * display: contents.
+ */
 @Component({
   selector: 'app-object-result-highlight',
   standalone: true,
-  imports: [CommonModule],
-  template: `
-    <div>
-        <div class="object-result-highlight col-sm-12" 
-             *ngIf="tree !== 'work'"
-             [appAutoWidth]="100" 
-             breakpoint="992" 
-             divide="3" 
-             [appToTopOnBroadcast]="'searchCtrl::changeResult'">
-             
-            <div *ngIf="type === 'title'" class="text-center">
-                <h5 class="text-center">Title</h5>
-                <span [innerHTML]="getHighlightedTitle()"></span>
-            </div>
+  imports: [
+    CommonModule,
+    AutoWidthDirective,
+    ToTopOnBroadcastDirective,
+    HighlightPipe,
+    TextTranscriptionComponent,
+    IllustrationDescriptionComponent,
+    EditorNotesComponent,
+    CopyInformationComponent
+  ],
+  host: { style: 'display: contents' },
+  template: `<div>
+    <div class="object-result-highlight col-sm-12" auto-width adjust="100" breakpoint="992" divide="3" to-top-on-broadcast="searchCtrl::changeResult" *ngIf="tree != 'work'">
+        <div *ngIf="type == 'title'" class="text-center">
+            <h5 class="text-center">Title</h5>
+            <span [innerHTML]="selectedObject()?.title | highlight:s.highlight"></span>
 
-            <div *ngIf="type === 'text'">
-                <h5 class="text-center">Transcription</h5>
-                <app-text-transcription 
-                    [object]="selectedObject()" 
-                    [highlight]="getHighlight()">
-                </app-text-transcription>
-            </div>
-
-            <div *ngIf="type === 'description'">
-                <h5 class="text-center">Illustration Description</h5>
-                <app-illustration-description 
-                    [object]="selectedObject()" 
-                    [highlight]="getHighlight()" 
-                    keywords="hidden">
-                </app-illustration-description>
-            </div>
-
-            <div *ngIf="type === 'notes'">
-                <h5 class="text-center">Editors' Notes</h5>
-                <app-editor-notes 
-                    [object]="selectedObject()" 
-                    [highlight]="getHighlight()">
-                </app-editor-notes>
-            </div>
-
-            <div *ngIf="type === 'tag'">
-                <h5 class="text-center">Image Tags</h5>
-                <app-illustration-description 
-                    [object]="selectedObject()" 
-                    [highlight]="getHighlight()" 
-                    keywords="only">
-                </app-illustration-description>
-            </div>
-
-            <div *ngIf="type === 'copy-info' && selectedCopy()?.objdescid?.imprint" 
-                 style="margin-left:61px">
-                <h5 class="text-center">Copy/Set/Receipt/Work-in-Preview Information</h5>
-                <app-copy-information 
-                    [copy]="selectedCopy()" 
-                    [highlight]="getHighlight()">
-                </app-copy-information>
-            </div>
-            
-            <div *ngIf="type === 'copy-info' && !selectedCopy()?.objdescid?.imprint">
-                <h5 class="text-center">Copy/Set/Receipt/Work-in-Preview Information</h5>
-                <app-copy-information 
-                    [copy]="selectedCopy()" 
-                    [highlight]="getHighlight()">
-                </app-copy-information>
-            </div>
-            
-            <div *ngIf="type === 'source'">
-                <h5 class="text-center">Object-in-Virtual-Group Information</h5>
-                <app-copy-information 
-                    [copy]="selectedObject()" 
-                    [highlight]="getHighlight()">
-                </app-copy-information>
-            </div>
         </div>
 
-        <div class="object-result-highlight text-center" 
-             *ngIf="tree === 'work'"
-             [appAutoWidth]="100" 
-             breakpoint="992" 
-             [appToTopOnBroadcast]="'searchCtrl::changeResult'">
-            <h5 class="text-center">Work Information</h5>
-            <div [innerHTML]="getHighlightedWorkInfo()"></div>
+        <div *ngIf="type == 'text'">
+            <h5 class="text-center">Transcription</h5>
+            <app-text-transcription [object]="selectedObject()" [highlight]="s.highlight"></app-text-transcription>
+        </div>
+
+        <div *ngIf="type == 'description'">
+            <h5 class="text-center">Illustration Description</h5>
+            <app-illustration-description [object]="selectedObject()" [highlight]="s.highlight" keywords="hidden"></app-illustration-description>
+        </div>
+
+        <div *ngIf="type == 'notes'">
+            <h5 class="text-center">Editors' Notes</h5>
+            <app-editor-notes [object]="selectedObject()" [highlight]="s.highlight"></app-editor-notes>
+        </div>
+
+        <div *ngIf="type == 'tag'">
+            <h5 class="text-center">Image Tags</h5>
+            <app-illustration-description [object]="selectedObject()" [highlight]="s.highlight" keywords="only"></app-illustration-description>
+        </div>
+        <!-- The AngularJS template gave each of these two blocks a second ng-if
+             (on whether the copy has an imprint), which the browser dropped as a
+             repeated attribute: both show, one indented. -->
+        <div *ngIf="type == 'copy-info'" style="margin-left:61px">
+             <h5 class="text-center">Copy/Set/Receipt/Work-in-Preview Information</h5>
+            <app-copy-information [copy]="selectedCopy()" [highlight]="s.highlight"></app-copy-information>
+        </div>
+        <div *ngIf="type == 'copy-info'">
+             <h5 class="text-center">Copy/Set/Receipt/Work-in-Preview Information</h5>
+            <app-copy-information [copy]="selectedCopy()" [highlight]="s.highlight"></app-copy-information>
+        </div>
+        <div *ngIf="type == 'source'">
+             <h5 class="text-center">Object-in-Virtual-Group Information</h5>
+            <app-copy-information [copy]="selectedObject()" [highlight]="s.highlight"></app-copy-information>
         </div>
     </div>
-  `
+
+    <div class="object-result-highlight" auto-width adjust="100" breakpoint="992" *ngIf="tree == 'work'" to-top-on-broadcast="searchCtrl::changeResult">
+        <h5 class="text-center">Work Information</h5>
+        <div [innerHTML]="selectedWork()?.info | highlight:s.highlight"></div>
+    </div>
+</div>`
 })
-export class ObjectResultHighlightComponent implements OnInit {
-  @Input() results: any[] = [];
-  @Input() tree: string = '';
-  @Input() type: string = '';
+export class ObjectResultHighlightComponent {
+  @Input() results: any;
+  @Input() tree = '';
+  @Input() type = '';
 
-  get searchState() {
-    return this.searchService.currentState;
-  }
-
-  constructor(private searchService: SearchService) {}
-
-  ngOnInit(): void {
-    // Component initialization
-  }
+  constructor(public s: SearchService) {}
 
   selectedObject(): any {
-    try {
-      return this.results[this.searchState.selectedWork][2][this.searchState.selectedCopy][2][this.searchState.selectedObject][0];
-    } catch (e) {
-      return null;
-    }
+    return this.results?.[this.s.selectedWork]?.[2]?.[this.s.selectedCopy]?.[2]?.[this.s.selectedObject]?.[0];
   }
 
   selectedCopy(): any {
-    try {
-      return this.results[this.searchState.selectedWork][2][this.searchState.selectedCopy][0];
-    } catch (e) {
-      return null;
-    }
+    return this.results?.[this.s.selectedWork]?.[2]?.[this.s.selectedCopy]?.[0];
   }
 
   selectedWork(): any {
-    try {
-      return this.results[this.searchState.selectedWork][0];
-    } catch (e) {
-      return null;
-    }
-  }
-
-  getHighlight(): string {
-    // This would need to be implemented based on SearchService
-    // For now, return empty string
-    return '';
-  }
-
-  getHighlightedTitle(): string {
-    const obj = this.selectedObject();
-    const title = obj?.title || '';
-    const highlight = this.getHighlight();
-    
-    // Simple highlight implementation - would need proper highlight pipe
-    if (highlight && title.includes(highlight)) {
-      return title.replace(new RegExp(highlight, 'gi'), `<mark>${highlight}</mark>`);
-    }
-    return title;
-  }
-
-  getHighlightedWorkInfo(): string {
-    const work = this.selectedWork();
-    const info = work?.info || '';
-    const highlight = this.getHighlight();
-    
-    // Simple highlight implementation - would need proper highlight pipe
-    if (highlight && info.includes(highlight)) {
-      return info.replace(new RegExp(highlight, 'gi'), `<mark>${highlight}</mark>`);
-    }
-    return info;
+    return this.results?.[this.s.selectedWork]?.[0];
   }
 }
