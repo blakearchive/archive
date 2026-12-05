@@ -86,6 +86,7 @@ import { HandprintBlockComponent } from './handprint-block.component';
           <div class="col-sm-6 col-md-3" *ngIf="obj.supplemental == null">
             <handprint-block
                 link="/copy/{{ work.bad_id }}?descId={{ obj.desc_id }}"
+                (action)="bds.changeObject(obj)"
                 image="{{ obj.dbi }}.100.jpg"
                 footer="{{ obj.title }}<br>{{ obj.full_object_id }}, {{ compDate(obj) }}, {{ provenance(obj) }}">
             </handprint-block>
@@ -98,6 +99,7 @@ import { HandprintBlockComponent } from './handprint-block.component';
         <div class="col-sm-6 col-md-3" *ngFor="let obj of workCopies">
           <handprint-block
               link="/copy/{{ work.bad_id }}?descId={{ obj.desc_id }}"
+              (action)="bds.changeObject(obj)"
               image="{{ obj.dbi }}.100.jpg"
               footer="{{ obj.object_group }}">
           </handprint-block>
@@ -109,6 +111,7 @@ import { HandprintBlockComponent } from './handprint-block.component';
         <div class="col-sm-6 col-md-3" *ngFor="let obj of workCopies">
           <handprint-block
               link="/copy/{{ work.bad_id }}?descId={{ obj.desc_id }}"
+              (action)="bds.changeObject(obj)"
               image="{{ obj.dbi }}.100.jpg"
               footer="{{ obj.object_group }}<br>(Butlin {{ obj.butnumber }}), {{ compDate(obj) }}, {{ provenance(obj) }}">
           </handprint-block>
@@ -119,7 +122,7 @@ import { HandprintBlockComponent } from './handprint-block.component';
   `
 })
 export class WorkCopiesComponent {
-  constructor(private bds: BlakeDataService) {}
+  constructor(public bds: BlakeDataService) {}
 
   get work(): any { return this.bds.work || {}; }
   get workCopies(): any[] { return this.bds.workCopies || []; }

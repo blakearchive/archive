@@ -1,6 +1,5 @@
 import { Component, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { RouterModule } from '@angular/router';
 import { Subject } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
 import { ApplicationState, ApplicationStateService } from '../services/application-state.service';
@@ -20,9 +19,9 @@ import { WorkCopiesComponent } from './work-copies.component';
 @Component({
   selector: 'app-work-title',
   standalone: true,
-  imports: [CommonModule, RouterModule, ScrollToTopDirective, AllKnownCopiesComponent, AllKnownRelatedItemsComponent, CopyInformationComponent, WorkCopiesComponent],
+  imports: [CommonModule, ScrollToTopDirective, AllKnownCopiesComponent, AllKnownRelatedItemsComponent, CopyInformationComponent, WorkCopiesComponent],
   template: `
-    <div id="Overlay" class="overlay" *ngIf="state.showOverlay">
+    <div id="Overlay" class="overlay" *ngIf="state.showOverlay == true">
 
         <div>
         <a style="text-decoration: none" href="" class="closebtnleft" (click)="setOverlay(false, $event)">&times;</a>
@@ -50,7 +49,7 @@ import { WorkCopiesComponent } from './work-copies.component';
 
     </div>
 
-    <div id="OverlayCopyInfo" class="overlay" *ngIf="state.showOverlayCopyInfo">
+    <div id="OverlayCopyInfo" class="overlay" [class.ng-hide]="state.showOverlayCopyInfo != true" [style.display]="state.showOverlayCopyInfo == true ? null : 'none'">
 
         <a style="text-decoration: none" href="" class="closebtnleft" (click)="setCopyInfo(false, $event)">&times;</a>
         <header *ngIf="copy.archive_set_id == null && work.bad_id != 'bb134'" class="page-header">
@@ -83,49 +82,49 @@ import { WorkCopiesComponent } from './work-copies.component';
 
     <div class="object-view-menu hidden-xs hidden-sm">
       <span *ngIf="state.showWorkTitle == 'static'" class="worktitle" style="padding: 19px;">
-            <a scrollToTop href="" (click)="$event.preventDefault()" style="color:white;">{{ state.staticPageTitle }}</a>
+            <a scroll-to-top href="" style="color:white;">{{ state.staticPageTitle }}</a>
         </span>
         <span *ngIf="state.showWorkTitle == 'work'" class="worktitle" style="padding: 19px;">
-            <span scrollToTop style="color:white;">{{ getTitle() }} (Composed {{ work.composition_date_string }})</span>
+            <span scroll-to-top style="color:white;">{{ getTitle() }} (Composed {{ work.composition_date_string }})</span>
         </span>
 
 
         <span *ngIf="state.showWorkTitle == 'exhibit' && exhibit.exhibit?.exhibit_id != 'fakeblakesshort'" class="worktitle" style="padding: 19px;">
-            <span scrollToTop style="color:#eabd39;">Archive Exhibition: {{ getTitle() }}<span *ngIf="exhibit.exhibit?.composition_date_string"> ({{ exhibit.exhibit.composition_date_string }})</span> </span>
+            <span scroll-to-top style="color:#eabd39;">Archive Exhibition: {{ getTitle() }}<span *ngIf="exhibit.exhibit?.composition_date_string"> ({{ exhibit.exhibit.composition_date_string }})</span> </span>
         </span>
 
         <span *ngIf="state.showWorkTitle == 'exhibit' && exhibit.exhibit?.exhibit_id == 'fakeblakesshort'" class="worktitle" style="padding: 19px;">
-            <span scrollToTop style="color:#eabd39;">Archive Exhibition: <a scrollToTop href="" (click)="showArticle($event)" style="color:#eabd39;font-weight:bold">{{ getTitle() }}</a><span *ngIf="exhibit.exhibit?.composition_date_string"> ({{ exhibit.exhibit.composition_date_string }})</span></span>
+            <span scroll-to-top style="color:#eabd39;">Archive Exhibition: <a scroll-to-top href="" (click)="showArticle($event)" style="color:#eabd39;font-weight:bold">{{ getTitle() }}</a><span *ngIf="exhibit.exhibit?.composition_date_string"> ({{ exhibit.exhibit.composition_date_string }})</span></span>
         </span>
 
       <span *ngIf="state.showWorkTitle == 'home'" class="worktitle" style="padding: 19px;">
-          <a scrollToTop routerLink="/staticpage/update" style="color:#e3b838;">LATEST PUBLICATION (11/24/26): SEPARATE PLATES</a>
+          <a scroll-to-top href="staticpage/update" style="color:#e3b838;">LATEST PUBLICATION (11/24/26): SEPARATE PLATES</a>
         </span>
 
       <span *ngIf="state.showWorkTitle != 'home' && state.showWorkTitle != 'exhibit' && state.showWorkTitle != 'work' && state.showWorkTitle != 'static' && state.view.mode != 'compare'" class="worktitle" style="padding: 19px;">
         <span *ngIf="copy.bad_id == 'letters'">
-          <a scrollToTop href="" (click)="setOverlay(true, $event)" style="color:white;">Letters (Composed {{ work.composition_date_string }})</a>: {{ getTitle() }}
+          <a scroll-to-top href="" (click)="setOverlay(true, $event)" style="color:white;">Letters (Composed {{ work.composition_date_string }})</a>: {{ getTitle() }}
         </span>
         <span *ngIf="copy.bad_id == 'shakespearewc'">
-          <a scrollToTop href="" (click)="setOverlay(true, $event)" style="color:white;">Illustrations to Shakespeare (Composed {{ work.composition_date_string }})</a>: {{ getTitle() }}
+          <a scroll-to-top href="" (click)="setOverlay(true, $event)" style="color:white;">Illustrations to Shakespeare (Composed {{ work.composition_date_string }})</a>: {{ getTitle() }}
         </span>
         <span *ngIf="copy.bad_id != 'letters' && copy.bad_id != 'shakespearewc' && work.medium != 'exhibit' && work.bad_id != 'bb134'">
-          <a scrollToTop href="" (click)="setOverlay(true, $event)" style="color:white;">{{ getTitle() }}</a> <a scrollToTop href="" (click)="setCopyInfo(true, $event)" style="color:white;">{{ getCopyPhrase() }}</a> ({{ getCompOrPrintDateString() }})
+          <a scroll-to-top href="" (click)="setOverlay(true, $event)" style="color:white;">{{ getTitle() }}</a> <a scroll-to-top href="" (click)="setCopyInfo(true, $event)" style="color:white;">{{ getCopyPhrase() }}</a> ({{ getCompOrPrintDateString() }})
         </span>
 
         <span *ngIf="copy.bad_id != 'letters' && copy.bad_id != 'shakespearewc' && work.medium != 'exhibit' && work.bad_id == 'bb134'">
-          <a scrollToTop href="" (click)="setOverlay(true, $event)" style="color:white;">Receipts</a>: <a scrollToTop href="" (click)="setCopyInfo(true, $event)" style="color:white;">{{ getCopyPhrase() }}--{{ getTitle() }}</a>
+          <a scroll-to-top href="" (click)="setOverlay(true, $event)" style="color:white;">Receipts</a>: <a scroll-to-top href="" (click)="setCopyInfo(true, $event)" style="color:white;">{{ getCopyPhrase() }}--{{ getTitle() }}</a>
         </span>
 
         <span *ngIf="copy.bad_id != 'letters' && copy.bad_id != 'shakespearewc' && work.medium == 'exhibit'">
-          <a scrollToTop href="" (click)="setOverlay(true, $event)" style="color:white;">{{ getTitle() }}</a>
+          <a scroll-to-top href="" (click)="setOverlay(true, $event)" style="color:white;">{{ getTitle() }}</a>
         </span>
 
       </span>
 
 
       <span *ngIf="state.view.mode == 'compare' && state.showWorkTitle != 'static' && state.showWorkTitle != 'exhibit' && state.showWorkTitle != 'work'" class="worktitle" style="padding: 19px; color:yellow">
-        <a scrollToTop href="" (click)="setOverlay(true, $event)" style="color:yellow;">{{ getTitle() }}</a> <a scrollToTop href="" (click)="setCopyInfo(true, $event)" style="color:yellow;">{{ getCopyPhrase() }}</a> ({{ getCompOrPrintDateString() }}) <span style="color:yellow">(Selected)</span>
+        <a scroll-to-top href="" (click)="setOverlay(true, $event)" style="color:yellow;">{{ getTitle() }}</a> <a scroll-to-top href="" (click)="setCopyInfo(true, $event)" style="color:yellow;">{{ getCopyPhrase() }}</a> ({{ getCompOrPrintDateString() }}) <span style="color:yellow">(Selected)</span>
       </span>
 
     </div>
@@ -135,7 +134,9 @@ export class WorkTitleComponent implements OnInit, OnDestroy {
   state: ApplicationState;
 
   private destroy$ = new Subject<void>();
-  private lastCopy: any;
+
+  /** The last title worked out; kept between calls, as in AngularJS, while a copy has no title yet. */
+  private title = '';
 
   constructor(
     private appState: ApplicationStateService,
@@ -153,16 +154,7 @@ export class WorkTitleComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.appState.uiState$
       .pipe(takeUntil(this.destroy$))
-      .subscribe(state => {
-        this.state = state;
-        // Moving to another copy closes the work-information overlay.
-        if (this.bds.blakeData.copy !== this.lastCopy) {
-          this.lastCopy = this.bds.blakeData.copy;
-          if (state.showOverlay) {
-            this.appState.setShowOverlay(false);
-          }
-        }
-      });
+      .subscribe(state => (this.state = state));
   }
 
   ngOnDestroy(): void {
@@ -180,7 +172,7 @@ export class WorkTitleComponent implements OnInit, OnDestroy {
       return work.title || '';
     }
 
-    if (showWorkTitle === 'exhibit') {
+    if (showWorkTitle === 'exhibit' && this.state.doneSettingExhibit) {
       return this.exhibit.exhibit?.title || '';
     }
 
@@ -193,7 +185,8 @@ export class WorkTitleComponent implements OnInit, OnDestroy {
     }
 
     if ((work.bad_id === 'shakespearewc' || work.bad_id === 'bb49') && object.object_group) {
-      return object.object_group;
+      this.title = object.object_group;
+      return this.title;
     }
 
     // Virtual groups
@@ -201,15 +194,15 @@ export class WorkTitleComponent implements OnInit, OnDestroy {
       return work.title || '';
     }
 
-    let title: string = '';
+    // Until the copy has loaded, the title worked out last is shown.
     if (copy.header && this.state.doneSettingCopy) {
-      title = copy.header.filedesc?.titlestmt?.title?.['@reg'] || '';
+      this.title = copy.header.filedesc?.titlestmt?.title?.['@reg'] || '';
     }
-    const filedUnderThe = title.match(/(.*), The/);
+    const filedUnderThe = this.title.match(/(.*), The/);
     if (filedUnderThe) {
-      title = 'The ' + filedUnderThe[1];
+      this.title = 'The ' + filedUnderThe[1];
     }
-    return title.trim();
+    return this.title.trim();
   }
 
   getCompOrPrintDateString(): string {

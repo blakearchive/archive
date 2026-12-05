@@ -1,9 +1,9 @@
-import { Component, ElementRef, HostListener, OnDestroy, OnInit } from '@angular/core';
+import { Component, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { RouterModule } from '@angular/router';
 import { Subject, forkJoin, of } from 'rxjs';
 import { catchError, takeUntil } from 'rxjs/operators';
 import { BlakeDataService } from '../services/blake-data.service';
+import { DropdownDirective, DropdownToggleDirective } from '../directives/dropdown.directive';
 
 /** What the menu needs to know about a work (or an exhibition, listed like one). */
 interface MenuWork {
@@ -116,96 +116,118 @@ function sortTitle(work: MenuWork): string {
 @Component({
   selector: 'app-nav-menu',
   standalone: true,
-  imports: [CommonModule, RouterModule],
+  imports: [CommonModule, DropdownDirective, DropdownToggleDirective],
+  // The AngularJS template, element for element (the stylesheet lays out the
+  // drop-downs from it). Each drop-down is a ui-bootstrap one: the heading
+  // opens and closes it, a click elsewhere or Escape closes it.
   template: `
-    <ng-template #workLink let-w><a [routerLink]="['/work', w.bad_id]">{{ w.menuTitle }} (Composed {{ w.composition_date_string }})</a></ng-template>
-    <ng-template #workOrPreviewLink let-w><a *ngIf="w.image != 'preview'" [routerLink]="['/work', w.bad_id]">{{ w.menuTitle }} (Composed {{ w.composition_date_string }})</a><a *ngIf="w.image == 'preview'" [routerLink]="['/preview', w.bad_id]">{{ w.menuTitle }} (Composed {{ w.composition_date_string }}) [Preview]</a></ng-template>
-    <ng-template #allWorksLink let-w><a *ngIf="w.medium != 'exhibit' && w.image != 'preview'" style="color:#ccc" [routerLink]="['/work', w.bad_id]">{{ w.menuTitle }} (Composed {{ w.composition_date_string }})</a><a *ngIf="w.medium != 'exhibit' && w.image == 'preview'" style="color:#ccc" [routerLink]="['/preview', w.bad_id]">{{ w.menuTitle }} (Composed {{ w.composition_date_string }}) [Preview]</a></ng-template>
-
     <ul class="nav navbar-nav blake-menu">
-      <li class="dropdown" [class.open]="open === 0"><a class="dropdown-toggle" role="button" aria-haspopup="true" [attr.aria-expanded]="open === 0" (click)="toggle(0, $event)">Illuminated <span>Books</span></a>
-        <ul class="dropdown-menu" role="menu" [style.width.px]="open === 0 ? menuWidth : null" [style.left.px]="open === 0 ? menuLeft : null">
-          <li *ngFor="let w of lists.illuminated_books"><ng-container *ngTemplateOutlet="workLink; context: { $implicit: w }"></ng-container></li>
+      <li dropdown class="dropdown" (click)="stretch($event.currentTarget)"><a dropdown-toggle role="button" aria-expanded="false">Illuminated <span>Books</span></a>
+        <ul class="dropdown-menu" role="menu">
+          <li *ngFor="let menu_list of lists.illuminated_books"><a href="/work/{{ menu_list.bad_id }}">{{ menu_list.menuTitle }}
+            (Composed {{ menu_list.composition_date_string }})</a></li>
         </ul>
       </li>
-      <li class="dropdown" [class.open]="open === 1"><a class="dropdown-toggle" role="button" aria-haspopup="true" [attr.aria-expanded]="open === 1" (click)="toggle(1, $event)">Commercial Book <span>Illustrations</span></a>
-        <ul class="dropdown-menu" role="menu" [style.width.px]="open === 1 ? menuWidth : null" [style.left.px]="open === 1 ? menuLeft : null">
+      <li dropdown class="dropdown" (click)="stretch($event.currentTarget)"><a dropdown-toggle role="button" aria-expanded="false">Commercial Book <span>Illustrations</span></a>
+        <ul class="dropdown-menu" role="menu">
           <li role="presentation" class="dropdown-header">Designed and Engraved by Blake</li>
-          <li *ngFor="let w of lists.book_illustration_designed_engraved"><ng-container *ngTemplateOutlet="workLink; context: { $implicit: w }"></ng-container></li>
+          <li *ngFor="let menu_list of lists.book_illustration_designed_engraved"><a
+              href="/work/{{ menu_list.bad_id }}">{{ menu_list.menuTitle }} (Composed {{ menu_list.composition_date_string }})</a></li>
           <li role="presentation" class="dropdown-header">Designed by Blake and Engraved by Other Engravers</li>
-          <li *ngFor="let w of lists.book_illustration_designed"><ng-container *ngTemplateOutlet="workLink; context: { $implicit: w }"></ng-container></li>
+          <li *ngFor="let menu_list of lists.book_illustration_designed"><a href="/work/{{ menu_list.bad_id }}">{{ menu_list.menuTitle }}
+            (Composed {{ menu_list.composition_date_string }})</a></li>
           <li role="presentation" class="dropdown-header">Engraved by Blake After Designs by Other Artists</li>
-          <li *ngFor="let w of lists.book_illustration_engraved"><ng-container *ngTemplateOutlet="workLink; context: { $implicit: w }"></ng-container></li>
+          <li *ngFor="let menu_list of lists.book_illustration_engraved"><a href="/work/{{ menu_list.bad_id }}">{{ menu_list.menuTitle }}
+            (Composed {{ menu_list.composition_date_string }})</a></li>
           <li>&nbsp;</li>
           <li>&nbsp;</li>
         </ul>
       </li>
-      <li class="dropdown" [class.open]="open === 2"><a class="dropdown-toggle" role="button" aria-haspopup="true" [attr.aria-expanded]="open === 2" (click)="toggle(2, $event)">Separate Prints and <span>Prints in Series</span></a>
-        <ul class="dropdown-menu" role="menu" [style.width.px]="open === 2 ? menuWidth : null" [style.left.px]="open === 2 ? menuLeft : null">
+      <li dropdown class="dropdown" (click)="stretch($event.currentTarget)"><a dropdown-toggle role="button" aria-expanded="false">Separate Prints and <span>Prints in Series</span></a>
+        <ul class="dropdown-menu" role="menu">
           <li role="presentation" class="dropdown-header">Designed and Engraved by Blake</li>
-          <li *ngFor="let w of lists.prints_designed_engraved"><ng-container *ngTemplateOutlet="workLink; context: { $implicit: w }"></ng-container></li>
+          <li *ngFor="let menu_list of lists.prints_designed_engraved"><a href="/work/{{ menu_list.bad_id }}">{{ menu_list.menuTitle }}
+            (Composed {{ menu_list.composition_date_string }})</a></li>
           <li role="presentation" class="dropdown-header">Designed by Blake and Engraved by Other Engravers</li>
-          <li *ngFor="let w of lists.prints_designed"><ng-container *ngTemplateOutlet="workLink; context: { $implicit: w }"></ng-container></li>
-          <li *ngIf="!lists.prints_designed.length" class="empty-subcat">—</li>
+          <li *ngFor="let menu_list of lists.prints_designed"><a href="/work/{{ menu_list.bad_id }}">{{ menu_list.menuTitle }}
+            (Composed {{ menu_list.composition_date_string }})</a></li>
+          <li *ngIf="lists.prints_designed[0] == null" class="empty-subcat">—</li>
           <li role="presentation" class="dropdown-header">Engraved by Blake After Designs by Other Artists</li>
-          <li *ngFor="let w of lists.prints_engraved"><ng-container *ngTemplateOutlet="workLink; context: { $implicit: w }"></ng-container></li>
+          <li *ngFor="let menu_list of lists.prints_engraved"><a href="/work/{{ menu_list.bad_id }}">{{ menu_list.menuTitle }}
+            (Composed {{ menu_list.composition_date_string }})</a></li>
           <li role="presentation" class="dropdown-header">Color Printed Drawings</li>
-          <li *ngFor="let w of lists.prints_drawings"><ng-container *ngTemplateOutlet="workLink; context: { $implicit: w }"></ng-container></li>
+          <li *ngFor="let menu_list of lists.prints_drawings"><a href="/work/{{ menu_list.bad_id }}">{{ menu_list.menuTitle }}
+            (Composed {{ menu_list.composition_date_string }})</a></li>
         </ul>
       </li>
-      <li class="dropdown" [class.open]="open === 3"><a class="dropdown-toggle" role="button" aria-haspopup="true" [attr.aria-expanded]="open === 3" (click)="toggle(3, $event)">Paintings and <span>Drawings</span></a>
-        <ul class="dropdown-menu" role="menu" [style.width.px]="open === 3 ? menuWidth : null" [style.left.px]="open === 3 ? menuLeft : null">
+      <li dropdown class="dropdown" (click)="stretch($event.currentTarget)"><a dropdown-toggle role="button" aria-expanded="false">Paintings and <span>Drawings</span></a>
+        <ul class="dropdown-menu" role="menu">
           <div style="height:75vh; overflow-y:scroll">
           <li role="presentation" class="dropdown-header">Paintings</li>
-          <li *ngFor="let w of lists.drawings_paintings"><ng-container *ngTemplateOutlet="workOrPreviewLink; context: { $implicit: w }"></ng-container></li>
+          <li *ngFor="let menu_list of lists.drawings_paintings"><a *ngIf="menu_list.image != 'preview'" href="/work/{{ menu_list.bad_id }}">{{ menu_list.menuTitle }} (Composed {{ menu_list.composition_date_string }})</a><a *ngIf="menu_list.image == 'preview'" href="/preview/{{ menu_list.bad_id }}">{{ menu_list.menuTitle }} (Composed {{ menu_list.composition_date_string }}) [Preview]</a>
+          </li>
           <li role="presentation" class="dropdown-header">Pencil Sketches</li>
-          <li *ngFor="let w of lists.drawings_pencil"><ng-container *ngTemplateOutlet="workOrPreviewLink; context: { $implicit: w }"></ng-container></li>
+          <li *ngFor="let menu_list of lists.drawings_pencil"><a *ngIf="menu_list.image != 'preview'" href="/work/{{ menu_list.bad_id }}">{{ menu_list.menuTitle }}
+            (Composed {{ menu_list.composition_date_string }})</a><a *ngIf="menu_list.image == 'preview'" href="/preview/{{ menu_list.bad_id }}">{{ menu_list.menuTitle }}
+            (Composed {{ menu_list.composition_date_string }}) [Preview]</a></li>
           <li role="presentation" class="dropdown-header">Pen and Ink Drawings</li>
-          <li *ngFor="let w of lists.drawings_pen"><ng-container *ngTemplateOutlet="workLink; context: { $implicit: w }"></ng-container></li>
+          <li *ngFor="let menu_list of lists.drawings_pen"><a href="/work/{{ menu_list.bad_id }}">{{ menu_list.menuTitle }}
+            (Composed {{ menu_list.composition_date_string }})</a></li>
           <li role="presentation" class="dropdown-header">Monochrome Wash Drawings</li>
-          <li *ngFor="let w of lists.drawings_monochrome"><ng-container *ngTemplateOutlet="workOrPreviewLink; context: { $implicit: w }"></ng-container></li>
+          <li *ngFor="let menu_list of lists.drawings_monochrome"><a
+              *ngIf="menu_list.image != 'preview'" href="/work/{{ menu_list.bad_id }}">{{ menu_list.menuTitle }} (Composed {{ menu_list.composition_date_string }})</a><a
+              *ngIf="menu_list.image == 'preview'" href="/preview/{{ menu_list.bad_id }}">{{ menu_list.menuTitle }} (Composed {{ menu_list.composition_date_string }}) [Preview]</a></li>
           </div>
           <div style="height:75vh; overflow-y:scroll">
           <li role="presentation" class="dropdown-header">Water Color Drawings</li>
-          <li *ngFor="let w of lists.drawings_wc"><ng-container *ngTemplateOutlet="workOrPreviewLink; context: { $implicit: w }"></ng-container></li>
-          </div>
+          <li *ngFor="let menu_list of lists.drawings_wc"><a *ngIf="menu_list.image != 'preview'" href="/work/{{ menu_list.bad_id }}">{{ menu_list.menuTitle }}
+            (Composed {{ menu_list.composition_date_string }})</a><a
+              *ngIf="menu_list.image == 'preview'" href="/preview/{{ menu_list.bad_id }}">{{ menu_list.menuTitle }} (Composed {{ menu_list.composition_date_string }}) [Preview]</a></li>
+        </div>
         </ul>
       </li>
-      <li class="dropdown" [class.open]="open === 4"><a class="dropdown-toggle" role="button" aria-haspopup="true" [attr.aria-expanded]="open === 4" (click)="toggle(4, $event)">Manuscripts
+      <li dropdown class="dropdown" (click)="stretch($event.currentTarget)"><a dropdown-toggle role="button" aria-expanded="false">Manuscripts
         and <span>Typographic Works</span></a>
-        <ul class="dropdown-menu" role="menu" [style.width.px]="open === 4 ? menuWidth : null" [style.left.px]="open === 4 ? menuLeft : null">
+        <ul class="dropdown-menu" role="menu">
           <li role="presentation" class="dropdown-header">Annotations in Books</li>
-          <li *ngFor="let w of lists.manuscripts_annotations"><ng-container *ngTemplateOutlet="workLink; context: { $implicit: w }"></ng-container></li>
+          <li *ngFor="let menu_list of lists.manuscripts_annotations">
+          <a href="/work/{{ menu_list.bad_id }}">{{ menu_list.menuTitle }} (Composed {{ menu_list.composition_date_string }})</a>
+          </li>
           <li role="presentation" class="dropdown-header">Manuscripts</li>
-          <li *ngFor="let w of lists.manuscripts_manuscripts"><ng-container *ngTemplateOutlet="workLink; context: { $implicit: w }"></ng-container></li>
+          <li *ngFor="let menu_list of lists.manuscripts_manuscripts"><a
+              href="/work/{{ menu_list.bad_id }}">{{ menu_list.menuTitle }} (Composed {{ menu_list.composition_date_string }})</a></li>
           <li role="presentation" class="dropdown-header">Letters and Receipts</li>
-          <li *ngFor="let w of lists.manuscripts_lettersandreceipts"><ng-container *ngTemplateOutlet="workLink; context: { $implicit: w }"></ng-container></li>
+          <li *ngFor="let menu_list of lists.manuscripts_lettersandreceipts"><a href="/work/{{ menu_list.bad_id }}">{{ menu_list.menuTitle }}
+            (Composed {{ menu_list.composition_date_string }})</a></li>
           <li role="presentation" class="dropdown-header">Typographic Editions</li>
-          <li *ngFor="let w of lists.manuscripts_typographic"><ng-container *ngTemplateOutlet="workLink; context: { $implicit: w }"></ng-container></li>
-          <li *ngIf="!lists.manuscripts_typographic.length" class="empty-subcat">—</li>
+          <li *ngFor="let menu_list of lists.manuscripts_typographic"><a href="/work/{{ menu_list.bad_id }}">{{ menu_list.menuTitle }}
+            (Composed {{ menu_list.composition_date_string }})</a></li>
+          <li *ngIf="lists.manuscripts_typographic[0] == null" class="empty-subcat">—</li>
         </ul>
       </li>
-      <li class="dropdown" [class.open]="open === 5"><a class="dropdown-toggle" role="button" aria-haspopup="true" [attr.aria-expanded]="open === 5" (click)="toggle(5, $event)">Works in <span>Preview</span></a>
-        <ul class="dropdown-menu" role="menu" [style.width.px]="open === 5 ? menuWidth : null" [style.left.px]="open === 5 ? menuLeft : null">
-          <ng-container *ngFor="let w of allWorksCompDateValue"><li *ngIf="w.image == 'preview'"><a [routerLink]="['/preview', w.bad_id]">{{ w.menuTitle }} (Composed {{ w.composition_date_string }})</a></li></ng-container>
+      <li dropdown class="dropdown" (click)="stretch($event.currentTarget)"><a dropdown-toggle role="button" aria-expanded="false">Works in <span>Preview</span></a>
+        <ul class="dropdown-menu" role="menu">
+          <ng-container *ngFor="let menu_list of allWorksCompDateValue"><li *ngIf="menu_list.image == 'preview'"><a href="/preview/{{ menu_list.bad_id }}">{{ menu_list.menuTitle }} (Composed {{ menu_list.composition_date_string }})</a></li></ng-container>
         </ul>
       </li>
-      <li class="dropdown" [class.open]="open === 6"><a class="dropdown-toggle" role="button" aria-haspopup="true" [attr.aria-expanded]="open === 6" (click)="toggle(6, $event)">All
+      <li dropdown class="dropdown" (click)="stretch($event.currentTarget)"><a dropdown-toggle role="button" aria-expanded="false">All
         <span>Works</span></a>
-        <ul class="dropdown-menu" role="menu" [style.width.px]="open === 6 ? menuWidth : null" [style.left.px]="open === 6 ? menuLeft : null">
+        <ul class="dropdown-menu" role="menu">
           <div style="height:65vh; overflow-y:scroll">
             <li role="presentation" class="dropdown-header">In Alphabetical Order</li>
-          <li *ngFor="let w of allWorksAlpha"><ng-container *ngTemplateOutlet="allWorksLink; context: { $implicit: w }"></ng-container></li>
+          <li *ngFor="let workAlpha of allWorksAlpha">
+            <a *ngIf="workAlpha.medium != 'exhibit' && workAlpha.image !='preview'" style="color:#ccc" href="/work/{{ workAlpha.bad_id }}">{{ workAlpha.menuTitle }} (Composed {{ workAlpha.composition_date_string }})</a><a *ngIf="workAlpha.medium != 'exhibit' && workAlpha.image =='preview'" style="color:#ccc" href="/preview/{{ workAlpha.bad_id }}">{{ workAlpha.menuTitle }} (Composed {{ workAlpha.composition_date_string }}) [Preview]</a></li>
           </div>
           <div style="height:65vh; overflow-y:scroll">
             <li role="presentation" class="dropdown-header">In Order of Composition Date</li>
-          <li *ngFor="let w of allWorksCompDateValue"><ng-container *ngTemplateOutlet="allWorksLink; context: { $implicit: w }"></ng-container></li>
+          <li *ngFor="let workCompDateValue of allWorksCompDateValue">
+            <a *ngIf="workCompDateValue.medium != 'exhibit' && workCompDateValue.image !='preview'" style="color:#ccc" href="/work/{{ workCompDateValue.bad_id }}">{{ workCompDateValue.menuTitle }} (Composed {{ workCompDateValue.composition_date_string }})</a><a *ngIf="workCompDateValue.medium != 'exhibit' && workCompDateValue.image =='preview'" style="color:#ccc" href="/preview/{{ workCompDateValue.bad_id }}">{{ workCompDateValue.menuTitle }} (Composed {{ workCompDateValue.composition_date_string }}) [Preview]</a></li>
           </div>
         </ul>
       </li>
-      <li class="dropdown" [class.open]="open === 7"><a style="color:#eabd39" class="dropdown-toggle" role="button" aria-haspopup="true" [attr.aria-expanded]="open === 7" (click)="toggle(7, $event)">Archive <span>Exhibitions</span></a>
-        <ul class="dropdown-menu" role="menu" [style.width.px]="open === 7 ? menuWidth : null" [style.left.px]="open === 7 ? menuLeft : null">
-          <li *ngFor="let w of lists.exhibits"><a class="exhibit" [routerLink]="['/exhibit', w.bad_id]">{{ w.menuTitle }}<span *ngIf="w.composition_date_string"> ({{ w.composition_date_string }})</span></a></li>
+      <li dropdown class="dropdown" (click)="stretch($event.currentTarget)"><a style="color:#eabd39" dropdown-toggle role="button" aria-expanded="false">Archive <span>Exhibitions</span></a>
+        <ul class="dropdown-menu" role="menu">
+          <li *ngFor="let menu_list of lists.exhibits"><a class="exhibit" href="/exhibit/{{ menu_list.bad_id }}">{{ menu_list.menuTitle }}<span *ngIf="menu_list.composition_date_string"> ({{ menu_list.composition_date_string }})</span></a></li>
         </ul>
       </li>
     </ul>
@@ -216,17 +238,9 @@ export class NavMenuComponent implements OnInit, OnDestroy {
   allWorksAlpha: MenuWork[] = [];
   allWorksCompDateValue: MenuWork[] = [];
 
-  /** Index of the drop-down that is open, if any. */
-  open: number | null = null;
-  menuWidth: number | null = null;
-  menuLeft: number | null = null;
-
   private destroy$ = new Subject<void>();
 
-  constructor(
-    private blakeData: BlakeDataService,
-    private host: ElementRef<HTMLElement>
-  ) {}
+  constructor(private blakeData: BlakeDataService) {}
 
   ngOnInit(): void {
     const cached = this.readCache();
@@ -258,48 +272,20 @@ export class NavMenuComponent implements OnInit, OnDestroy {
     this.destroy$.complete();
   }
 
-  toggle(index: number, event: MouseEvent): void {
-    event.preventDefault();
-    if (this.open === index) {
-      this.open = null;
+  /**
+   * Every drop-down spans the width of the window, whichever heading it hangs
+   * from: a click on a heading's item sets the width and the left offset of
+   * its list (a jQuery click handler on each item in AngularJS). The values
+   * stay after the list closes, as they did there.
+   */
+  stretch(item: EventTarget | null): void {
+    const element = item as HTMLElement | null;
+    const menu = element?.querySelector<HTMLElement>('ul.dropdown-menu');
+    if (!element || !menu) {
       return;
     }
-    this.open = index;
-    this.stretchAcrossPage((event.currentTarget as HTMLElement).parentElement);
-  }
-
-  /** A click anywhere but on a menu heading closes the open drop-down. */
-  @HostListener('document:click', ['$event'])
-  onDocumentClick(event: MouseEvent): void {
-    if (this.open === null) {
-      return;
-    }
-    const toggle = (event.target as HTMLElement).closest?.('a.dropdown-toggle');
-    if (!toggle || !this.host.nativeElement.contains(toggle)) {
-      this.open = null;
-    }
-  }
-
-  @HostListener('document:keydown.escape')
-  onEscape(): void {
-    this.open = null;
-  }
-
-  @HostListener('window:resize')
-  onResize(): void {
-    if (this.open !== null) {
-      const items = this.host.nativeElement.querySelectorAll<HTMLElement>('ul.blake-menu > li.dropdown');
-      this.stretchAcrossPage(items[this.open]);
-    }
-  }
-
-  /** Each drop-down spans the full width of the page, whichever heading it hangs from. */
-  private stretchAcrossPage(item: HTMLElement | null | undefined): void {
-    if (!item) {
-      return;
-    }
-    this.menuWidth = document.documentElement.clientWidth;
-    this.menuLeft = -(item.getBoundingClientRect().left + window.pageXOffset);
+    menu.style.width = document.documentElement.clientWidth + 'px';
+    menu.style.left = '-' + (element.getBoundingClientRect().left + window.pageXOffset) + 'px';
   }
 
   /** One list of menu entries from the works and the exhibitions. */
@@ -346,7 +332,9 @@ export class NavMenuComponent implements OnInit, OnDestroy {
 
     this.lists = lists;
     this.allWorksCompDateValue = byDate;
-    this.allWorksAlpha = entries.slice().sort((a, b) =>
+    // Sorted from the date order, so that works filed under the same title stay
+    // in order of date, as in AngularJS (which sorted the same list in place).
+    this.allWorksAlpha = byDate.slice().sort((a, b) =>
       sortTitle(a).localeCompare(sortTitle(b), 'en', { sensitivity: 'base', ignorePunctuation: true })
     );
   }

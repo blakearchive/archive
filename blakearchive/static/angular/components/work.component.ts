@@ -18,7 +18,6 @@ import { AllKnownRelatedItemsComponent } from './all-known-related-items.compone
   standalone: true,
   imports: [CommonModule, WorkCopiesComponent, AllKnownCopiesComponent, AllKnownRelatedItemsComponent],
   template: `
-    <ng-container *ngIf="loaded">
     <div id="categories-section" class="container-fluid main">
         <header class="page-header">
             <p class="subhead">{{ work.medium_pretty }}</p>
@@ -43,7 +42,6 @@ import { AllKnownRelatedItemsComponent } from './all-known-related-items.compone
             <app-all-known-related-items [work]="work" [class.hidden]="!(work.related_works?.length > 0)"></app-all-known-related-items>
         </div>
     </div>
-    </ng-container>
   `
 })
 export class WorkComponent implements OnInit, OnDestroy {
@@ -57,12 +55,9 @@ export class WorkComponent implements OnInit, OnDestroy {
     private appState: ApplicationStateService
   ) {}
 
+  // The selected work. As in AngularJS, the page shows the work selected
+  // before until the new one has loaded (or keeps it, if the id is unknown).
   get work(): any { return this.bds.work || {}; }
-
-  /** The selected work is the one this page is for (not the one the visitor just left). */
-  get loaded(): boolean {
-    return !!this.workId && this.work.bad_id === this.workId;
-  }
 
   ngOnInit(): void {
     this.route.params
