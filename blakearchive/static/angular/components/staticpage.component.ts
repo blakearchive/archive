@@ -62,7 +62,8 @@ export function changeContentTarget(expression: string | null): string | null {
   selector: 'app-staticpage',
   standalone: true,
   imports: [CommonModule, AffixDirective, ScrollToTopDirective, SafeHtmlPipe],
-  // For <ng-include>, the element AngularJS left around the text of a page.
+  // For <ng-include>, the element AngularJS left around the text of a page
+  // (with its src attribute, which there held the expression, as written).
   schemas: [CUSTOM_ELEMENTS_SCHEMA],
   // The page stands where AngularJS had <div ng-view>, a block.
   host: { style: 'display: block' },
@@ -82,7 +83,7 @@ export function changeContentTarget(expression: string | null): string | null {
         <div class="container" style="margin-top: 50px">
             <div class="row">
                 <div id="content" (click)="onContentClick($event)">
-                    <ng-include style="font-size: 17px" *ngIf="content !== null" [innerHTML]="content | safeHtml"></ng-include>
+                    <ng-include style="font-size: 17px" src="'/static/html/' + staticpage.subSelection + '.html'" *ngIf="content !== null" [innerHTML]="content | safeHtml"></ng-include>
                 </div>
             </div>
         </div><!-- /.container -->
