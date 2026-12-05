@@ -206,6 +206,9 @@ export class CopyTabsComponent implements OnInit, OnDestroy {
 
   private destroy$ = new Subject<void>();
 
+  /** The selected object the open tab was last reset for: see ngOnInit. */
+  private shownObject: any;
+
   constructor(
     public bds: BlakeDataService,
     private appState: ApplicationStateService
@@ -219,10 +222,17 @@ export class CopyTabsComponent implements OnInit, OnDestroy {
     // Another object: back to the first tab (the tab that was open may not
     // exist for it). As in AngularJS, the state's selectedTab is left as it
     // is: it records the last tab the visitor opened.
+    // AngularJS watched bds.object itself, so choosing the object that is
+    // already shown (its own thumbnail in the supplemental views) leaves the
+    // open tab as it is.
+    this.shownObject = this.bds.object;
     this.appState.on('change::selectedObject')
       .pipe(takeUntil(this.destroy$))
       .subscribe(() => {
-        this.selectedTab = '#objects-in-copy';
+        if (this.bds.object !== this.shownObject) {
+          this.shownObject = this.bds.object;
+          this.selectedTab = '#objects-in-copy';
+        }
       });
   }
 
