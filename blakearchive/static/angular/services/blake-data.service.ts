@@ -461,9 +461,11 @@ export class BlakeDataService {
   setSelectedWork(workId: string): Observable<void> {
     const request = ++this.workRequest;
 
+    // A request that fails gives undefined, as in AngularJS, and that is what
+    // becomes the selected work: the work shown before does not stay.
     return this.start(combineLatest([
-      this.getWork(workId),
-      this.getCopiesForWork(workId)
+      this.getWork(workId).pipe(catchError(() => of(undefined))),
+      this.getCopiesForWork(workId).pipe(catchError(() => of(undefined)))
     ]).pipe(
       switchMap(([work, copies]) => {
         if (request !== this.workRequest) {
@@ -472,6 +474,10 @@ export class BlakeDataService {
 
         this.blakeData.work = work;
         this.blakeData.workCopies = copies;
+
+        if (!work) {
+          return throwError(() => new Error('Work not found: ' + workId));
+        }
 
         return this.setRelatedWorkObjectLinks().pipe(
           switchMap(() => {
