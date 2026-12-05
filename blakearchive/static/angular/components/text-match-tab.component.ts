@@ -16,6 +16,8 @@ import { HandprintBlockComponent } from './handprint-block.component';
   selector: 'app-text-match-tab',
   standalone: true,
   imports: [CommonModule, HandprintBlockComponent],
+  // Spaces between elements count where the stylesheet lays them out inline.
+  preserveWhitespaces: true,
   template: `
     <div role="tabpanel" class="fadeinout tab-pane active in" id="text-match">
         <!-- OBJECTS -->

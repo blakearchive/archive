@@ -48,22 +48,30 @@ export class TooltipDirective implements OnDestroy {
     host.insertAdjacentElement('afterend', tip);
 
     const { offsetTop: top, offsetLeft: left, offsetWidth: width, offsetHeight: height } = host;
-    const tipWidth = tip.offsetWidth;
-    const tipHeight = tip.offsetHeight;
     // As ui-bootstrap placed it: the side, then where along that side
     // ('top-right' is above the host, starting at its right edge).
     const [side, align = 'center'] = this.placement.split('-');
-    const across: { [align: string]: number } = { center: left + width / 2 - tipWidth / 2, left, right: left + width };
-    const down: { [align: string]: number } = { center: top + height / 2 - tipHeight / 2, top, bottom: top + height };
 
-    const position = ({
-      bottom: { top: top + height, left: across[align] },
-      left: { top: down[align], left: left - tipWidth },
-      right: { top: down[align], left: left + width }
-    } as { [side: string]: { top: number; left: number } })[side] || { top: top - tipHeight, left: across[align] };
+    const place = (): void => {
+      const tipWidth = tip.offsetWidth;
+      const tipHeight = tip.offsetHeight;
+      const across: { [align: string]: number } = { center: left + width / 2 - tipWidth / 2, left, right: left + width };
+      const down: { [align: string]: number } = { center: top + height / 2 - tipHeight / 2, top, bottom: top + height };
 
-    tip.style.top = `${position.top}px`;
-    tip.style.left = `${position.left}px`;
+      const position = ({
+        bottom: { top: top + height, left: across[align] },
+        left: { top: down[align], left: left - tipWidth },
+        right: { top: down[align], left: left + width }
+      } as { [side: string]: { top: number; left: number } })[side] || { top: top - tipHeight, left: across[align] };
+
+      tip.style.top = `${position.top}px`;
+      tip.style.left = `${position.left}px`;
+    };
+
+    place();
+    // Again, as ui-bootstrap did: where it now stands the tooltip may have a
+    // different size (text wrapped by the edge of its container).
+    place();
     tip.classList.add('in');
     this.tip = tip;
   }

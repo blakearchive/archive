@@ -15,6 +15,8 @@ import { HandprintBlockComponent } from './handprint-block.component';
   selector: 'app-textual-reference-tab',
   standalone: true,
   imports: [CommonModule, HandprintBlockComponent],
+  // Spaces between elements count where the stylesheet lays them out inline.
+  preserveWhitespaces: true,
   template: `
     <!-- TEXTUAL REFERENCES -->
     <div role="tabpanel" class="fadeinout tab-pane active in" id="text-reference">

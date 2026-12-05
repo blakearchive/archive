@@ -29,6 +29,8 @@ import { HandprintBlockComponent } from './handprint-block.component';
   selector: 'app-objects-from-same',
   standalone: true,
   imports: [CommonModule, HandprintBlockComponent, ScrollToTopDirective, TooltipDirective],
+  // Spaces between elements count where the stylesheet lays them out inline.
+  preserveWhitespaces: true,
   template: `
     <div class="row">
         <div class="col-sm-12 action-items">

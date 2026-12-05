@@ -17,6 +17,8 @@ import { MarkdownPipe } from '../pipes/markdown.pipe';
   selector: 'app-copy-info-dl',
   standalone: true,
   imports: [CommonModule, HighlightPipe, MarkdownPipe],
+  // Spaces between elements count where the stylesheet lays them out inline.
+  preserveWhitespaces: true,
   template: `
     <div *ngIf="infoObject?.['#text']">
         <dt *ngIf="dt == 'Publisher'" style="margin-top:-18px">{{ dt }} </dt>

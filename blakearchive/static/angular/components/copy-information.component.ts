@@ -25,6 +25,8 @@ import { CopyInfoDlComponent } from './copy-info-dl.component';
   selector: 'app-copy-information',
   standalone: true,
   imports: [CommonModule, HighlightPipe, MarkdownPipe, CopyInfoDlComponent],
+  // Spaces between elements count where the stylesheet lays them out inline.
+  preserveWhitespaces: true,
   template: `
     <div class="row">
         <div class="col-sm-6">

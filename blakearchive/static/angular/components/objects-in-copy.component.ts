@@ -19,6 +19,8 @@ import { HandprintBlockComponent } from './handprint-block.component';
   selector: 'app-objects-in-copy-tab',
   standalone: true,
   imports: [CommonModule, HandprintBlockComponent, ScrollToTopDirective],
+  // Spaces between elements count where the stylesheet lays them out inline.
+  preserveWhitespaces: true,
   template: `
     <!-- OBJECTS IN COPY -->
     <div role="tabpanel" class="fadeinout tab-pane active in" id="objects-in-copy">

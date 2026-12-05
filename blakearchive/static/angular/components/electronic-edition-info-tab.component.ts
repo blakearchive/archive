@@ -15,6 +15,8 @@ import { BlakeDataService } from '../services/blake-data.service';
   selector: 'app-electronic-edition-info-tab',
   standalone: true,
   imports: [CommonModule],
+  // Spaces between elements count where the stylesheet lays them out inline.
+  preserveWhitespaces: true,
   template: `
     <!-- Electronic Edition Info-->
     <div role="tabpanel" class="fadeinout tab-pane active in" id="ee-info">

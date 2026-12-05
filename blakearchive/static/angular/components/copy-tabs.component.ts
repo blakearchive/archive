@@ -38,41 +38,44 @@ export class TabShownDirective implements OnChanges, OnDestroy {
     const element = this.host.nativeElement;
     const fades = element.classList.contains('fadeinout') && !changes['tabShown'].firstChange;
 
-    this.finish();
+    this.stopFade();
 
     if (!fades) {
       this.settle();
     } else if (this.tabShown) {
-      // Put in place still transparent, then let the stylesheet's transition bring it in.
+      // Put in place still transparent (it has "ng-hide"), then let the
+      // stylesheet's transition bring it in.
       element.classList.add('ng-hide-remove');
       element.style.display = '';
       void element.offsetWidth;
       element.classList.remove('ng-hide');
       element.classList.add('ng-hide-remove-active');
-      this.timer = setTimeout(() => this.finish(), TabShownDirective.FADE);
+      this.timer = setTimeout(() => this.endFade(), TabShownDirective.FADE);
     } else {
       // Fade out where it stands; it leaves the layout when the fade is over.
       element.classList.add('ng-hide-add');
       void element.offsetWidth;
       element.classList.add('ng-hide', 'ng-hide-add-active');
-      this.timer = setTimeout(() => this.finish(), TabShownDirective.FADE);
+      this.timer = setTimeout(() => this.endFade(), TabShownDirective.FADE);
     }
   }
 
   ngOnDestroy(): void {
-    if (this.timer !== null) {
-      clearTimeout(this.timer);
-    }
+    this.stopFade();
   }
 
-  /** Ends a fade that is under way. */
-  private finish(): void {
+  private endFade(): void {
+    this.stopFade();
+    this.settle();
+  }
+
+  /** Takes off what a fade under way has put on the element. */
+  private stopFade(): void {
     if (this.timer !== null) {
       clearTimeout(this.timer);
       this.timer = null;
     }
     this.host.nativeElement.classList.remove('ng-hide-add', 'ng-hide-add-active', 'ng-hide-remove', 'ng-hide-remove-active');
-    this.settle();
   }
 
   private settle(): void {
@@ -107,6 +110,9 @@ export class TabShownDirective implements OnChanges, OnDestroy {
     CopyInformationComponent,
     ElectronicEditionInfoTabComponent
   ],
+  // The stylesheet lays some of this out inline (the tabs, the buttons, a link
+  // next to its note), where the spaces between elements count: keep them.
+  preserveWhitespaces: true,
   template: `
     <div class="container-fluid tabs">
         <div class="container">
