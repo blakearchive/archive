@@ -463,6 +463,15 @@ export class ReadingModeComponent implements OnInit, DoCheck, OnDestroy {
         if (doneSettingCopy && !state.doneSettingCopy) {
           Promise.resolve().then(() => this.start());
         }
+
+        // The AngularJS copy page counted the copy as loaded before its first
+        // object had been selected, so the announcement of that object
+        // ('viewSubMenu::readingMode') scrolled the strip to it. Here the copy
+        // counts as loaded only once the object is selected, after the
+        // announcement: it is made again now.
+        if (!doneSettingCopy && state.doneSettingCopy) {
+          Promise.resolve().then(() => this.announceSelectedObject());
+        }
         doneSettingCopy = state.doneSettingCopy;
       });
 
@@ -487,6 +496,13 @@ export class ReadingModeComponent implements OnInit, DoCheck, OnDestroy {
     Object.keys(this.overlayLingers).forEach(which => clearTimeout(this.overlayLingers[which]));
     this.destroy$.next();
     this.destroy$.complete();
+  }
+
+  private announceSelectedObject(): void {
+    const object = this.bds.object;
+    if (object?.desc_id && !object.supplemental) {
+      this.appState.emitEvent('viewSubMenu::readingMode', { target: '#' + object.desc_id.replace(/\./g, '-') });
+    }
   }
 
   /** What ObjectReadingController did when it was created. */
