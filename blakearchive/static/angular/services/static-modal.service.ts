@@ -25,6 +25,22 @@ export class StaticModalService {
     });
   }
 
+  /**
+   * Shows HTML the application built itself in the same kind of modal
+   * ($modal.open({ template, controller: 'ModalController', size })). A
+   * button with ng-click="close()" in it closes the modal. Returns a function
+   * that closes it.
+   */
+  openHtml(html: string, size?: 'sm' | 'lg'): () => void {
+    this.show(html, size);
+    return this.closeCurrent || (() => {});
+  }
+
+  /** Closes the modal that is open, if any. */
+  close(): void {
+    this.closeCurrent?.();
+  }
+
   private show(html: string, size?: 'sm' | 'lg'): void {
     this.closeCurrent?.();
 
