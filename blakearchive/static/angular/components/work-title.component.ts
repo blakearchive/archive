@@ -10,6 +10,7 @@ import { AllKnownCopiesComponent } from './all-known-copies.component';
 import { AllKnownRelatedItemsComponent } from './all-known-related-items.component';
 import { CopyInformationComponent } from './copy-information.component';
 import { WorkCopiesComponent } from './work-copies.component';
+import { AnimateIfDirective, AnimateShowDirective } from '../directives/animate.directive';
 
 /**
  * The title in the banner (AngularJS <work-title>): the latest-publication
@@ -20,9 +21,9 @@ import { WorkCopiesComponent } from './work-copies.component';
 @Component({
   selector: 'app-work-title',
   standalone: true,
-  imports: [CommonModule, RouterModule, ScrollToTopDirective, AllKnownCopiesComponent, AllKnownRelatedItemsComponent, CopyInformationComponent, WorkCopiesComponent],
+  imports: [CommonModule, RouterModule, ScrollToTopDirective, AllKnownCopiesComponent, AllKnownRelatedItemsComponent, CopyInformationComponent, WorkCopiesComponent, AnimateIfDirective, AnimateShowDirective],
   template: `
-    <div id="Overlay" class="overlay" *ngIf="state.showOverlay">
+    <div id="Overlay" class="overlay" *animateIf="state.showOverlay == true">
 
         <div>
         <a style="text-decoration: none" href="" class="closebtnleft" (click)="setOverlay(false, $event)">&times;</a>
@@ -50,7 +51,7 @@ import { WorkCopiesComponent } from './work-copies.component';
 
     </div>
 
-    <div id="OverlayCopyInfo" class="overlay" *ngIf="state.showOverlayCopyInfo">
+    <div id="OverlayCopyInfo" class="overlay" [animateShow]="state.showOverlayCopyInfo == true">
 
         <a style="text-decoration: none" href="" class="closebtnleft" (click)="setCopyInfo(false, $event)">&times;</a>
         <header *ngIf="copy.archive_set_id == null && work.bad_id != 'bb134'" class="page-header">

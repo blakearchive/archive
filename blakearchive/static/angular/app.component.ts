@@ -9,17 +9,14 @@ import { NavigationEnd, Router, RouterOutlet, RouterModule } from '@angular/rout
 // Import all components that might be used in templates
 import { BlakeMenuComponent } from './components/blake-menu.component';
 import { SearchBoxComponent } from './components/search-box.component';
-import { ModalComponent } from './components/modal.component';
 import { HandprintBlockComponent } from './components/handprint-block.component';
 import { TextTranscriptionComponent } from './components/text-transcription.component';
-import { ErrorDisplayComponent } from './components/error-display.component';
 
 // Import directives
 import { ScrollToTopDirective } from './directives/scroll-to-top.directive';
 import { AutoWidthDirective } from './directives/auto-width.directive';
 import { TwitterShareDirective } from './directives/twitter-share.directive';
 import { AffixDirective } from './directives/affix.directive';
-import { ResizeDirective } from './directives/resize.directive';
 import { ParallaxDirective } from './directives/parallax.directive';
 import { ScrollToElementDirective } from './directives/scroll-to-element.directive';
 import { AutoHeightDirective } from './directives/auto-height.directive';
@@ -39,15 +36,12 @@ import { OvpImageDirective } from './directives/ovp-image.directive';
     RouterModule,
     BlakeMenuComponent,
     SearchBoxComponent,
-    ModalComponent,
     HandprintBlockComponent,
     TextTranscriptionComponent,
-    ErrorDisplayComponent,
     ScrollToTopDirective,
     AutoWidthDirective,
     TwitterShareDirective,
     AffixDirective,
-    ResizeDirective,
     ParallaxDirective,
     ScrollToElementDirective,
     AutoHeightDirective,
@@ -131,12 +125,6 @@ import { OvpImageDirective } from './directives/ovp-image.directive';
           </div>
         </footer>
       </div>
-      
-      <!-- Modal container -->
-      <app-modal></app-modal>
-      
-      <!-- Global error display -->
-      <app-error-display></app-error-display>
       </ng-container>
 
       <!-- The lightbox and cropper windows: the page alone (AngularJS html/lightbox.html) -->
@@ -197,30 +185,31 @@ export class AppComponent implements OnInit, OnDestroy {
   }
 
   /**
-   * AngularJS announced the size of the window to the whole application
-   * ('resize::resize'): once shortly after it had started, and again whenever
-   * the size had changed and then been still for 300 ms. The parts that size
-   * themselves to the window listen for it with appState.on().
-   *
-   * The size is the room the page has, without the window's scroll bars, so a
-   * scroll bar appearing or going counts as a change too.
+   * The AngularJS resize directive on <body>: it measured the room the page
+   * has (without the window's scroll bars) and, once shortly after the
+   * application had started and again whenever that size had changed and then
+   * been still for 300 ms, wrote it into WindowSize and announced it to the
+   * whole application ('resize::resize'). The parts that size themselves to
+   * the window listen for it with appState.on(). A scroll bar appearing or
+   * going counts as a change too.
    */
   private resizeTimer: any;
-  private announcedSize = '';
+  private measuredSize = '';
   private sizeObserver?: ResizeObserver;
 
   @HostListener('window:resize')
   onWindowResize(): void {
-    const height = this.windowSize.height;
-    const width = this.windowSize.width;
+    const { height, width } = this.windowSize.measure();
 
-    if (height + 'x' + width === this.announcedSize) {
+    if (height + 'x' + width === this.measuredSize) {
       return;
     }
-    this.announcedSize = height + 'x' + width;
+    this.measuredSize = height + 'x' + width;
 
     clearTimeout(this.resizeTimer);
     this.resizeTimer = setTimeout(() => {
+      this.windowSize.height = height;
+      this.windowSize.width = width;
       this.appState.emitEvent('resize::resize', { height, width });
     }, 300);
   }

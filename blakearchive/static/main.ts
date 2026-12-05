@@ -2,9 +2,8 @@
 // zone.js must load before Angular: bootstrapApplication() throws NG0908 without it.
 import 'zone.js';
 import { bootstrapApplication } from '@angular/platform-browser';
-import { provideRouter, Routes } from '@angular/router';
+import { DefaultUrlSerializer, provideRouter, Routes, UrlSerializer, UrlTree } from '@angular/router';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
-import { importProvidersFrom, ErrorHandler } from '@angular/core';
 
 // Import the main App component
 import { AppComponent } from './angular/app.component';
@@ -33,15 +32,7 @@ import { BlakeFeaturedWorkService } from './angular/services/blake-featured-work
 import { BlakeExhibitImageService } from './angular/services/blake-exhibit-image.service';
 import { BlakeExhibitCaptionService } from './angular/services/blake-exhibit-caption.service';
 import { BlakePreviewImageService } from './angular/services/blake-preview-image.service';
-import { AlertFactoryService } from './angular/services/alert-factory.service';
-import { LoadingService } from './angular/services/loading.service';
-import { CacheService } from './angular/services/cache.service';
 import { ApplicationStateService } from './angular/services/application-state.service';
-import { ReactiveStateService } from './angular/services/reactive-state.service';
-import { ModalService } from './angular/services/modal.service';
-import { UserPreferencesService } from './angular/services/user-preferences.service';
-import { ExportService } from './angular/services/export.service';
-import { ErrorHandlerService } from './angular/services/error-handler.service';
 import { loadingBarInterceptor } from './angular/services/loading-bar.service';
 
 // Import components for routing
@@ -56,11 +47,14 @@ import { PreviewComponent } from './angular/components/preview.component';
 import { ShowmeComponent } from './angular/components/showme.component';
 import { CropperComponent } from './angular/components/cropper.component';
 
-// Define routes
+// The pages of the application: the route table of the AngularJS site
+// (index.js), with the same addresses and parameters. Angular keeps a page's
+// component when only the query changes, which is what that table's
+// reloadOnSearch: false asked for; the work and search pages, which AngularJS
+// built again for a new query, start afresh themselves.
 const routes: Routes = [
   { path: '', component: HomeComponent },
   { path: 'search', component: SearchComponent },
-  { path: 's', redirectTo: '/search', pathMatch: 'full' },
   { path: 'work/:workId', component: WorkComponent },
   { path: 'copy/:copyId', component: CopyComponent },
   { path: 'lightbox', component: LightboxComponent },
@@ -70,13 +64,35 @@ const routes: Routes = [
   { path: 'new-window/:what/:copyId', component: ShowmeComponent },
   { path: 'cropper/:imgUrl', component: CropperComponent },
   { path: 'object/:descId', redirectTo: '/copy/object', pathMatch: 'full' },
-  { path: '**', redirectTo: '', pathMatch: 'full' }
+  // An address the site does not know leads to the home page, without its query
+  // (ngRoute's otherwise({redirectTo: '/'})).
+  { path: '**', redirectTo: '/' }
 ];
+
+/**
+ * Addresses with and without a slash at the end, as ngRoute treated them: each
+ * route answered to both, and the address bar was then set to the route's own
+ * form. Every route is written without one ('/work/thel/' became
+ * '/work/thel'), except the search page, whose route was '/search/' (so the
+ * address reads '/search/?search=tyger').
+ */
+export class BlakeUrlSerializer extends DefaultUrlSerializer {
+  override parse(url: string): UrlTree {
+    const end = url.search(/[?#]|$/);
+    const path = url.slice(0, end).replace(/(.)\/+$/, '$1');
+    return super.parse(path + url.slice(end));
+  }
+
+  override serialize(tree: UrlTree): string {
+    return super.serialize(tree).replace(/^\/search(?=[?#]|$)/, '/search/');
+  }
+}
 
 // Bootstrap the application
 bootstrapApplication(AppComponent, {
   providers: [
     provideRouter(routes),
+    { provide: UrlSerializer, useClass: BlakeUrlSerializer },
     // Every request shows in the loading bar under the banner.
     provideHttpClient(withInterceptors([loadingBarInterceptor])),
     // Service providers
@@ -103,14 +119,6 @@ bootstrapApplication(AppComponent, {
     BlakeExhibitImageService,
     BlakeExhibitCaptionService,
     BlakePreviewImageService,
-    AlertFactoryService,
-    LoadingService,
-    CacheService,
-    ApplicationStateService,
-    ReactiveStateService,
-    ModalService,
-    UserPreferencesService,
-    ExportService,
-    { provide: ErrorHandler, useClass: ErrorHandlerService }
+    ApplicationStateService
   ]
 }).catch(err => console.error(err));

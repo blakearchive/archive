@@ -21,6 +21,8 @@ export class TooltipDirective implements OnDestroy {
   @Input('tooltip-trigger') trigger = 'mouseenter';
 
   private tip: HTMLElement | null = null;
+  /** A tooltip that has been hidden fades out and leaves the page half a second later. */
+  private removeTimer: any = null;
 
   constructor(private host: ElementRef<HTMLElement>) {}
 
@@ -41,7 +43,7 @@ export class TooltipDirective implements OnDestroy {
   @HostListener('click')
   onClick(): void {
     if (this.trigger === 'click') {
-      if (this.tip) {
+      if (this.tip && this.removeTimer === null) {
         this.hide();
       } else {
         this.show();
@@ -50,7 +52,12 @@ export class TooltipDirective implements OnDestroy {
   }
 
   show(): void {
-    if (this.tip || !this.tooltip) {
+    if (this.tip && this.removeTimer === null) {
+      return;
+    }
+    // ui-bootstrap 0.12: a tooltip still fading out goes at once, and a new one is made.
+    this.remove();
+    if (!this.tooltip) {
       return;
     }
 
@@ -102,12 +109,26 @@ export class TooltipDirective implements OnDestroy {
     this.tip = tip;
   }
 
+  /**
+   * As ui-bootstrap 0.12 hid a tooltip: it loses the "in" class, so the
+   * stylesheet fades it out, and is taken out of the page 500 ms later.
+   */
   hide(): void {
+    if (!this.tip || this.removeTimer !== null) {
+      return;
+    }
+    this.tip.classList.remove('in');
+    this.removeTimer = setTimeout(() => this.remove(), 500);
+  }
+
+  private remove(): void {
+    clearTimeout(this.removeTimer);
+    this.removeTimer = null;
     this.tip?.remove();
     this.tip = null;
   }
 
   ngOnDestroy(): void {
-    this.hide();
+    this.remove();
   }
 }

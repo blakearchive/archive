@@ -1,3 +1,4 @@
+import { AnimateShowDirective } from '../directives/animate.directive';
 import { Component, ElementRef, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
@@ -36,7 +37,8 @@ import { SeadragonComponent } from './seadragon.component';
     CopyInformationComponent,
     EditorNotesComponent,
     RangeSliderComponent,
-    SeadragonComponent
+    SeadragonComponent,
+    AnimateShowDirective
   ],
   // The AngularJS template's .compare-inner also had a malformed attribute
   // (an inline style written without style=" "), which the browser kept as
@@ -45,7 +47,7 @@ import { SeadragonComponent } from './seadragon.component';
     <div style="width:-webkit-fill-available;background:#1d1d1d" id="compare" class="featured-object">
         <div class="compare-inner">
             <div class="item" style="height:100vh">
-                <div id="OverlayCopyInfo" class="overlay" [class.ng-hide]="!(state.showOverlayCopyInfoForPreview == true)" [style.display]="state.showOverlayCopyInfoForPreview == true ? null : 'none'">
+                <div id="OverlayCopyInfo" class="overlay" [animateShow]="state.showOverlayCopyInfoForPreview == true">
                     <a style="text-decoration: none" class="closebtnleft" (click)="setOverlayCopyInfo(false)">&times;</a>
                     <header class="page-header">
                         <p class="subhead">WORK INFORMATION</p>
