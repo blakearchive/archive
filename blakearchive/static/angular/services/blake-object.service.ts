@@ -242,11 +242,13 @@ export class BlakeObjectService {
 
       if (Array.isArray(reg)) {
         reg.forEach((v: any) => {
-          const alt: AlternativeSpelling = {
-            reg: v['#text'].toLowerCase(),
-            orig: orig.toLowerCase()
-          };
-          altspelling.push(alt);
+          if (v && v['#text']) {
+            const alt: AlternativeSpelling = {
+              reg: v['#text'].toLowerCase(),
+              orig: orig.toLowerCase()
+            };
+            altspelling.push(alt);
+          }
         });
       } else if (reg && reg['#text']) {
         const alt: AlternativeSpelling = {

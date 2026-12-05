@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Router } from '@angular/router';
-import { Observable, ReplaySubject, combineLatest, of } from 'rxjs';
+import { Observable, ReplaySubject, combineLatest, of, throwError } from 'rxjs';
 import { map, catchError, tap, switchMap } from 'rxjs/operators';
 import { BlakeObjectService } from './blake-object.service';
 import { BlakeCopyService } from './blake-copy.service';
@@ -276,12 +276,13 @@ export class BlakeDataService {
   getObjectsForCopy(copyId: string): Observable<any> {
     const url = `${this.directoryPrefix}/api/copy/${copyId}/objects`;
     
+    // A copy whose objects cannot be read is a copy with no objects, not a failure.
     return this.http.get(url).pipe(
       map((response: any) => this.createBlakeObject(response.results)),
       catchError(error => {
         console.error('XHR Failed for getObjectsForCopy', error);
         console.error('Requesting:', url);
-        throw error;
+        return of([]);
       })
     );
   }
@@ -532,15 +533,24 @@ export class BlakeDataService {
       return of(void 0);
     }
 
-    const objectIds = relatedWorkObjects.map((obj: any) => obj.link);
+    // The link is the object's id, or already "copy/xxx?descId=yyy".
+    const extractDescId = (link: string): string =>
+      link.indexOf('descId=') !== -1 ? link.split('descId=')[1] : link;
+
+    const objectIds = relatedWorkObjects.map((obj: any) => extractDescId(obj.link));
 
     return this.getObjects(objectIds).pipe(
       tap(data => {
         work.related_works.forEach((obj: any) => {
           if (obj.type === 'object' && obj.link) {
-            const matchingObject = (data || []).filter((o: any) => o.desc_id === obj.link);
-            if (matchingObject[0]) {
-              obj.link = `/copy/${matchingObject[0].copy_bad_id}?descId=${obj.link}`;
+            const descId = extractDescId(obj.link);
+            const matchingObject = (data || []).filter((o: any) => o.desc_id === descId);
+            if (matchingObject.length > 0) {
+              // An object of a virtual group is shown in its group, not in its copy.
+              const copyId = matchingObject[0].virtualwork_id || matchingObject[0].copy_bad_id;
+              if (copyId) {
+                obj.link = `/copy/${copyId}?descId=${descId}`;
+              }
             }
           }
         });
@@ -573,13 +583,19 @@ export class BlakeDataService {
     const workId = workBadMatch > 0 ? copyId.substring(0, workBadMatch) : copyId;
 
     return combineLatest([
-      this.getCopy(copyId),
+      this.getCopy(copyId).pipe(catchError(() => of(null))),
       this.getObjectsForCopy(copyId),
       this.setSelectedWork(workId)
     ]).pipe(
       switchMap(([copy, copyObjects]) => {
         if (request !== this.copyRequest) {
           return of(void 0);
+        }
+
+        // Bad or mismatched copyId (e.g. a virtual work's object id used instead
+        // of its group id) yields no copy. The copy page then goes to the home page.
+        if (!copy) {
+          return throwError(() => new Error('Copy not found: ' + copyId));
         }
 
         this.blakeData.copy = copy;
@@ -594,9 +610,11 @@ export class BlakeDataService {
         }
 
         // Set the selected object
+        // An object id that is not in the database leaves the copy without a
+        // selected object; it is not a reason to leave the copy.
         const selectedObject$ = descId
-          ? this.getObject(descId)
-          : of(this.blakeData.copyObjects[0]);
+          ? this.getObject(descId).pipe(catchError(() => of(null)))
+          : of(this.blakeData.copyObjects?.[0]);
 
         return selectedObject$.pipe(
           switchMap(object =>
