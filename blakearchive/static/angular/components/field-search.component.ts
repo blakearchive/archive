@@ -1,104 +1,60 @@
-import { Component, OnInit } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { Component } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { DropdownDirective, DropdownToggleDirective } from '../directives/dropdown.directive';
 import { SearchService } from '../services/search.service';
 
+/**
+ * The search page's "Type" drop-down: which kinds of match are shown
+ * (AngularJS fieldSearchField). It does not search again: the rows of the
+ * page are shown or hidden by these boxes.
+ *
+ *   <ul class="nav navbar-nav"> ... <li app-field-search-field></li> ...</ul>
+ *
+ * As with the date drop-down, the <li> the AngularJS template put in the
+ * directive's place is the component's own element.
+ */
 @Component({
-  selector: 'app-field-search',
+  selector: 'li[app-field-search-field]',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [FormsModule, DropdownToggleDirective],
+  hostDirectives: [DropdownDirective],
+  host: {
+    'dropdown': '',
+    'class': 'dropdown',
+    '(click)': '$event.stopPropagation()'
+  },
   template: `
-    <!-- search field -->
-    <li class="dropdown" (click)="$event.stopPropagation()">
-        <a class="dropdown-toggle" role="button" aria-expanded="false" 
-           (click)="toggleDropdown()">
-            Type <span class="caret"></span>
-        </a>
-        <ul class="dropdown-menu" role="menu" [class.show]="isDropdownOpen">
-            <li>
-                <label>
-                    <input type="checkbox" 
-                           [(ngModel)]="searchConfig.searchAllFields" 
-                           (change)="onAllFieldsChange()"> Any
-                </label>
-            </li>
-            <li>
-                <label>
-                    <input type="checkbox" 
-                           [(ngModel)]="searchConfig.searchTitle" 
-                           (change)="onFieldChange()"> Title
-                </label>
-            </li>
-            <li>
-                <label>
-                    <input type="checkbox" 
-                           [(ngModel)]="searchConfig.searchText" 
-                           (change)="onFieldChange()"> Transcription
-                </label>
-            </li>
-            <li>
-                <label>
-                    <input type="checkbox" 
-                           [(ngModel)]="searchConfig.searchImageKeywords" 
-                           (change)="onFieldChange()"> Image Tag
-                </label>
-            </li>
-            <li>
-                <label>
-                    <input type="checkbox" 
-                           [(ngModel)]="searchConfig.searchNotes" 
-                           (change)="onFieldChange()"> Editors' Note
-                </label>
-            </li>
-            <li>
-                <label>
-                    <input type="checkbox" 
-                           [(ngModel)]="searchConfig.searchImageDescriptions" 
-                           (change)="onFieldChange()"> Illustration Description
-                </label>
-            </li>
-            <li>
-                <label>
-                    <input type="checkbox" 
-                           [(ngModel)]="searchConfig.searchCopyInformation" 
-                           (change)="onFieldChange()"> Copy/Set/Receipt/Work-in-Preview/Object-in-Virtual-Group Information
-                </label>
-            </li>
-            <li>
-                <label>
-                    <input type="checkbox" 
-                           [(ngModel)]="searchConfig.searchWorkInformation" 
-                           (change)="onFieldChange()"> Work Information
-                </label>
-            </li>
-        </ul>
-    </li>
+    <a dropdown-toggle role="button" aria-expanded="false">Type <span class="caret"></span></a>
+    <ul class="dropdown-menu" role="menu">
+        <li>
+            <input type="checkbox" [(ngModel)]="s.searchConfig.searchAllFields" (ngModelChange)="s.allFields()"> Any
+        </li>
+        <li>
+            <input type="checkbox" [(ngModel)]="s.searchConfig.searchTitle" (ngModelChange)="s.changeField()"> Title
+        </li>
+        <li>
+            <input type="checkbox" [(ngModel)]="s.searchConfig.searchText" (ngModelChange)="s.changeField()"> Transcription
+        </li>
+        <li>
+            <input type="checkbox" [(ngModel)]="s.searchConfig.searchImageKeywords" (ngModelChange)="s.changeField()"> Image Tag
+        </li>
+        <li>
+            <input type="checkbox" [(ngModel)]="s.searchConfig.searchNotes" (ngModelChange)="s.changeField()"> Editors' Note
+        </li>
+        <li>
+            <input type="checkbox" [(ngModel)]="s.searchConfig.searchImageDescriptions" (ngModelChange)="s.changeField()"> Illustration
+            Description
+        </li>
+        <li>
+            <input type="checkbox" [(ngModel)]="s.searchConfig.searchCopyInformation" (ngModelChange)="s.changeField()"> Copy/Set/Receipt/Work-in-Preview/Object-in-Virtual-Group Information
+
+        </li>
+        <li>
+            <input type="checkbox" [(ngModel)]="s.searchConfig.searchWorkInformation" (ngModelChange)="s.changeField()"> Work Information
+        </li>
+    </ul>
   `
 })
-export class FieldSearchComponent implements OnInit {
-  isDropdownOpen = false;
-
-  get searchConfig() {
-    return this.searchService.currentState.searchConfig;
-  }
-
-  constructor(public searchService: SearchService) {}
-
-  ngOnInit(): void {
-    // Component initialization
-  }
-
-  toggleDropdown(): void {
-    this.isDropdownOpen = !this.isDropdownOpen;
-  }
-
-  onAllFieldsChange(): void {
-    // Will implement search trigger method later
-    // this.searchService.triggerAllFields();
-  }
-
-  onFieldChange(): void {
-    // Will implement search trigger method later
-    // this.searchService.triggerFieldChange();
-  }
+export class FieldSearchComponent {
+  constructor(public s: SearchService) {}
 }

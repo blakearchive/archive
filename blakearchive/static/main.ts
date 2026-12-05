@@ -39,7 +39,6 @@ import { CacheService } from './angular/services/cache.service';
 import { ApplicationStateService } from './angular/services/application-state.service';
 import { ReactiveStateService } from './angular/services/reactive-state.service';
 import { ModalService } from './angular/services/modal.service';
-import { AdvancedSearchService } from './angular/services/advanced-search.service';
 import { UserPreferencesService } from './angular/services/user-preferences.service';
 import { ExportService } from './angular/services/export.service';
 import { ErrorHandlerService } from './angular/services/error-handler.service';
@@ -110,7 +109,6 @@ bootstrapApplication(AppComponent, {
     ApplicationStateService,
     ReactiveStateService,
     ModalService,
-    AdvancedSearchService,
     UserPreferencesService,
     ExportService,
     { provide: ErrorHandler, useClass: ErrorHandlerService }

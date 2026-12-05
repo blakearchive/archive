@@ -1,123 +1,114 @@
 import { Injectable } from '@angular/core';
-import { HttpClient, HttpHeaders } from '@angular/common/http';
-import { BehaviorSubject, Observable, of } from 'rxjs';
-import { catchError, tap, finalize } from 'rxjs/operators';
-import { LoadingService } from './loading.service';
-import { CacheService } from './cache.service';
+import { Router } from '@angular/router';
+import { forkJoin } from 'rxjs';
+import { ApplicationStateService } from './application-state.service';
+import { BlakeDataService } from './blake-data.service';
+import { LightboxService } from './lightbox.service';
 
-export interface SearchConfig {
-  searchString: string;
-  useCompDate: boolean;
-  usePrintDate: boolean;
-  searchAllFields: boolean;
-  searchTitle: boolean;
-  searchText: boolean;
-  searchNotes: boolean;
-  searchImageDescriptions: boolean;
-  searchImageKeywords: boolean;
-  searchWorks: boolean;
-  searchCopies: boolean;
-  searchAllTypes: boolean;
-  searchIlluminatedBooks: boolean;
-  searchCommercialBookIllustrations: boolean;
-  searchCopyInformation: boolean;
-  searchWorkInformation: boolean;
-  searchSeparatePrints: boolean;
-  searchDrawingsPaintings: boolean;
-  searchManuscripts: boolean;
-  searchRelatedMaterials: boolean;
-  minDate: number;
-  maxDate: number;
-}
-
-export interface SearchState {
-  selectedWork: number;
-  selectedCopy: number;
-  selectedObject: number;
-  searching: boolean;
-  queryString: string;
-  searchingFromFilter: boolean;
-  persistingQueryString: string;
-  objectResults: any[];
-  copyResults: any[];
-  workResults: any[];
-  searchConfig: SearchConfig;
-  searchError?: string | null;
-}
-
-export interface SearchResult {
-  objects?: any[];
-  copies?: any[];
-  works?: any[];
-  totalCount?: number;
-}
-
+/**
+ * The search page's state and actions (AngularJS SearchService). There is one
+ * instance for the whole application: the banner's search box, the search
+ * page, its three filter drop-downs and every part of the result rows read and
+ * write the fields below directly, as the AngularJS templates did.
+ *
+ * Results. Each of objectResults, copyResults and workResults maps a kind of
+ * match to a list of works, one entry per work:
+ *
+ *   [work, count, [[copy, count, [[object, count], ...]], ...]]
+ *
+ * The API gives the copies and objects as ids. A work's first copy (copy rows)
+ * or the first object of its first copy (object rows) is fetched at once for
+ * the thumbnail; the rest are fetched when the work is chosen (populateTree),
+ * and the ids are replaced in place by the records. Work rows are [work, 1].
+ *
+ * Selection. selectedWork is the position of the chosen work in its row (-1
+ * when none), selectedCopy and selectedObject the positions inside it, and
+ * type the row ('text', 'copy-info', ...) whose preview box is open.
+ *
+ * Events: 'searchCtrl::newSearch' when new results are in, and
+ * 'searchCtrl::changeResult' ({ type, objectIndex }) when another work is
+ * chosen; the row's slide box and the preview's panes listen for them.
+ */
 @Injectable({
   providedIn: 'root'
 })
 export class SearchService {
-  private readonly SEARCH_TYPES = [
-    'searchIlluminatedBooks',
-    'searchCommercialBookIllustrations', 
-    'searchSeparatePrints',
-    'searchDrawingsPaintings',
-    'searchManuscripts',
-    'searchRelatedMaterials'
-  ];
+  selectedWork = -1;
+  selectedCopy = 0;
+  selectedObject = 0;
+  searching = false;
+  queryString: any = '';
+  searchingFromFilter = false;
+  persistingQueryString: any = '';
+  highlight: any;
+  type: string | undefined;
 
-  private readonly STOP_WORDS = [
-    "a", "about", "above", "after", "again", "against", "all", "am", "an", "and",
-    "any", "are", "aren't", "as", "at", "be", "because", "been", "before", "being",
-    "below", "between", "both", "but", "by", "can't", "cannot", "could", "couldn't",
-    "did", "didn't", "do", "does", "doesn't", "doing", "don't", "down", "during",
-    "each", "few", "for", "from", "further", "had", "hadn't", "has", "hasn't",
-    "have", "haven't", "he", "he'd", "he'll", "he's", "her", "here", "here's",
-    "hers", "herself", "him", "himself", "his", "how", "how's", "i", "i'd",
-    "i'll", "i'm", "i've", "if", "in", "into", "is", "isn't", "it", "it's",
-    "its", "itself", "let's", "me", "more", "most", "mustn't", "my", "myself",
-    "no", "nor", "not", "of", "off", "on", "once", "only", "or", "other", "ought",
-    "our", "ours", "ourselves", "out", "over", "own", "same", "shan't", "she",
-    "she'd", "she'll", "she's", "should", "shouldn't", "so", "some", "such",
-    "than", "that", "that's", "the", "their", "theirs", "them", "themselves",
-    "then", "there", "there's", "these", "they", "they'd", "they'll", "they're",
-    "they've", "this", "those", "through", "to", "too", "under", "until", "up",
-    "very", "was", "wasn't", "we", "we'd", "we'll", "we're", "we've", "were",
-    "weren't", "what", "what's", "when", "when's", "where", "where's", "which",
-    "while", "who", "who's", "whom", "why", "why's", "with", "won't", "would",
-    "wouldn't", "you", "you'd", "you'll", "you're", "you've", "your", "yours",
-    "yourself", "yourselves"
-  ];
+  objectResults: any = {};
+  copyResults: any = {};
+  workResults: any = {};
 
-  private stateSubject = new BehaviorSubject<SearchState>(this.getInitialState());
-  
-  // Observable for reactive updates
-  state$ = this.stateSubject.asObservable();
-  
+  types = ['searchIlluminatedBooks', 'searchCommercialBookIllustrations', 'searchSeparatePrints', 'searchDrawingsPaintings', 'searchManuscripts', 'searchRelatedMaterials'];
+
+  searchConfig: any = {
+    useCompDate: true,
+    usePrintDate: false,
+    searchAllFields: true,
+    searchTitle: false,
+    searchText: false,
+    searchNotes: false,
+    searchImageDescriptions: false,
+    searchImageKeywords: false,
+    searchWorkInformation: false,
+    searchCopyInformation: false,
+    searchAllTypes: true,
+    searchIlluminatedBooks: false,
+    searchCommercialBookIllustrations: false,
+    searchSeparatePrints: false,
+    searchDrawingsPaintings: false,
+    searchManuscripts: false,
+    searchRelatedMaterials: false,
+    minDate: 1772,
+    maxDate: 1827
+  };
+
+  searchFields = ['searchTitle', 'searchText', 'searchNotes', 'searchImageDescriptions', 'searchImageKeywords', 'searchWorkInformation', 'searchCopyInformation'];
+
+  searchTypes = ['searchIlluminatedBooks', 'searchCommercialBookIllustrations', 'searchSeparatePrints', 'searchDrawingsPaintings', 'searchManuscripts', 'searchRelatedMaterials'];
+
+  stopWords = ['a', 'about', 'above', 'after', 'again', 'against', 'all', 'am', 'an', 'and', 'any', 'are', "aren't", 'as', 'at',
+    'be', 'because', 'been', 'before', 'being', 'below', 'between', 'both', 'but', 'by',
+    "can't", 'cannot', 'could', "couldn't", 'did', "didn't", 'do', 'does', "doesn't", 'doing', "don't", 'down', 'during',
+    'each', 'few', 'for', 'from', 'further', 'had', "hadn't", 'has', "hasn't", 'have', "haven't", 'having',
+    'he', "he'd", "he'll", "he's", 'her', 'here', "here's", 'hers', 'herself', 'him', 'himself', 'his', 'how', "how's",
+    'i', "i'd", "i'll", "i'm", "i've", 'if', 'in', 'into', 'is', "isn't", 'it', "it's", 'its', 'itself', "let's",
+    'me', 'more', 'most', "mustn't", 'my', 'myself', 'no', 'nor', 'not', 'of', 'off', 'on', 'once', 'only', 'or', 'other',
+    'ought', 'our', 'ours   ', 'ourselves', 'out', 'over', 'own', 'same', "shan't", 'she', "she'd", "she'll", "she's",
+    'should', "shouldn't", 'so', 'some', 'such', 'than', 'that', "that's", 'the', 'their', 'theirs', 'them', 'themselves',
+    'then', 'there', "there's", 'these', 'they', "they'd", "they'll", "they're", "they've", 'this', 'those', 'through',
+    'to', 'too', 'under', 'until', 'up', 'very', 'was', "wasn't", 'we', "we'd", "we'll", "we're", "we've", 'were',
+    "weren't", 'what', "what's", 'when', "when's", 'where', "where's", 'which', 'while', 'who', "who's", 'whom', 'why',
+    "why's", 'with', "won't", 'would', "wouldn't", 'you', "you'd", "you'll", "you're", "you've", 'your', 'yours',
+    'yourself', 'yourselves'];
+
+  private readonly directoryPrefix: string = (window as any).directoryPrefix || '';
+
   constructor(
-    private http: HttpClient,
-    private loadingService: LoadingService,
-    private cacheService: CacheService
-  ) {}
-
-  private getInitialState(): SearchState {
-    return {
-      selectedWork: -1,
-      selectedCopy: 0,
-      selectedObject: 0,
-      searching: false,
-      queryString: '',
-      searchingFromFilter: false,
-      persistingQueryString: '',
-      objectResults: [],
-      copyResults: [],
-      workResults: [],
-      searchConfig: this.getDefaultSearchConfig()
-    };
+    private bds: BlakeDataService,
+    private appState: ApplicationStateService,
+    private lightbox: LightboxService,
+    private router: Router
+  ) {
+    this.resetResults();
   }
 
-  private getDefaultSearchConfig(): SearchConfig {
-    return {
-      searchString: '',
+  resetResults(): void {
+    this.objectResults = [];
+    this.copyResults = [];
+    this.workResults = [];
+  }
+
+  resetFilters(): void {
+    this.searchConfig = {
       useCompDate: true,
       usePrintDate: false,
       searchAllFields: true,
@@ -132,7 +123,6 @@ export class SearchService {
       searchIlluminatedBooks: false,
       searchCommercialBookIllustrations: false,
       searchCopyInformation: false,
-      searchWorkInformation: false,
       searchSeparatePrints: false,
       searchDrawingsPaintings: false,
       searchManuscripts: false,
@@ -143,724 +133,463 @@ export class SearchService {
   }
 
   /**
-   * Get current search state
+   * Runs the search in searchConfig and replaces the results.
+   *
+   * A search from the address (the banner's box) starts with every filter
+   * reset. A search started by a filter (searchingFromFilter) searches again
+   * for the words of the last search from the address, so that the box can be
+   * emptied and the filters still changed; what was in the box is what the page
+   * reports as the search string.
+   *
+   * The AngularJS version reset the medium filters through allTypes(), which
+   * itself starts a search, so every search was sent twice; here the filters
+   * are reset without that second round of requests.
    */
-  get currentState(): SearchState {
-    return this.stateSubject.value;
-  }
+  search(): Promise<void> {
+    delete this.type;
+    if (!this.searchingFromFilter) {
+      this.queryString = this.searchConfig.searchString;
+      this.persistingQueryString = this.queryString;
+      this.searchConfig.searchAllTypes = true;
+      this.searchConfig.searchAllFields = true;
+      this.searchConfig.minDate = 1772;
+      this.searchConfig.maxDate = 1827;
+      this.searchConfig.useCompDate = true;
+      this.searchConfig.usePrintDate = false;
+      this.allFields();
+      this.searchTypes.forEach(type => this.searchConfig[type] = false);
+      // allTypes() then searched again as from a filter: the search string
+      // became the persisting one, which it already is.
+    } else {
+      this.queryString = this.searchConfig.searchString;
+      this.searchConfig.searchString = this.persistingQueryString;
+    }
+    this.highlight = this.searchConfig.searchString;
+    this.resetResults();
+    this.searching = true;
 
-  /**
-   * Update state with partial changes
-   */
-  private updateState(changes: Partial<SearchState>): void {
-    const newState = { ...this.currentState, ...changes };
-    this.stateSubject.next(newState);
-  }
-
-  /**
-   * Get search types
-   */
-  get searchTypes(): string[] {
-    return [...this.SEARCH_TYPES];
-  }
-
-  /**
-   * Get stop words
-   */
-  get stopWords(): string[] {
-    return [...this.STOP_WORDS];
-  }
-
-  /**
-   * Reset search results
-   */
-  resetResults(): void {
-    this.updateState({
-      objectResults: [],
-      copyResults: [],
-      workResults: []
+    return new Promise<void>(resolve => {
+      forkJoin([
+        this.bds.queryObjects(this.searchConfig),
+        this.bds.queryCopies(this.searchConfig),
+        this.bds.queryWorks(this.searchConfig)
+      ]).subscribe({
+        next: results => {
+          this.objectResults = results[0];
+          for (const type in this.objectResults) {
+            const works = this.objectResults[type];
+            works.forEach((work: any, index: number) => {
+              this.bds.getObject(this.objectResults[type][index][2][0][2][0][0]).subscribe(object => {
+                this.objectResults[type][index][2][0][2][0][0] = object;
+              });
+            });
+          }
+          this.copyResults = results[1];
+          for (const type in this.copyResults) {
+            const works = this.copyResults[type];
+            works.forEach((work: any, index: number) => {
+              this.bds.getCopy(this.copyResults[type][index][2][0][0]).subscribe(copy => {
+                this.copyResults[type][index][2][0][0] = copy;
+              });
+            });
+          }
+          this.workResults = results[2];
+          for (const type in this.workResults) {
+            const arrayedResults: any[] = [];
+            this.workResults[type].results.forEach((work: any) => {
+              arrayedResults.push([work, 1]);
+            });
+            this.workResults[type] = arrayedResults;
+          }
+          this.appState.emitEvent('searchCtrl::newSearch');
+          this.searchingFromFilter = false;
+          this.searching = false;
+          resolve();
+        },
+        // The AngularJS promise was left pending when a request failed: the
+        // page kept saying "Search in progress...".
+        error: () => resolve()
+      });
     });
   }
 
-  /**
-   * Reset search filters to defaults
-   */
-  resetFilters(): void {
-    this.updateState({
-      searchConfig: this.getDefaultSearchConfig()
-    });
+  hasObjectResults(): boolean {
+    const r = this.objectResults;
+    return !!(r && (
+      r['title'] && r['title'].length != 0 ||
+      r['tag'] && r['tag'].length != 0 ||
+      r['notes'] && r['notes'].length != 0 ||
+      r['text'] && r['text'].length != 0 ||
+      r['text'] && r['description'].length != 0 ||
+      r['source'] && r['source'].length != 0));
   }
 
-  /**
-   * Reset entire search state
-   */
-  resetSearch(): void {
-    this.stateSubject.next(this.getInitialState());
+  hasCopyResults(): boolean {
+    return !!(this.copyResults && this.copyResults['copy-info'] && this.copyResults['copy-info'].length != 0);
   }
 
-  /**
-   * Set search query string
-   */
-  setQueryString(queryString: string): void {
-    this.updateState({ queryString });
+  hasWorkResults(): boolean {
+    return !!(this.workResults && this.workResults['info'] && this.workResults['info'].length != 0);
   }
 
-  /**
-   * Set persisting query string
-   */
-  setPersistingQueryString(queryString: string): void {
-    this.updateState({ persistingQueryString: queryString });
-  }
-
-  /**
-   * Set searching state
-   */
-  setSearching(searching: boolean): void {
-    this.updateState({ searching });
-  }
-
-  /**
-   * Set searching from filter state
-   */
-  setSearchingFromFilter(searchingFromFilter: boolean): void {
-    this.updateState({ searchingFromFilter });
-  }
-
-  /**
-   * Update search configuration
-   */
-  updateSearchConfig(config: Partial<SearchConfig>): void {
-    const currentConfig = this.currentState.searchConfig;
-    const newConfig = { ...currentConfig, ...config };
-    this.updateState({ searchConfig: newConfig });
-  }
-
-  /**
-   * Set search results
-   */
-  setResults(results: SearchResult): void {
-    this.updateState({
-      objectResults: results.objects || [],
-      copyResults: results.copies || [],
-      workResults: results.works || []
-    });
-  }
-
-  /**
-   * Add to object results
-   */
-  addObjectResults(objects: any[]): void {
-    const currentResults = this.currentState.objectResults;
-    this.updateState({
-      objectResults: [...currentResults, ...objects]
-    });
-  }
-
-  /**
-   * Set selected work, copy, and object indices
-   */
-  setSelected(work: number, copy: number = 0, object: number = 0): void {
-    this.updateState({
-      selectedWork: work,
-      selectedCopy: copy,
-      selectedObject: object
-    });
-  }
-
-  /**
-   * Set selected work
-   */
-  setSelectedWork(selectedWork: number): void {
-    this.updateState({ selectedWork });
-  }
-
-  /**
-   * Set selected copy
-   */
-  setSelectedCopy(selectedCopy: number): void {
-    this.updateState({ selectedCopy });
-  }
-
-  /**
-   * Set selected object
-   */
-  setSelectedObject(selectedObject: number): void {
-    this.updateState({ selectedObject });
-  }
-
-  /**
-   * Check if search has results
-   */
   hasResults(): boolean {
-    const state = this.currentState;
-    return state.objectResults.length > 0 || 
-           state.copyResults.length > 0 || 
-           state.workResults.length > 0;
+    return this.hasObjectResults() || this.hasCopyResults() || this.hasWorkResults();
   }
 
-  /**
-   * Get total result count
-   */
-  getTotalResultCount(): number {
-    const state = this.currentState;
-    return state.objectResults.length + 
-           state.copyResults.length + 
-           state.workResults.length;
+  /** The banner's search box: open the search page for what is in the box. */
+  loadSearchPage(): void {
+    if (this.searchConfig.searchString != null) {
+      this.router.navigateByUrl(this.directoryPrefix + '/search?search=' + encodeURIComponent(this.searchConfig.searchString));
+    }
   }
 
-  /**
-   * Check if currently searching
-   */
-  isSearching(): boolean {
-    return this.currentState.searching;
-  }
-
-  /**
-   * Get query string (processed search string)
-   */
-  get queryString(): string {
-    return this.currentState.queryString;
-  }
-
-  /**
-   * Set search string
-   */
-  setSearchString(searchString: string): void {
-    this.updateSearchConfig({ searchString });
-  }
-
-  /**
-   * Get results by type
-   */
-  getResults(type: string): any[] {
-    const results = (this.currentState as any).objectResults;
-    return results[type] || [];
-  }
-
-  /**
-   * Get copy results by type
-   */
-  getCopyResults(type: string): any[] {
-    const results = (this.currentState as any).copyResults;
-    return results[type] || [];
-  }
-
-  /**
-   * Get work results by type
-   */
-  getWorkResults(type: string): any[] {
-    const results = (this.currentState as any).workResults;
-    return results[type] || [];
-  }
-
-  /**
-   * Search configuration checks
-   */
-  shouldSearchTitle(): boolean {
-    return this.currentState.searchConfig.searchTitle;
-  }
-
-  shouldSearchText(): boolean {
-    return this.currentState.searchConfig.searchText;
-  }
-
-  shouldSearchImageDescriptions(): boolean {
-    return this.currentState.searchConfig.searchImageDescriptions;
-  }
-
-  shouldSearchImageKeywords(): boolean {
-    return this.currentState.searchConfig.searchImageKeywords;
-  }
-
-  shouldSearchNotes(): boolean {
-    return this.currentState.searchConfig.searchNotes;
-  }
-
-  shouldSearchCopyInformation(): boolean {
-    return this.currentState.searchConfig.searchCopyInformation;
-  }
-
-  shouldSearchWorkInformation(): boolean {
-    return this.currentState.searchConfig.searchWorkInformation;
-  }
-
-  shouldSearchAllFields(): boolean {
-    return this.currentState.searchConfig.searchAllFields;
-  }
-
-  /**
-   * Remove stop words from search string
-   */
+  /** Takes the stop words out of the search string, unless it has a phrase in double quotes. */
   removeStopWords(): void {
-    const searchConfig = this.currentState.searchConfig;
-    if (!searchConfig.searchString) return;
+    if (!this.searchConfig.searchString.match(/\".*\"/g)) {
+      for (let x = 0; x < this.stopWords.length; x++) {
+        const re1 = new RegExp('\\s' + this.stopWords[x] + '\\s', 'g');
+        const re2 = new RegExp('^' + this.stopWords[x] + '\\s', 'g');
+        const re3 = new RegExp('\\s' + this.stopWords[x] + '$', 'g');
+        const re4 = new RegExp('^' + this.stopWords[x] + '$', 'g');
+        this.searchConfig.searchString = this.searchConfig.searchString.replace(re1, ' ');
+        this.searchConfig.searchString = this.searchConfig.searchString.replace(re2, '');
+        this.searchConfig.searchString = this.searchConfig.searchString.replace(re3, '');
+        this.searchConfig.searchString = this.searchConfig.searchString.replace(re4, '');
+      }
+      this.searchConfig.searchString = this.searchConfig.searchString.replace(/\s\s*/g, ' ');
+    }
+  }
 
-    const stopWords = [
-      'a', 'an', 'and', 'are', 'as', 'at', 'be', 'by', 'for', 'from',
-      'has', 'he', 'in', 'is', 'it', 'its', 'of', 'on', 'that', 'the',
-      'to', 'was', 'will', 'with'
-    ];
-
-    const words = searchConfig.searchString.toLowerCase().split(/\s+/);
-    const filteredWords = words.filter(word => !stopWords.includes(word.trim()));
-    
-    this.updateState({ 
-      queryString: filteredWords.join(' '),
-      searchConfig: { ...searchConfig }
+  /** A medium box was ticked or unticked: "Any" when none is left, then search again. */
+  changeType(): void {
+    let check = 0;
+    this.searchTypes.forEach(type => {
+      if (this.searchConfig[type]) {
+        check++;
+      }
     });
+    this.searchConfig.searchAllTypes = check <= 0;
+    this.searchingFromFilter = true;
+    this.search();
   }
 
-  /**
-   * Perform search with current configuration
-   */
-  performSearch(): void {
-    this.updateState({ searching: true });
-    
-    // Remove stop words and set query string
-    this.removeStopWords();
-    
-    // Trigger actual search implementation
-    this.triggerSearch();
-  }
-  
-  /**
-   * Trigger the actual search operation
-   */
-  triggerSearch(): void {
-    const config = this.currentState.searchConfig;
-    const queryString = this.currentState.queryString;
-    
-    if (!queryString && !this.hasAdvancedFilters()) {
-      this.updateState({ searching: false });
-      return;
+  /** The medium "Any" box: ticking it clears the others; either way, search again. */
+  allTypes(): void {
+    if (this.searchConfig.searchAllTypes) {
+      this.searchTypes.forEach(type => this.searchConfig[type] = false);
     }
-    
-    // Prepare search parameters
-    const searchParams = this.buildSearchParams();
-    
-    // Execute parallel searches for objects, copies, and works
-    this.executeSearch(searchParams);
+    this.searchingFromFilter = true;
+    this.search();
   }
-  
-  /**
-   * Execute search requests to API endpoints
-   */
-  private executeSearch(searchParams: any): void {
-    const headers = new HttpHeaders({ 'Content-Type': 'application/json' });
-    
-    // Clear previous errors
-    this.loadingService.clearError('search-objects');
-    this.loadingService.clearError('search-copies');
-    this.loadingService.clearError('search-works');
-    this.setSearchError(null);
-    
-    // Create cache keys for each search type
-    const objectCacheKey = this.cacheService.createKey('search-objects', this.cacheService.createSearchKey(searchParams));
-    const copyCacheKey = this.cacheService.createKey('search-copies', this.cacheService.createSearchKey(searchParams));
-    const workCacheKey = this.cacheService.createKey('search-works', this.cacheService.createSearchKey(searchParams));
-    
-    // Execute all three searches with loading states and caching
-    const objectSearch = this.loadingService.withLoading(
-      'search-objects',
-      this.cacheService.get(
-        objectCacheKey,
-        this.http.post<any>('/api/query_objects', searchParams, { headers }),
-        2 * 60 * 1000 // Cache for 2 minutes
-      )
-    );
-    
-    const copySearch = this.loadingService.withLoading(
-      'search-copies', 
-      this.cacheService.get(
-        copyCacheKey,
-        this.http.post<any>('/api/query_copies', searchParams, { headers }),
-        2 * 60 * 1000 // Cache for 2 minutes
-      )
-    );
-    
-    const workSearch = this.loadingService.withLoading(
-      'search-works',
-      this.cacheService.get(
-        workCacheKey,
-        this.http.post<any>('/api/query_works', searchParams, { headers }),
-        2 * 60 * 1000 // Cache for 2 minutes
-      )
-    );
-    
-    let completedSearches = 0;
-    const totalSearches = 3;
-    
-    // Handle object search
-    objectSearch.pipe(
-      catchError(error => {
-        console.error('Object search failed:', error);
-        this.setSearchError('Object search failed: ' + this.formatErrorMessage(error));
-        return of([]);
-      }),
-      tap(results => {
-        this.updateState({ objectResults: results || [] });
-      }),
-      finalize(() => {
-        completedSearches++;
-        if (completedSearches === totalSearches) {
-          this.updateState({ searching: false });
-        }
-      })
-    ).subscribe();
-    
-    // Handle copy search
-    copySearch.pipe(
-      catchError(error => {
-        console.error('Copy search failed:', error);
-        this.setSearchError('Copy search failed: ' + this.formatErrorMessage(error));
-        return of([]);
-      }),
-      tap(results => {
-        this.updateState({ copyResults: results || [] });
-      }),
-      finalize(() => {
-        completedSearches++;
-        if (completedSearches === totalSearches) {
-          this.updateState({ searching: false });
-        }
-      })
-    ).subscribe();
-    
-    // Handle work search
-    workSearch.pipe(
-      catchError(error => {
-        console.error('Work search failed:', error);
-        this.setSearchError('Work search failed: ' + this.formatErrorMessage(error));
-        return of([]);
-      }),
-      tap(results => {
-        this.updateState({ workResults: results || [] });
-      }),
-      finalize(() => {
-        completedSearches++;
-        if (completedSearches === totalSearches) {
-          this.updateState({ searching: false });
-        }
-      })
-    ).subscribe();
-  }
-  
-  /**
-   * Format error message for display
-   */
-  private formatErrorMessage(error: any): string {
-    if (error?.error?.message) {
-      return error.error.message;
-    }
-    if (error?.message) {
-      return error.message;
-    }
-    if (error?.status) {
-      return `HTTP ${error.status}: ${error.statusText || 'Unknown error'}`;
-    }
-    return 'Unknown error occurred';
-  }
-  
-  /**
-   * Build search parameters object for Blake Archive API
-   */
-  private buildSearchParams(): any {
-    const config = this.currentState.searchConfig;
-    const params: any = {
-      // Core search parameters
-      searchString: config.searchString || '',
-      queryString: this.currentState.queryString || '',
-      
-      // Date filtering
-      useCompDate: config.useCompDate,
-      usePrintDate: config.usePrintDate,
-      minDate: config.minDate,
-      maxDate: config.maxDate,
-      
-      // Field search options
-      searchAllFields: config.searchAllFields,
-      searchTitle: config.searchTitle,
-      searchText: config.searchText,
-      searchNotes: config.searchNotes,
-      searchImageDescriptions: config.searchImageDescriptions,
-      searchImageKeywords: config.searchImageKeywords,
-      searchCopyInformation: config.searchCopyInformation,
-      searchWorkInformation: config.searchWorkInformation,
-      
-      // Type filtering
-      searchAllTypes: config.searchAllTypes,
-      searchIlluminatedBooks: config.searchIlluminatedBooks,
-      searchCommercialBookIllustrations: config.searchCommercialBookIllustrations,
-      searchSeparatePrints: config.searchSeparatePrints,
-      searchDrawingsPaintings: config.searchDrawingsPaintings,
-      searchManuscripts: config.searchManuscripts,
-      searchRelatedMaterials: config.searchRelatedMaterials,
-      
-      // Additional search parameters
-      searchWorks: config.searchWorks,
-      searchCopies: config.searchCopies
-    };
-    
-    return params;
-  }
-  
-  /**
-   * Check if any advanced filters are enabled
-   */
-  private hasAdvancedFilters(): boolean {
-    const config = this.currentState.searchConfig;
-    return config.minDate !== 1772 || 
-           config.maxDate !== 1827 ||
-           !config.searchAllFields ||
-           !config.searchAllTypes ||
-           config.useCompDate !== true ||
-           config.usePrintDate !== false;
-  }
-  
-  /**
-   * Clear all search results
-   */
-  clearResults(): void {
-    this.updateState({
-      objectResults: [],
-      copyResults: [],
-      workResults: [],
-      selectedWork: -1,
-      selectedCopy: 0,
-      selectedObject: 0
+
+  /** A field box was ticked or unticked: "Any" when none is left. Only the rows shown change. */
+  changeField(): void {
+    let check = 0;
+    this.searchFields.forEach(field => {
+      if (this.searchConfig[field]) {
+        check++;
+      }
     });
-  }
-  
-  /**
-   * Get search error state
-   */
-  getSearchError(): string | null {
-    return this.currentState.searchError || null;
-  }
-  
-  /**
-   * Set search error state
-   */
-  setSearchError(error: string | null): void {
-    this.updateState({ searchError: error } as any);
+    this.searchConfig.searchAllFields = check <= 0;
   }
 
-  /**
-   * Alias for performSearch for compatibility
-   */
-  search(): void {
-    this.performSearch();
-  }
-
-  /**
-   * Check if a word is a stop word
-   */
-  isStopWord(word: string): boolean {
-    return this.STOP_WORDS.includes(word.toLowerCase());
-  }
-
-  /**
-   * Filter stop words from query
-   */
-  filterStopWords(query: string): string[] {
-    return query.toLowerCase()
-                .split(/\s+/)
-                .filter(word => word.length > 0 && !this.isStopWord(word));
-  }
-
-  /**
-   * Prepare search query by removing stop words
-   */
-  prepareSearchQuery(query: string): string {
-    const filteredWords = this.filterStopWords(query);
-    return filteredWords.join(' ');
-  }
-
-  /**
-   * Check if any search type is selected
-   */
-  hasSelectedSearchTypes(): boolean {
-    const config = this.currentState.searchConfig;
-    return this.SEARCH_TYPES.some(type => (config as any)[type]);
-  }
-
-  /**
-   * Get selected search types
-   */
-  getSelectedSearchTypes(): string[] {
-    const config = this.currentState.searchConfig;
-    return this.SEARCH_TYPES.filter(type => (config as any)[type]);
-  }
-
-  /**
-   * Toggle search type selection
-   */
-  toggleSearchType(type: string, selected?: boolean): void {
-    const config = this.currentState.searchConfig;
-    if (this.SEARCH_TYPES.includes(type)) {
-      const newValue = selected !== undefined ? selected : !(config as any)[type];
-      this.updateSearchConfig({ [type]: newValue } as any);
+  /** The field "Any" box: ticking it clears the others. */
+  allFields(): void {
+    if (this.searchConfig.searchAllFields) {
+      this.searchFields.forEach(field => this.searchConfig[field] = false);
     }
   }
 
   /**
-   * Set all search types
+   * Fetches the copies and objects of the work at this position in a row and
+   * puts them in place of their ids; the copies are then sorted by print date.
    */
-  setAllSearchTypes(selected: boolean): void {
-    const updates: any = { searchAllTypes: selected };
-    this.SEARCH_TYPES.forEach(type => {
-      updates[type] = selected;
-    });
-    this.updateSearchConfig(updates);
-  }
+  populateTree(resultTree: any[], index: number): void {
+    const copyBads: any[] = [];
+    const copyBadMap: any = {};
+    const objectIds: any[] = [];
+    const objectIdMap: any = {};
 
-  /**
-   * Export current state (for debugging/persistence)
-   */
-  exportState(): SearchState {
-    return { ...this.currentState };
-  }
+    if (Array.isArray(resultTree[index][2])) {
+      resultTree[index][2].forEach((copyResults: any, copyKey: number) => {
+        if (typeof copyResults[0] === 'string') {
+          copyBads.push(copyResults[0]);
+          // A map from bad_id to its results entry, to put the copy in place.
+          copyBadMap[copyResults[0]] = copyResults;
 
-  /**
-   * Import state (for restoration)
-   */
-  importState(state: Partial<SearchState>): void {
-    const newState = { ...this.currentState, ...state };
-    this.stateSubject.next(newState);
-  }
-  
-  /**
-   * Navigate to previous result
-   */
-  previousResult(): void {
-    const state = this.currentState;
-    if (state.selectedObject > 0) {
-      this.updateState({
-        selectedObject: state.selectedObject - 1
+          if (Array.isArray(resultTree[index][2][copyKey][2])) {
+            resultTree[index][2][copyKey][2].forEach((objResults: any) => {
+              objectIds.push(objResults[0]);
+              objectIdMap[objResults[0]] = objResults;
+            });
+          }
+        }
       });
-    } else if (state.selectedCopy > 0) {
-      this.updateState({
-        selectedCopy: state.selectedCopy - 1,
-        selectedObject: 0
+    }
+
+    if (copyBads.length > 0) {
+      this.bds.getCopies(copyBads).subscribe((results: any[]) => {
+        results.forEach(result => {
+          copyBadMap[result.bad_id][0] = result;
+        });
+        if (Array.isArray(resultTree[index][2])) {
+          resultTree[index][2].sort((a: any, b: any) => {
+            if (a[0].print_date > b[0].print_date) {
+              return 1;
+            }
+            if (a[0].print_date < b[0].print_date) {
+              return -1;
+            }
+            return 0;
+          });
+        }
       });
-    } else if (state.selectedWork > 0) {
-      this.updateState({
-        selectedWork: state.selectedWork - 1,
-        selectedCopy: 0,
-        selectedObject: 0
+    }
+    // The first object may already be a record (it was fetched for the
+    // thumbnail): only ids are asked for.
+    const idsToFetch = objectIds.filter(id => typeof id === 'string');
+    if (idsToFetch.length > 0) {
+      this.bds.getObjects(idsToFetch).subscribe((results: any[]) => {
+        results.forEach(result => {
+          if (objectIdMap[result.desc_id]) {
+            objectIdMap[result.desc_id][0] = result;
+          }
+        });
       });
     }
   }
-  
-  /**
-   * Navigate to next result
-   */
-  nextResult(): void {
-    const state = this.currentState;
-    const maxObjects = state.objectResults.length;
-    const maxCopies = state.copyResults.length;
-    const maxWorks = state.workResults.length;
-    
-    if (state.selectedObject < maxObjects - 1) {
-      this.updateState({
-        selectedObject: state.selectedObject + 1
-      });
-    } else if (state.selectedCopy < maxCopies - 1) {
-      this.updateState({
-        selectedCopy: state.selectedCopy + 1,
-        selectedObject: 0
-      });
-    } else if (state.selectedWork < maxWorks - 1) {
-      this.updateState({
-        selectedWork: state.selectedWork + 1,
-        selectedCopy: 0,
-        selectedObject: 0
-      });
+
+  /** A copy or object of the open work was chosen in the preview box. */
+  showHighlight(tree: string, objectIndex: number, virtualCopyIndex?: number): void {
+    this.selectedObject = objectIndex;
+    if (tree == 'copy') {
+      this.selectedCopy = objectIndex;
+    }
+    if (virtualCopyIndex) {
+      this.selectedCopy = virtualCopyIndex;
     }
   }
-  
-  /**
-   * Show objects view
-   */
-  showObjects(): void {
-    // Update view state - in pure Angular this would be handled by router or view service
-    const $rootScope = (window as any).$rootScope;
-    if ($rootScope) {
-      $rootScope.view = { scope: 'image' };
+
+  /** The caption under a work in a row: title, date, and how many objects in how many copies matched. */
+  getHandprintDescription(tree: string, results: any[], workIndex: number, label: string): string {
+    switch (tree) {
+      case 'work':
+        return `<strong>${results[workIndex][0].title} (Composed ${results[workIndex][0].composition_date_string})</strong>`;
+      default: {
+        let string = `<strong>${results[workIndex][0].title} (Composed ${results[workIndex][0].composition_date_string})</strong><br>`;
+        let endstring = '';
+
+        if (label == 'Copy/Set/Receipt/Work-in-Preview Information') {
+          if (results[workIndex][2].length > 1 && !results[workIndex][0].virtual) {
+            string += '(' + results[workIndex][2].length + ' Copies/Sets' + ')';
+          }
+          if (results[workIndex][2].length == 1 && !results[workIndex][0].virtual) {
+            string += '(' + results[workIndex][2].length + ' Copy/Set/Receipt/Work-in-Preview' + ')';
+          }
+          return string;
+        }
+
+        if (results[workIndex][1] > 1) {
+          string += '(' + results[workIndex][1] + ' Objects';
+          endstring = ')';
+        }
+        if (results[workIndex][1] == 1) {
+          string += '(' + results[workIndex][1] + ' Object';
+          endstring = ')';
+        }
+        if (results[workIndex][2].length > 1 && !results[workIndex][0].virtual) {
+          string += ' across ' + results[workIndex][2].length + ' Copies/Sets';
+        }
+        if (results[workIndex][2].length == 1 && !results[workIndex][0].virtual) {
+          string += ' across ' + results[workIndex][2].length + ' Copy/Set/Receipt/Work in Preview';
+        }
+
+        string += endstring;
+
+        return string;
+      }
     }
   }
-  
-  /**
-   * Show text view
-   */
-  showText(): void {
-    // Update view state - in pure Angular this would be handled by router or view service
-    const $rootScope = (window as any).$rootScope;
-    if ($rootScope) {
-      $rootScope.view = { scope: 'text' };
+
+  /** Address of the selected object's (or copy's) page, without the leading slash; a work in preview has a preview page. */
+  getPreviewHref(tree: string, resultTree: any[]): string | undefined {
+    try {
+      switch (tree) {
+        case 'object': {
+          const work = resultTree[this.selectedWork][0];
+          const copyBad = work.virtual || (work.image == 'preview') ? work.bad_id : resultTree[this.selectedWork][2][this.selectedCopy][0].bad_id;
+          const descId = resultTree[this.selectedWork][2][this.selectedCopy][2][this.selectedObject][0].desc_id;
+          if (work.image != 'preview') {
+            return 'copy/' + copyBad + '?descId=' + descId;
+          } else {
+            return 'preview/' + copyBad + '?descId=' + descId;
+          }
+        }
+        case 'copy': {
+          const work2 = resultTree[this.selectedWork][0];
+          if (work2.image != 'preview') {
+            return 'copy/' + resultTree[this.selectedWork][2][this.selectedCopy][0].bad_id;
+          } else {
+            return 'preview/' + work2.bad_id;
+          }
+        }
+      }
+    } catch (e) {}
+    return undefined;
+  }
+
+  /** Image name (without size) of the selected object or copy. */
+  getPreviewImage(tree: string, resultTree: any[]): string | undefined {
+    try {
+      switch (tree) {
+        case 'object':
+          return resultTree[this.selectedWork][2][this.selectedCopy][2][this.selectedObject][0].dbi;
+        case 'copy':
+          return resultTree[this.selectedWork][2][this.selectedCopy][0].image;
+      }
+    } catch (e) {}
+    return undefined;
+  }
+
+  /** Puts the selected object in the lightbox, with a title and caption as the copy page gives them. */
+  addToLightBox(tree: string, resultTree: any[]): void {
+    const item: any = {};
+    const obj = resultTree[this.selectedWork][2][this.selectedCopy][2][this.selectedObject][0];
+    item.url = '/images/' + obj.dbi + '.300.jpg';
+
+    if (obj.copy_print_date) {
+      // "virutalwork_title" is misspelt in the AngularJS source, so this branch never ran.
+      if (obj.virutalwork_title) {
+        item.title = obj.virtualwork_title + ' (Printed ' + obj.copy_print_date + ')';
+      } else {
+        item.title = obj.copy_title + ' (Printed ' + obj.copy_print_date + ')';
+      }
+    } else {
+      if (obj.virtualwork_title) {
+        item.title = obj.virtualwork_title + ' (Composed ' + obj.copy_composition_date + ')';
+      } else {
+        item.title = obj.copy_title + ' (Composed ' + obj.copy_composition_date + ')';
+      }
+    }
+    item.caption = '';
+    if (obj.virtualwork_title) {
+      item.caption += obj.title + ', Object ' + obj.object_number;
+      if (obj.copy_bad_id != 'letters' && obj.copy_bad_id != 'shakespearewc') {
+        item.caption += ', ' + obj.source.objdescid.compdate['#text'] + ', ' + obj.source.repository.institution['#text'];
+      }
+    } else {
+      if (!obj.title) {
+        item.caption += obj.full_object_id;
+      } else {
+        item.caption += obj.title + ', ' + obj.full_object_id;
+      }
+      item.caption += ', ' + obj.physical_description.objsize['#text'];
+    }
+
+    // The banner's counter follows the stored list.
+    this.lightbox.addToCart(item);
+    this.lightbox.listCartItems().subscribe(data => this.appState.setCartItems(data));
+  }
+
+  /** File name of the thumbnail of the work at this position in a row. */
+  getWorkImage(tree: string, resultTree: any[], workIndex: number): string | undefined {
+    try {
+      switch (tree) {
+        case 'object':
+          if (resultTree[workIndex][2][0][2][0][0] !== undefined) {
+            // Until the object has been fetched its entry is only an id, and
+            // AngularJS asked for "undefined.100.jpg"; no image is shown instead.
+            if (typeof resultTree[workIndex][2][0][2][0][0] === 'string') {
+              return undefined;
+            }
+            return resultTree[workIndex][2][0][2][0][0].dbi + '.100.jpg';
+          }
+          // Without an object, the AngularJS switch went on to the copy's image.
+          return this.getCopyImage(resultTree, workIndex);
+        case 'copy':
+          return this.getCopyImage(resultTree, workIndex);
+        case 'work':
+          return resultTree[workIndex][0].image;
+      }
+    } catch (e) {}
+    return undefined;
+  }
+
+  private getCopyImage(resultTree: any[], workIndex: number): string | undefined {
+    if (resultTree[workIndex][0].virtual == true) {
+      return resultTree[workIndex][0].image;
+    } else {
+      if (typeof resultTree[workIndex][2][0][0] === 'string') {
+        return undefined;
+      }
+      return resultTree[workIndex][2][0][0].image + '.100.jpg';
     }
   }
-  
-  /**
-   * Get selected result object
-   */
-  getSelectedResult(): any {
-    const state = this.currentState;
-    
-    if (state.objectResults.length > 0 && state.selectedObject >= 0) {
-      return state.objectResults[state.selectedObject];
-    }
-    
-    if (state.copyResults.length > 0 && state.selectedCopy >= 0) {
-      return state.copyResults[state.selectedCopy];
-    }
-    
-    if (state.workResults.length > 0 && state.selectedWork >= 0) {
-      return state.workResults[state.selectedWork];
-    }
-    
-    return null;
+
+  /** Name of the selected object or copy under its image in the preview box. */
+  getPreviewLabel(tree: string, resultTree: any[]): string | undefined {
+    try {
+      switch (tree) {
+        case 'object':
+          return resultTree[this.selectedWork][2][this.selectedCopy][2][this.selectedObject][0].full_object_id;
+        case 'copy':
+          if (resultTree[this.selectedWork][2][this.selectedCopy][0].archive_set_id != null) {
+            return resultTree[this.selectedWork][2][this.selectedCopy][0].archive_set_id;
+          } else if (resultTree[this.selectedWork][0].bad_id != 'bb134') {
+            return 'Copy ' + resultTree[this.selectedWork][2][this.selectedCopy][0].archive_copy_id;
+          } else if (resultTree[this.selectedWork][0].bad_id == 'bb134') {
+            return 'Receipt ' + resultTree[this.selectedWork][2][this.selectedCopy][0].archive_copy_id;
+          }
+      }
+    } catch (e) {}
+    return undefined;
   }
-  
-  /**
-   * Check if there are previous results
-   */
-  hasPreviousResult(): boolean {
-    const state = this.currentState;
-    return state.selectedObject > 0 || state.selectedCopy > 0 || state.selectedWork > 0;
+
+  /** A work was chosen in a row: open its preview box. */
+  showCopies(type: string, results: any[], workIndex: number): void {
+    this.selectedCopy = 0;
+    this.selectedObject = 0;
+    this.populateTree(results, workIndex);
+    this.selectedWork = workIndex;
+    this.type = type;
+    this.appState.emitEvent('searchCtrl::changeResult', { type: type, objectIndex: this.selectedWork });
   }
-  
-  /**
-   * Check if there are next results
-   */
-  hasNextResult(): boolean {
-    const state = this.currentState;
-    const maxObjects = state.objectResults.length;
-    const maxCopies = state.copyResults.length;
-    const maxWorks = state.workResults.length;
-    
-    return state.selectedObject < maxObjects - 1 ||
-           state.selectedCopy < maxCopies - 1 ||
-           state.selectedWork < maxWorks - 1;
+
+  /** Another copy was chosen in the preview's copy drop-down. */
+  showObjects(copyIndex: number): void {
+    this.selectedCopy = copyIndex;
   }
-  
-  /**
-   * Get current result position info
-   */
-  getCurrentResultPosition(): { current: number; total: number } {
-    const state = this.currentState;
-    const totalResults = this.getTotalResultCount();
-    
-    let currentPosition = 0;
-    
-    // Calculate current position across all result types
-    currentPosition += state.selectedWork * (state.copyResults.length || 1) * (state.objectResults.length || 1);
-    currentPosition += state.selectedCopy * (state.objectResults.length || 1);
-    currentPosition += state.selectedObject;
-    
-    return {
-      current: currentPosition + 1,
-      total: totalResults
-    };
+
+  getPreviewTitle(tree: string, resultTree: any[]): string | undefined {
+    try {
+      if (tree == 'object') {
+        return resultTree[this.selectedWork][2][this.selectedCopy][2][this.selectedObject][0].title;
+      }
+    } catch (e) {}
+    return undefined;
+  }
+
+  nextResult(type: string, resultTree: any[]): void {
+    if (this.selectedWork + 1 < resultTree.length) {
+      this.selectedWork += 1;
+      this.selectedCopy = 0;
+      this.selectedObject = 0;
+      this.populateTree(resultTree, this.selectedWork);
+      this.appState.emitEvent('searchCtrl::changeResult', { type: type, objectIndex: this.selectedWork });
+    }
+  }
+
+  previousResult(type: string, resultTree: any[]): void {
+    if (this.selectedWork > 0) {
+      this.selectedWork -= 1;
+      this.selectedCopy = 0;
+      this.selectedObject = 0;
+      this.populateTree(resultTree, this.selectedWork);
+      this.appState.emitEvent('searchCtrl::changeResult', { type: type, objectIndex: this.selectedWork });
+    }
+  }
+
+  closeCopies(): void {
+    this.selectedWork = -1;
   }
 }

@@ -1,119 +1,63 @@
-import { Component, Input, OnInit } from '@angular/core';
+import { Component, Input } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { AutoHeightDirective } from '../directives/auto-height.directive';
+import { AutoWidthDirective } from '../directives/auto-width.directive';
+import { TooltipDirective } from '../directives/tooltip.directive';
 import { SearchService } from '../services/search.service';
 
+/**
+ * The middle of a search preview box (AngularJS previewSelection): the image
+ * of the selected object (or copy, in the copy-information row), linking to
+ * its page, its name, and a button that puts it in the lightbox.
+ *
+ *   <app-preview-selection [tree]="tree" [results]="results">
+ *
+ * The AngularJS directive replaced its element with its template, hence
+ * display: contents.
+ */
 @Component({
   selector: 'app-preview-selection',
   standalone: true,
-  imports: [CommonModule],
-  template: `
-    <!-- preview -->
-    <div class="object-preview col-sm-12 text-center" 
-         [appAutoWidth]="100" 
-         breakpoint="992" 
-         divide="3">
-        <h5 *ngIf="searchState.type !== 'copy-info'" style="">Selected Object</h5>
-        <h5 *ngIf="searchState.type === 'copy-info'" style="">Selected Copy/Set/Receipt/Work-in-Preview</h5>
+  imports: [CommonModule, AutoHeightDirective, AutoWidthDirective, TooltipDirective],
+  host: { style: 'display: contents' },
+  template: `<!-- preview -->
+<div class="object-preview col-sm-12 text-center" auto-width adjust="100" breakpoint="992" divide="3">
+    <h5 *ngIf="s.type != 'copy-info'" style="">Selected Object</h5>
+    <h5 *ngIf="s.type == 'copy-info'" style="">Selected Copy/Set/Receipt/Work-in-Preview</h5>
 
-        <br>
-        <div class="object-img-container text-center" 
-             [appAutoHeight]="350" 
-             breakpoint="992">
-            <a [href]="getPreviewHref()">
-                <img [src]="getPreviewImageSrc()" alt="Preview">
-                <p></p>
-                <p class="object-subtitle">
-                    <span *ngIf="tree === 'object' && getPreviewTitle() != null" 
-                          class="object-no">
-                        {{getPreviewTitle()}}<br>
-                    </span>
-                    <span *ngIf="isVirtualWork() && !isLettersOrShakespeare()" 
-                          class="object-no">
-                        {{getPreviewLabelWithoutObject1()}}
-                    </span>
-                    <span *ngIf="isVirtualWork() && isLettersOrShakespeare()" 
-                          class="object-no">
-                        {{getPreviewLabel()}}
-                    </span>
-                    <span *ngIf="!isVirtualWork()" 
-                          class="object-no">
-                        {{getPreviewLabel()}}
-                    </span>
-                </p>
-            </a>
-            <button *ngIf="searchState.type !== 'copy-info'" 
-                    title="Add to Lightbox"
-                    type="button" 
-                    class="btn btn-default btn-gr-selection"
-                    style="height:21px;line-height:0.6;background-image: url('/static/img/global/edit-icons.png');background-repeat: no-repeat;background-position:2px 3px;background-size:20px;position:absolute;top:45px;margin-left:-10px;background-color:black"
-                    (click)="addToLightBox()">
-            </button>
-        </div>
+    <br>
+    <div class="object-img-container text-center" auto-height adjust="350" breakpoint="992">
+        <a href="/{{s.getPreviewHref(tree, results) ?? ''}}">
+            <img [attr.src]="previewImage ? '/images/' + previewImage + '.100.jpg' : null">
+            <p></p>
+            <p class="object-subtitle">
+                <!-- The AngularJS template printed ps.getPreviewTitle(...), which did not exist: only the line break showed. -->
+                <span *ngIf="tree == 'object' && s.getPreviewTitle(tree, results) != null" class="object-no"><br></span>
+                <span *ngIf="work?.virtual && work?.bad_id != 'letters' && work?.bad_id != 'shakespearewc'" class="object-no">{{label?.replace("Object 1","")}}</span>
+                <span *ngIf="work?.virtual && (work?.bad_id == 'letters' || work?.bad_id == 'shakespearewc')" class="object-no">{{label}}</span>
+                <span *ngIf="!work?.virtual" class="object-no">{{label}}</span></p>
+        </a>
+        <button *ngIf="s.type != 'copy-info'" tooltip="Add to Lightbox" tooltip-placement="bottom" type="button " class="btn btn-default " style="height:21px;line-height:0.6;background-image: url('/static/img/global/edit-icons.png');background-repeat: no-repeat;background-position:2px 3px;background-size:20px;position:absolute;top:45px;margin-left:-10px;background-color:black" (click)="s.addToLightBox(tree, results)">
+                        </button>
     </div>
-  `
+</div>
+`
 })
-export class PreviewSelectionComponent implements OnInit {
-  @Input() results: any[] = [];
-  @Input() type: string = '';
-  @Input() tree: string = '';
+export class PreviewSelectionComponent {
+  @Input() results: any;
+  @Input() tree = '';
 
-  get searchState() {
-    return this.searchService.currentState;
+  constructor(public s: SearchService) {}
+
+  get work(): any {
+    return this.results?.[this.s.selectedWork]?.[0];
   }
 
-  constructor(private searchService: SearchService) {}
-
-  ngOnInit(): void {
-    // Component initialization
+  get previewImage(): string | undefined {
+    return this.s.getPreviewImage(this.tree, this.results);
   }
 
-  getSelectedWork(): any {
-    if (this.searchState.selectedWork >= 0 && this.results[this.searchState.selectedWork]) {
-      return this.results[this.searchState.selectedWork];
-    }
-    return null;
-  }
-
-  isVirtualWork(): boolean {
-    const selectedWork = this.getSelectedWork();
-    return selectedWork?.[0]?.virtual || false;
-  }
-
-  isLettersOrShakespeare(): boolean {
-    const selectedWork = this.getSelectedWork();
-    const badId = selectedWork?.[0]?.bad_id;
-    return badId === 'letters' || badId === 'shakespearewc';
-  }
-
-  getPreviewHref(): string {
-    // This would need to be implemented based on SearchService methods
-    // For now, return a placeholder
-    return '#';
-  }
-
-  getPreviewImageSrc(): string {
-    // This would need to be implemented based on SearchService methods
-    // For now, return a placeholder
-    return '/images/placeholder.100.jpg';
-  }
-
-  getPreviewTitle(): string | null {
-    // This would need to be implemented based on SearchService methods
-    return null;
-  }
-
-  getPreviewLabel(): string {
-    // This would need to be implemented based on SearchService methods
-    return '';
-  }
-
-  getPreviewLabelWithoutObject1(): string {
-    const label = this.getPreviewLabel();
-    return label.replace('Object 1', '');
-  }
-
-  addToLightBox(): void {
-    // This would need to be implemented based on SearchService methods
-    console.log('Add to lightbox clicked');
+  get label(): string | undefined {
+    return this.s.getPreviewLabel(this.tree, this.results);
   }
 }
