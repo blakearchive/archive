@@ -68,7 +68,7 @@ import { OvpImageDirective } from './directives/ovp-image.directive';
 
       <div class="loading-bar-container"></div>
       <router-outlet></router-outlet>
-      <span class="back-top" scrollToTop appToTopButton>Back to top</span>
+      <span class="back-top" scroll-to-top to-top-button>Back to top</span>
 
       <!-- Footer -->
       <div class="container" [class.hidden]="showmePage">
@@ -180,8 +180,9 @@ export class AppComponent implements OnInit, OnDestroy {
         takeUntil(this.destroy$)
       )
       .subscribe(event => {
-        const url = event.urlAfterRedirects;
-        const path = url.split(/[?#]/)[0];
+        // The #name of a place on the page is not part of what page it is.
+        const url = event.urlAfterRedirects.split('#')[0];
+        const path = url.split('?')[0];
         const newPage = this.lastPath !== null &&
           (path !== this.lastPath || (path === '/search' && url !== this.lastUrl));
         this.lastPath = path;
@@ -242,7 +243,8 @@ export class AppComponent implements OnInit, OnDestroy {
    *
    * - a link to a page of the application is followed without reloading it;
    * - <a href=""> does nothing by itself (it only carries a click handler);
-   * - <a href="#name"> scrolls to that place on the page. With <base href="/">
+   * - <a href="#name"> scrolls to that place on the page and puts the #name in
+   *   the address. With <base href="/">
    *   the browser would otherwise take both of these to the home page;
    * - a link with a target, a download or a modifier key, and a link to a file
    *   (/static, /images, /bad ...) or to another site, is left to the browser.
@@ -273,8 +275,12 @@ export class AppComponent implements OnInit, OnDestroy {
       event.preventDefault();
       const name = decodeURIComponent(href.slice(1));
       if (name) {
-        const target = document.getElementById(name) || document.getElementsByName(name)[0];
-        target?.scrollIntoView();
+        // AngularJS kept the address, replaced only its #name ($location.hash)
+        // and then scrolled there ($anchorScroll). The address changes first,
+        // so that Back returns to where the visitor was before the jump.
+        const scroll = () =>
+          (document.getElementById(name) || document.getElementsByName(name)[0])?.scrollIntoView();
+        this.router.navigate([], { fragment: name, queryParamsHandling: 'preserve' }).then(scroll, scroll);
       }
       return;
     }
