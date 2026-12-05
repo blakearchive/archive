@@ -1,124 +1,81 @@
-import { Directive, ElementRef, HostListener, Input, OnInit } from '@angular/core';
+import { Directive, ElementRef, HostListener, Input } from '@angular/core';
+import { animateScrollTop } from './scroll-to-top.directive';
 
+/** Distance of an element from the top of the document (jQuery's offset().top). */
+function offsetTop(element: Element): number {
+  return element.getBoundingClientRect().top + window.pageYOffset;
+}
+
+/**
+ * The first element a selector names, as jQuery found it. The static pages
+ * use ids that start with a digit ("#1757"), which jQuery accepts and
+ * querySelector rejects, so a plain "#id" is looked up by id.
+ */
+function find(selector: string): Element | null {
+  const id = /^#([\w-]+)$/.exec(selector);
+  if (id) {
+    return document.getElementById(id[1]);
+  }
+  try {
+    return document.querySelector(selector);
+  } catch (error) {
+    return null;
+  }
+}
+
+/**
+ * What a click on an AngularJS scroll-to-element did: 300 ms later (time for
+ * the page to change under the click), scroll slowly to the element the
+ * selector names, stopping `offset` pixels above it so that it clears the
+ * banner. Without a selector it scrolls to where the clicked element itself
+ * was at the time of the click.
+ *
+ * It is a function of its own so that HTML which is not part of an Angular
+ * template (the static pages) can have the same behaviour.
+ */
+export function scrollToElement(clicked: Element, selector: string | null | undefined, offset: string | null | undefined): void {
+  const startingTop = offsetTop(clicked);
+
+  setTimeout(() => {
+    let top = startingTop;
+    if (selector) {
+      const target = find(selector);
+      if (!target) {
+        return;
+      }
+      top = offsetTop(target);
+    }
+    const above = offset ? parseInt(offset, 10) || 0 : 0;
+    animateScrollTop([document.documentElement, document.body], top - above, 600);
+  }, 300);
+}
+
+/**
+ * AngularJS scroll-to-element, with its offset attribute:
+ *
+ *   <a scroll-to-element="#objects" offset="125">
+ *   <button scroll-to-element offset="454">
+ *
+ * The same directive also answers to appScrollToElement.
+ */
 @Directive({
-  selector: '[appScrollToElement]',
+  selector: '[appScrollToElement], [scroll-to-element]',
   standalone: true
 })
-export class ScrollToElementDirective implements OnInit {
-  @Input('appScrollToElement') targetSelector: string = '';
-  @Input() offset: string = '0';
+export class ScrollToElementDirective {
+  /** Selector of the element to scroll to; empty for the clicked element's own place. */
+  targetSelector = '';
 
-  private startingOffset: { top: number; left: number } = { top: 0, left: 0 };
+  @Input('appScrollToElement') set appScrollToElement(value: string) { this.targetSelector = value || ''; }
+  @Input('scroll-to-element') set scrollToElementAttribute(value: string) { this.targetSelector = value || ''; }
 
-  constructor(private elementRef: ElementRef) {}
+  /** Pixels to stop above the target. */
+  @Input() offset: string | number = '0';
 
-  ngOnInit(): void {
-    // Store the initial position of this element
-    this.updateStartingOffset();
-  }
+  constructor(private elementRef: ElementRef<HTMLElement>) {}
 
-  @HostListener('click', ['$event'])
-  onClick(event: Event): void {
-    event.preventDefault();
-    
-    // Delay execution to allow for any layout changes
-    setTimeout(() => {
-      this.scrollToTarget();
-    }, 300);
-  }
-
-  /**
-   * Update starting offset of the current element
-   */
-  private updateStartingOffset(): void {
-    const rect = this.elementRef.nativeElement.getBoundingClientRect();
-    this.startingOffset = {
-      top: rect.top + window.pageYOffset,
-      left: rect.left + window.pageXOffset
-    };
-  }
-
-  /**
-   * Scroll to the target element or fallback to starting offset
-   */
-  private scrollToTarget(): void {
-    let targetElement: Element | null = null;
-    let targetOffset = this.startingOffset;
-
-    // If a target selector is provided, try to find the target element
-    if (this.targetSelector) {
-      targetElement = document.querySelector(this.targetSelector);
-      
-      if (targetElement) {
-        const rect = targetElement.getBoundingClientRect();
-        targetOffset = {
-          top: rect.top + window.pageYOffset,
-          left: rect.left + window.pageXOffset
-        };
-      }
-    }
-
-    // Parse offset value
-    const offsetValue = parseInt(this.offset) || 0;
-    const scrollTop = targetOffset.top - offsetValue;
-
-    // Smooth scroll to target
-    this.smoothScrollTo(scrollTop);
-  }
-
-  /**
-   * Smooth scroll to specified position
-   */
-  private smoothScrollTo(targetY: number): void {
-    const startY = window.pageYOffset;
-    const distance = targetY - startY;
-    const duration = 500; // 500ms for smooth animation
-    let startTime: number | null = null;
-
-    const easeInOutQuart = (t: number): number => {
-      return t < 0.5 ? 8 * t * t * t * t : 1 - 8 * (--t) * t * t * t;
-    };
-
-    const scroll = (currentTime: number): void => {
-      if (startTime === null) startTime = currentTime;
-      const timeElapsed = currentTime - startTime;
-      const progress = Math.min(timeElapsed / duration, 1);
-      const easedProgress = easeInOutQuart(progress);
-      
-      window.scrollTo(0, startY + distance * easedProgress);
-
-      if (progress < 1) {
-        requestAnimationFrame(scroll);
-      }
-    };
-
-    requestAnimationFrame(scroll);
-  }
-
-  /**
-   * Get current element position
-   */
-  getElementPosition(): { top: number; left: number } {
-    const rect = this.elementRef.nativeElement.getBoundingClientRect();
-    return {
-      top: rect.top + window.pageYOffset,
-      left: rect.left + window.pageXOffset
-    };
-  }
-
-  /**
-   * Get target element position if it exists
-   */
-  getTargetPosition(): { top: number; left: number } | null {
-    if (!this.targetSelector) return null;
-    
-    const targetElement = document.querySelector(this.targetSelector);
-    if (!targetElement) return null;
-    
-    const rect = targetElement.getBoundingClientRect();
-    return {
-      top: rect.top + window.pageYOffset,
-      left: rect.left + window.pageXOffset
-    };
+  @HostListener('click')
+  onClick(): void {
+    scrollToElement(this.elementRef.nativeElement, this.targetSelector, String(this.offset));
   }
 }
