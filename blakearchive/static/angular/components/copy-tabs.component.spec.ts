@@ -131,6 +131,20 @@ describe('CopyTabsComponent', () => {
     expect(appState.getCurrentState().selectedTab).toBe('#objects-with-same-motif');
   });
 
+  it('keeps the open tab when the object already shown is selected again', () => {
+    openTab('Copy Information');
+
+    // The supplemental views' thumbnail of the object itself.
+    appState.emitEvent('change::selectedObject');
+    fixture.detectChanges();
+    expect(activeTab()).toBe('Copy Information');
+
+    bds.object = object(2);
+    appState.emitEvent('change::selectedObject');
+    fixture.detectChanges();
+    expect(activeTab()).toBe('Objects in Copy');
+  });
+
   it('ticks objects for comparison and switches to Compare', () => {
     bds.object = object(2, { matrix: [related(1), related(2)] });
     fixture.detectChanges();
