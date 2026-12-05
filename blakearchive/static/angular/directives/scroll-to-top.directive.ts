@@ -1,49 +1,61 @@
-import { Directive, ElementRef, HostListener } from '@angular/core';
+import { Directive, HostListener } from '@angular/core';
 
+/**
+ * Moves the scroll position of each element to `to` over `duration`
+ * milliseconds, the way jQuery's animate({scrollTop: to}, duration) did with
+ * its default "swing" easing. The AngularJS directives used jQuery's named
+ * speeds: 'fast' is 200 ms, 'slow' is 600 ms.
+ */
+export function animateScrollTop(elements: Array<Element | null>, to: number, duration: number): void {
+  elements.forEach(element => {
+    if (!element) {
+      return;
+    }
+    const from = element.scrollTop;
+    const startTime = performance.now();
+
+    const step = (now: number) => {
+      const progress = Math.min(Math.max((now - startTime) / duration, 0), 1);
+      const eased = 0.5 - Math.cos(progress * Math.PI) / 2;
+      element.scrollTop = from + (to - from) * eased;
+      if (progress < 1) {
+        requestAnimationFrame(step);
+      }
+    };
+
+    requestAnimationFrame(step);
+  });
+}
+
+/**
+ * Scrolls the page, and the work-information overlay if it is open, back to
+ * the top. This is what a click on an AngularJS scroll-to-top element did:
+ *
+ *   $('html, body').animate({scrollTop: 0}, 'fast');
+ *   $("#Overlay").animate({scrollTop: 0}, 'fast');
+ *
+ * It is a function of its own so that HTML which is not part of an Angular
+ * template (the static pages) can have the same behaviour.
+ */
+export function scrollToTop(): void {
+  animateScrollTop(
+    [document.documentElement, document.body, document.getElementById('Overlay')],
+    0,
+    200
+  );
+}
+
+/**
+ * AngularJS scroll-to-top: a click on the element scrolls back to the top.
+ * Written either way in a template: <a scrollToTop> or <a scroll-to-top>.
+ */
 @Directive({
-  selector: '[scrollToTop]',
+  selector: '[scrollToTop], [scroll-to-top]',
   standalone: true
 })
 export class ScrollToTopDirective {
-
-  constructor(private elementRef: ElementRef<HTMLElement>) {}
-
-  @HostListener('click', ['$event'])
-  onClick(event: Event): void {
-    // Animate scroll to top for both html/body and overlay
-    this.animateScrollToTop('html, body', 300);
-    this.animateScrollToTop('#Overlay', 300);
-  }
-
-  /**
-   * Smooth scroll animation to top
-   * @param selector - CSS selector for elements to scroll
-   * @param duration - Animation duration in milliseconds
-   */
-  private animateScrollToTop(selector: string, duration: number): void {
-    const elements = document.querySelectorAll(selector);
-    
-    elements.forEach(element => {
-      if (element.scrollTop > 0) {
-        const startTime = performance.now();
-        const startScrollTop = element.scrollTop;
-
-        const animateScroll = (currentTime: number) => {
-          const elapsed = currentTime - startTime;
-          const progress = Math.min(elapsed / duration, 1);
-          
-          // Easing function for smooth animation
-          const easeOutQuad = 1 - (1 - progress) * (1 - progress);
-          
-          element.scrollTop = startScrollTop * (1 - easeOutQuad);
-
-          if (progress < 1) {
-            requestAnimationFrame(animateScroll);
-          }
-        };
-
-        requestAnimationFrame(animateScroll);
-      }
-    });
+  @HostListener('click')
+  onClick(): void {
+    scrollToTop();
   }
 }

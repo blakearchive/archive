@@ -57,12 +57,14 @@ import { OvpImageDirective } from './directives/ovp-image.directive';
     ToTopButtonDirective,
     OvpImageDirective
   ],
-  // The page shell of the AngularJS main.html: banner, the current view, the
+  // The page shell of the AngularJS main.html: banner, the place of the
+  // loading bar (LoadingBarService adds it there), the current view, the
   // back-to-top button, then the footer. The stylesheet positions each view
   // under the fixed banner itself, so there is no wrapper or offset here.
   template: `
       <app-blake-menu></app-blake-menu>
 
+      <div class="loading-bar-container"></div>
       <router-outlet></router-outlet>
       <span class="back-top" scrollToTop appToTopButton>Back to top</span>
 

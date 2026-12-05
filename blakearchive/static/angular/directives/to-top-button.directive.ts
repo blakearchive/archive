@@ -1,54 +1,31 @@
-import { Directive, ElementRef, OnInit, OnDestroy, Renderer2 } from '@angular/core';
-import { Subject, fromEvent } from 'rxjs';
-import { takeUntil, throttleTime } from 'rxjs/operators';
+import { Directive, ElementRef, NgZone, OnDestroy, OnInit } from '@angular/core';
 
+/**
+ * AngularJS to-top-button: the "Back to top" control gets the class
+ * "scrolling" (which the stylesheet uses to slide it into view) once the page
+ * has been scrolled more than 50 pixels, and loses it again at the top.
+ */
 @Directive({
-  selector: '[appToTopButton]',
+  selector: '[appToTopButton], [to-top-button]',
   standalone: true
 })
 export class ToTopButtonDirective implements OnInit, OnDestroy {
-  private destroy$ = new Subject<void>();
+  private onScroll = (): void => {
+    this.elementRef.nativeElement.classList.toggle('scrolling', window.pageYOffset > 50);
+  };
 
   constructor(
-    private elementRef: ElementRef,
-    private renderer: Renderer2
+    private elementRef: ElementRef<HTMLElement>,
+    private zone: NgZone
   ) {}
 
   ngOnInit(): void {
-    this.setupScrollListener();
+    // Only a class on this element changes, so Angular need not check the
+    // whole application on every scroll event.
+    this.zone.runOutsideAngular(() => window.addEventListener('scroll', this.onScroll));
   }
 
   ngOnDestroy(): void {
-    this.destroy$.next();
-    this.destroy$.complete();
-  }
-
-  private setupScrollListener(): void {
-    fromEvent(window, 'scroll')
-      .pipe(
-        throttleTime(16), // ~60fps throttling for smooth performance
-        takeUntil(this.destroy$)
-      )
-      .subscribe(() => {
-        this.handleScroll();
-      });
-  }
-
-  private handleScroll(): void {
-    const scrollY = window.pageYOffset || document.documentElement.scrollTop;
-    
-    if (scrollY > 50) {
-      this.renderer.addClass(this.elementRef.nativeElement, 'scrolling');
-    } else {
-      this.renderer.removeClass(this.elementRef.nativeElement, 'scrolling');
-    }
-  }
-
-  public isScrolling(): boolean {
-    return this.elementRef.nativeElement.classList.contains('scrolling');
-  }
-
-  public getCurrentScrollPosition(): number {
-    return window.pageYOffset || document.documentElement.scrollTop;
+    window.removeEventListener('scroll', this.onScroll);
   }
 }

@@ -1,73 +1,28 @@
-import { Directive, OnInit, OnDestroy } from '@angular/core';
-import { Subject, fromEvent } from 'rxjs';
-import { takeUntil, throttleTime } from 'rxjs/operators';
+import { Directive, OnDestroy, OnInit } from '@angular/core';
+import { ApplicationStateService } from '../services/application-state.service';
 
+/**
+ * AngularJS parallax: while its element is on the page, every scroll of the
+ * window is announced as 'scroll::scroll' with the distance scrolled
+ * ({ offset }). The home page listens for it to move its columns of images at
+ * different speeds.
+ */
 @Directive({
-  selector: '[appParallax]',
+  selector: '[parallax]',
   standalone: true
 })
 export class ParallaxDirective implements OnInit, OnDestroy {
-  private destroy$ = new Subject<void>();
+  private onScroll = (): void => {
+    this.appState.emitEvent('scroll::scroll', { offset: window.pageYOffset });
+  };
 
-  constructor() {}
+  constructor(private appState: ApplicationStateService) {}
 
   ngOnInit(): void {
-    // Listen for scroll events with throttling for performance
-    fromEvent(window, 'scroll')
-      .pipe(
-        throttleTime(16), // ~60fps throttling
-        takeUntil(this.destroy$)
-      )
-      .subscribe(() => {
-        this.handleScroll();
-      });
+    window.addEventListener('scroll', this.onScroll);
   }
 
   ngOnDestroy(): void {
-    this.destroy$.next();
-    this.destroy$.complete();
-  }
-
-  /**
-   * Handle scroll events
-   */
-  private handleScroll(): void {
-    const offset = window.pageYOffset || document.documentElement.scrollTop;
-    
-    // Broadcast scroll event for AngularJS compatibility
-    this.broadcastScrollEvent(offset);
-  }
-
-  /**
-   * Broadcast scroll event for AngularJS compatibility
-   */
-  private broadcastScrollEvent(offset: number): void {
-    // Broadcast AngularJS event
-    const $rootScope = (window as any).$rootScope;
-    if ($rootScope && $rootScope.$broadcast) {
-      try {
-        $rootScope.$broadcast('scroll::scroll', { offset });
-        
-        // Trigger digest cycle if not already in progress
-        if (!$rootScope.$$phase) {
-          $rootScope.$apply();
-        }
-      } catch (error) {
-        // Ignore digest cycle errors
-      }
-    }
-
-    // Emit custom DOM event for broader compatibility
-    const event = new CustomEvent('parallax:scroll', {
-      detail: { offset }
-    });
-    window.dispatchEvent(event);
-  }
-
-  /**
-   * Get current scroll offset
-   */
-  getCurrentScrollOffset(): number {
-    return window.pageYOffset || document.documentElement.scrollTop;
+    window.removeEventListener('scroll', this.onScroll);
   }
 }

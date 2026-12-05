@@ -1,98 +1,156 @@
-import { Component, OnInit, OnDestroy } from '@angular/core';
+import { CUSTOM_ELEMENTS_SCHEMA, Component, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
+import { Observable, Subject, combineLatest, merge, of } from 'rxjs';
+import { catchError, distinctUntilChanged, map, shareReplay, switchMap, takeUntil } from 'rxjs/operators';
 import { ApplicationStateService } from '../services/application-state.service';
-import { Subject } from 'rxjs';
-import { takeUntil } from 'rxjs/operators';
+import { AffixDirective } from '../directives/affix.directive';
+import { ScrollToTopDirective, scrollToTop } from '../directives/scroll-to-top.directive';
+import { scrollToElement } from '../directives/scroll-to-element.directive';
+import { SafeHtmlPipe } from '../pipes/safe-html.pipe';
 
+/** The page shown before the list of pages has arrived, and for a page that is not in it. */
+const EMPTY = 'empty';
+
+/**
+ * The sub-page a static page shows: the one named in the address (?p=...),
+ * or else the page's first one. A page that is not in the list shows the
+ * empty placeholder whatever the address says.
+ */
+export function chooseSubSelection(meta: any, page: string, p: string | null): string {
+  const entry = meta?.[page];
+  if (!entry) {
+    return EMPTY;
+  }
+  return p || entry.initial;
+}
+
+/**
+ * The page name in the one expression the static pages' own HTML uses in
+ * ng-click, staticpage.changeContent('name'); null for anything else.
+ */
+export function changeContentTarget(expression: string | null): string | null {
+  const match = /^\s*staticpage\.changeContent\(\s*(['"])([^'"]*)\1\s*\)\s*;?\s*$/.exec(expression || '');
+  return match ? match[2] : null;
+}
+
+/**
+ * The static pages (AngularJS StaticpageController and staticpage.html):
+ * /staticpage/:initialPage with an optional ?p=<sub-page>.
+ *
+ * controllers/staticpage/meta.json lists the pages: each has a title for the
+ * banner, the sub-pages of its side menu and the one to open first. The text
+ * of a sub-page is the file /static/html/<name>.html, part of the Archive's
+ * content, shown as it is written.
+ *
+ * Those files were written for AngularJS. The features they use, and how each
+ * is provided here, since the files are inserted as plain HTML:
+ *
+ * - ng-click="staticpage.changeContent('name')" (the list of all updates):
+ *   opens that sub-page. Handled by onContentClick().
+ * - scroll-to-top (same list): scrolls back to the top. onContentClick().
+ * - scroll-to-element="#id" with offset="n" (tables of contents within a
+ *   page): scrolls to that element. onContentClick().
+ * - Links to pages of the site (work/..., copy/..., staticpage/...?p=...),
+ *   <a href=""> and <a href="#name">: followed by the application's link
+ *   handler in app.component.ts, without reloading.
+ * - Embedded video (iframe) and inline styles: kept by inserting the file
+ *   with the safeHtml pipe.
+ */
 @Component({
   selector: 'app-staticpage',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, AffixDirective, ScrollToTopDirective, SafeHtmlPipe],
+  // For <ng-include>, the element AngularJS left around the text of a page.
+  schemas: [CUSTOM_ELEMENTS_SCHEMA],
   template: `
-    <div class="staticpage-container">
-      <div *ngIf="initialPage" class="page-content">
-        <h1>{{ pageTitle }}</h1>
-        <div class="page-body">
-          <!-- Static page content would be loaded here -->
-          <p>Loading page: {{ initialPage }}</p>
-          <!-- TODO: Implement dynamic page content loading -->
-        </div>
-      </div>
-      
-      <div *ngIf="!initialPage" class="no-page">
-        <h2>Page Not Found</h2>
-        <p>The requested page could not be found.</p>
-      </div>
+<div class="static-page-wrapper">
+    <div class="sidebar-wrapper">
+        <ul class="nav nav-sidebar static-page-sidebar" affix offset-top="75" offset-start="-75" offset-bottom="420" min-width="768">
+            <li *ngFor="let nav of navigationKeys" [class.active]="subSelection == nav">
+                <a (click)="changeContent(nav)" scroll-to-top>{{ navigation[nav] }}</a>
+            </li>
+        </ul>
     </div>
-  `,
-  styles: [`
-    .staticpage-container {
-      padding: 20px;
-      max-width: 1200px;
-      margin: 0 auto;
-      min-height: 400px;
-    }
-    
-    .page-content h1 {
-      color: #333;
-      margin-bottom: 30px;
-      border-bottom: 2px solid #007bff;
-      padding-bottom: 10px;
-    }
-    
-    .page-body {
-      line-height: 1.6;
-      color: #555;
-    }
-    
-    .no-page {
-      text-align: center;
-      margin-top: 100px;
-    }
-    
-    .no-page h2 {
-      color: #e74c3c;
-      margin-bottom: 20px;
-    }
-  `]
+
+    <div class="container-fluid main">
+        <div class="container" style="margin-top: 50px">
+            <div class="row">
+                <div id="content" (click)="onContentClick($event)">
+                    <ng-include style="font-size: 17px" *ngIf="content !== null" [innerHTML]="content | safeHtml"></ng-include>
+                </div>
+            </div>
+        </div><!-- /.container -->
+    </div><!-- /.container.main -->
+</div>
+  `
 })
 export class StaticpageComponent implements OnInit, OnDestroy {
-  initialPage: string | null = null;
-  pageTitle: string = '';
+  /** The page in the address (/staticpage/<page>); null until the list of pages has arrived. */
+  page: string | null = null;
+  subSelection = EMPTY;
+  /** The side menu: sub-page name -> label, in the order of meta.json. */
+  navigation: { [name: string]: string } = {};
+  navigationKeys: string[] = [];
+  /** The HTML of the sub-page on show; null when there is none (nothing loaded yet, or no such file). */
+  content: string | null = null;
 
   private destroy$ = new Subject<void>();
+  /** True while changeContent() is changing the address. */
+  private changingContent = false;
 
   constructor(
     private route: ActivatedRoute,
+    private router: Router,
     private http: HttpClient,
     private appState: ApplicationStateService
   ) {}
 
   ngOnInit(): void {
-    // Get initial page from route parameters
-    this.route.params
+    // Angular keeps this component when the visitor goes from one static page
+    // to another, so the banner state is set on every arrival (the AngularJS
+    // controller ran again each time).
+    this.route.paramMap
       .pipe(takeUntil(this.destroy$))
-      .subscribe(params => {
-        this.initialPage = params['initialPage'];
-        this.pageTitle = this.formatPageTitle(this.initialPage);
-        this.setBannerState(this.initialPage);
+      .subscribe(() => {
+        this.appState.updateState({ worksNavState: false, showWorkTitle: 'static', help: 'static' });
       });
-  }
 
-  /**
-   * Banner state for a static page: menu closed, the page's title in the banner.
-   * The titles are in the list the AngularJS controller read them from.
-   */
-  private setBannerState(page: string | null): void {
-    this.appState.updateState({ worksNavState: false, showWorkTitle: 'static', help: 'static' });
+    const meta$ = this.http.get<any>('/static/controllers/staticpage/meta.json').pipe(
+      catchError(() => of({})),
+      shareReplay(1)
+    );
 
-    this.http.get<any>('/static/controllers/staticpage/meta.json')
-      .pipe(takeUntil(this.destroy$))
-      .subscribe({
-        next: meta => this.appState.setStaticPageTitle((page && meta?.[page]?.title) || ''),
-        error: error => console.error('Could not load the static page titles', error)
+    // The page and sub-page follow the address, so links between sub-pages
+    // and the browser's Back button show the page they name. (On the
+    // AngularJS site only the side menu and a fresh arrival changed what was
+    // shown: a link to another sub-page of the page being read, and Back,
+    // changed the address and nothing else.)
+    //
+    // The router announces a change of page and a change of ?p= one after the
+    // other, so both are read from the route's snapshot, which by then has
+    // the whole new address.
+    combineLatest([meta$, merge(this.route.paramMap, this.route.queryParamMap)])
+      .pipe(
+        map(([meta]) => {
+          const snapshot = this.route.snapshot;
+          const page = snapshot.paramMap.get('initialPage') || '';
+          return { meta, page, subSelection: chooseSubSelection(meta, page, snapshot.queryParamMap.get('p')) };
+        }),
+        distinctUntilChanged((a, b) => a.page === b.page && a.subSelection === b.subSelection),
+        switchMap(selection => {
+          const startAtTop = this.select(selection.meta, selection.page, selection.subSelection);
+          return this.loadContent(selection.subSelection).pipe(map(content => ({ content, startAtTop })));
+        }),
+        takeUntil(this.destroy$)
+      )
+      .subscribe(({ content, startAtTop }) => {
+        // What was on show stays until the new text has arrived.
+        this.content = content;
+        if (startAtTop) {
+          window.scrollTo(0, 0);
+        }
       });
   }
 
@@ -102,14 +160,84 @@ export class StaticpageComponent implements OnInit, OnDestroy {
   }
 
   /**
-   * Format page title from route parameter
+   * Takes up a new page or sub-page: banner title and side menu for a new
+   * page, the active entry of the menu. Returns whether the new text should
+   * be shown from its top: that is so for a sub-page reached by a link within
+   * the text. (The side menu scrolls up by itself, a new page is scrolled up
+   * by the application, and Back is left to the browser.)
    */
-  private formatPageTitle(page: string | null): string {
-    if (!page) return 'Page Not Found';
-    
-    return page
-      .split('-')
-      .map(word => word.charAt(0).toUpperCase() + word.slice(1))
-      .join(' ');
+  private select(meta: any, page: string, subSelection: string): boolean {
+    const samePage = page === this.page;
+    const fromChangeContent = this.changingContent;
+    this.changingContent = false;
+
+    if (!samePage) {
+      const entry = meta?.[page];
+      this.page = page;
+      this.navigation = entry?.subSections || {};
+      this.navigationKeys = Object.keys(this.navigation);
+      // A page that is not in the list has no title.
+      this.appState.setStaticPageTitle(entry?.title || '');
+      // Coming from another static page, its text goes at once.
+      if (this.content !== null) {
+        this.content = '';
+      }
+    }
+    this.subSelection = subSelection;
+
+    return samePage && !fromChangeContent && this.router.getCurrentNavigation()?.trigger === 'imperative';
+  }
+
+  /** Side menu, and ng-click in the pages' own HTML: show another sub-page and put it in the address. */
+  changeContent(page: string): void {
+    this.subSelection = page;
+    this.changingContent = true;
+    const done = () => { this.changingContent = false; };
+    this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { p: page },
+      queryParamsHandling: 'merge'
+    }).then(done, done);
+  }
+
+  /**
+   * Clicks inside the text of a page, for the AngularJS attributes its HTML
+   * carries (see the list at the top of this file).
+   */
+  onContentClick(event: MouseEvent): void {
+    const content = event.currentTarget as Element;
+    const closest = (attribute: string): Element | null => {
+      const found = (event.target as Element | null)?.closest?.(`[${attribute}]`) || null;
+      return found && content.contains(found) ? found : null;
+    };
+
+    const clickable = closest('ng-click');
+    const target = clickable && changeContentTarget(clickable.getAttribute('ng-click'));
+    if (target) {
+      this.changeContent(target);
+    }
+
+    if (closest('scroll-to-top')) {
+      scrollToTop();
+    }
+
+    const scroller = closest('scroll-to-element');
+    if (scroller) {
+      scrollToElement(scroller, scroller.getAttribute('scroll-to-element'), scroller.getAttribute('offset'));
+    }
+  }
+
+  /**
+   * The text of a sub-page, or null when there is no such file. Names are
+   * those of files in /static/html, so anything that could point the request
+   * elsewhere is refused.
+   */
+  private loadContent(subSelection: string): Observable<string | null> {
+    if (!/^[\w.-]+$/.test(subSelection)) {
+      return of(null);
+    }
+    return this.http.get(`/static/html/${subSelection}.html`, { responseType: 'text' }).pipe(
+      catchError(() => of(null))
+    );
   }
 }

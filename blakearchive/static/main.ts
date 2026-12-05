@@ -3,7 +3,7 @@
 import 'zone.js';
 import { bootstrapApplication } from '@angular/platform-browser';
 import { provideRouter, Routes } from '@angular/router';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { importProvidersFrom, ErrorHandler } from '@angular/core';
 
 // Import the main App component
@@ -43,6 +43,7 @@ import { AdvancedSearchService } from './angular/services/advanced-search.servic
 import { UserPreferencesService } from './angular/services/user-preferences.service';
 import { ExportService } from './angular/services/export.service';
 import { ErrorHandlerService } from './angular/services/error-handler.service';
+import { loadingBarInterceptor } from './angular/services/loading-bar.service';
 
 // Import components for routing
 import { HomeComponent } from './angular/components/home.component';
@@ -77,7 +78,8 @@ const routes: Routes = [
 bootstrapApplication(AppComponent, {
   providers: [
     provideRouter(routes),
-    provideHttpClient(),
+    // Every request shows in the loading bar under the banner.
+    provideHttpClient(withInterceptors([loadingBarInterceptor])),
     // Service providers
     WindowSizeService,
     FormatService,
