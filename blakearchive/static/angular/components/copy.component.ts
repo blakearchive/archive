@@ -1,6 +1,6 @@
 import { Component, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { Subject } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
 import { BlakeDataService } from '../services/blake-data.service';
@@ -59,6 +59,7 @@ export class CopyComponent implements OnInit, OnDestroy {
 
   constructor(
     private route: ActivatedRoute,
+    private router: Router,
     public bds: BlakeDataService,
     public cof: CompareObjectsService,
     private imageManipulation: ImageManipulationService,
@@ -155,7 +156,13 @@ export class CopyComponent implements OnInit, OnDestroy {
           doneSettingCopy: true
         });
       },
-      error: error => console.error('Error loading copy:', error)
+      error: error => {
+        // Avoid a blank screen when copyId doesn't correspond to any known copy
+        console.error('Failed to load copy "' + copyId + '": ' + (error?.message || error));
+        if (copyId === this.copyId) {
+          this.router.navigate(['/']);
+        }
+      }
     });
   }
 

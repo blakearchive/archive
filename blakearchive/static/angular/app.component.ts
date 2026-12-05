@@ -1,7 +1,8 @@
-import { Component, HostListener, OnDestroy, OnInit } from '@angular/core';
+import { Component, HostListener, NgZone, OnDestroy, OnInit } from '@angular/core';
 import { Subject } from 'rxjs';
 import { filter, takeUntil } from 'rxjs/operators';
 import { ApplicationStateService } from './services/application-state.service';
+import { WindowSizeService } from './services/window-size.service';
 import { CommonModule } from '@angular/common';
 import { NavigationEnd, Router, RouterOutlet, RouterModule } from '@angular/router';
 
@@ -94,13 +95,13 @@ import { OvpImageDirective } from './directives/ovp-image.directive';
           <div class="row">
             <div class="span12 text-center">
               <ul class="nav nav-pills">
-                <li><a routerLink="/staticpage/update">What's New?</a></li>
-                <li><a routerLink="/staticpage/biography">About Blake</a></li>
-                <li><a routerLink="/staticpage/resources" [queryParams]="{p: 'collectionlists'}">Collection Lists</a></li>
-                <li><a routerLink="/staticpage/archiveataglance">About the Archive</a></li>
-                <li><a routerLink="/staticpage/permissionsNEW">Copyright and Permissions</a></li>
-                <li><a routerLink="/staticpage/comment">Contact the Archive</a></li>
-                <li><a routerLink="/staticpage/relatedsites">Related Sites</a></li>
+                <li><a href="/staticpage/update">What's New?</a></li>
+                <li><a href="/staticpage/biography">About Blake</a></li>
+                <li><a href="/staticpage/resources?p=collectionlists">Collection Lists</a></li>
+                <li><a href="/staticpage/archiveataglance">About the Archive</a></li>
+                <li><a href="/staticpage/permissionsNEW">Copyright and Permissions</a></li>
+                <li><a href="/staticpage/comment">Contact the Archive</a></li>
+                <li><a href="/staticpage/relatedsites">Related Sites</a></li>
               </ul>
             </div>
           </div>
@@ -160,7 +161,9 @@ export class AppComponent implements OnInit, OnDestroy {
 
   constructor(
     private appState: ApplicationStateService,
-    private router: Router
+    private router: Router,
+    private windowSize: WindowSizeService,
+    private zone: NgZone
   ) {}
 
   ngOnInit(): void {
@@ -188,21 +191,49 @@ export class AppComponent implements OnInit, OnDestroy {
           window.scrollTo(0, 0);
         }
       });
+
+    this.watchWindowSize();
   }
 
   /**
-   * AngularJS announced a change of window size to the whole application
-   * ('resize::resize', once the window had been still for 300 ms). The parts
-   * that size themselves to the window listen for it with appState.on().
+   * AngularJS announced the size of the window to the whole application
+   * ('resize::resize'): once shortly after it had started, and again whenever
+   * the size had changed and then been still for 300 ms. The parts that size
+   * themselves to the window listen for it with appState.on().
+   *
+   * The size is the room the page has, without the window's scroll bars, so a
+   * scroll bar appearing or going counts as a change too.
    */
   private resizeTimer: any;
+  private announcedSize = '';
+  private sizeObserver?: ResizeObserver;
 
   @HostListener('window:resize')
   onWindowResize(): void {
+    const height = this.windowSize.height;
+    const width = this.windowSize.width;
+
+    if (height + 'x' + width === this.announcedSize) {
+      return;
+    }
+    this.announcedSize = height + 'x' + width;
+
     clearTimeout(this.resizeTimer);
     this.resizeTimer = setTimeout(() => {
-      this.appState.emitEvent('resize::resize', { height: window.innerHeight, width: window.innerWidth });
+      this.appState.emitEvent('resize::resize', { height, width });
     }, 300);
+  }
+
+  private watchWindowSize(): void {
+    // The first announcement.
+    this.onWindowResize();
+
+    // A scroll bar that appears changes the room for the page without a
+    // resize event from the window.
+    if (typeof ResizeObserver !== 'undefined') {
+      this.sizeObserver = new ResizeObserver(() => this.zone.run(() => this.onWindowResize()));
+      this.sizeObserver.observe(document.documentElement);
+    }
   }
 
   /**
@@ -267,5 +298,7 @@ export class AppComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this.destroy$.next();
     this.destroy$.complete();
+    this.sizeObserver?.disconnect();
+    clearTimeout(this.resizeTimer);
   }
 }

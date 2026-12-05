@@ -30,13 +30,13 @@ import { HandprintBlockComponent } from './handprint-block.component';
                                  footer="<b>{{ obj.virtualwork_title }}</b><br>{{ obj.title }}</b>, Composed {{ obj.copy_composition_date_string }}<br>{{ obj.full_object_id }}">
                 </handprint-block>
 
-                <handprint-block *ngIf="obj.object_group === null && obj.is_object_for_work_in_preview == null"
+                <handprint-block *ngIf="obj.object_group === null && obj.is_object_for_work_in_preview !== true"
                                  link="/copy/{{ obj.copy_bad_id }}?descId={{ obj.desc_id }}"
                                  image="{{ obj.dbi }}.100.jpg"
                                  footer="<b>{{ obj.copy_title }}</b>, Composed {{ obj.copy_composition_date_string }}<br>{{ obj.full_object_id }}">
                 </handprint-block>
                 <!-- An object standing for a work that is only previewed so far -->
-                <handprint-block *ngIf="obj.object_group === null && obj.is_object_for_work_in_preview == true"
+                <handprint-block *ngIf="obj.object_group === null && obj.is_object_for_work_in_preview === true"
                                  link="/preview/{{ obj.work_bad_id }}"
                                  image="{{ obj.dbi }}.100.jpg"
                                  footer="<b>{{ obj.copy_title }}</b>, Composed {{ obj.copy_composition_date_string }}<br>{{ obj.full_object_id }}">
