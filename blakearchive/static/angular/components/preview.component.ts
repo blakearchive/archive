@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Component, ElementRef, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
 import { EMPTY, Subject } from 'rxjs';
@@ -65,7 +65,7 @@ import { SeadragonComponent } from './seadragon.component';
                 </div>
 
                 <div style="height: 1%;background:#1d1d1d;"></div>
-                <div id="toolbar" style="z-index:999;"></div>
+                <div id="toolbar" #toolbar style="z-index:999;"></div>
                 <div style="width:20%; position:relative;margin:auto; margin-bottom:0%; z-index:999;background:none;border:#1d1d1d;" class="contrast-slider" range-slider min="0" max="200" show-values="false" [modelMax]="state.mycontrast" (modelMaxChange)="setContrast($event)" pin-handle="min" step="5" attach-handle-values="true"></div>
 
 
@@ -119,6 +119,8 @@ export class PreviewComponent implements OnInit, OnDestroy {
   showEditorsNotes = false;
   optionsSet = false;
   options: any = PreviewComponent.defaultOptions();
+
+  @ViewChild('toolbar', { static: true }) private toolbar!: ElementRef<HTMLElement>;
 
   private destroy$ = new Subject<void>();
 
@@ -181,6 +183,9 @@ export class PreviewComponent implements OnInit, OnDestroy {
   private start(previewId: string): void {
     this.pId = previewId;
     this.optionsSet = false;
+    // OpenSeadragon leaves its buttons in #toolbar when its viewer goes. The
+    // AngularJS page started from a new template for each work; empty it here.
+    this.toolbar.nativeElement.replaceChildren();
     this.options = PreviewComponent.defaultOptions();
     this.showEditorsNotes = false;
 
