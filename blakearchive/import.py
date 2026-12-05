@@ -320,7 +320,7 @@ class BlakeDocumentImporter(BlakeImporter):
             try:
                 self.copy_importer.process(matching_file)
             except Exception as err:
-                logger.error("Error processing BAD [%s]: %s" % (matching_file, err))
+                logger.exception("Error processing BAD [%s]: %s" % (matching_file, err))
 
     # region Relationship processing
     def process_relationships(self):
@@ -395,19 +395,29 @@ class BlakeDocumentImporter(BlakeImporter):
             work.copies = self.copy_importer.get(all_non_preview_copies)
         else:
             work.copies = self.copy_importer.get(self.split_ids(entry.copies))
+        # Debug for but653
+        if bad_id == 'but653':
+            print(f"DEBUG but653: copies field = '{entry.copies}'")
+            print(f"DEBUG but653: split_ids = {self.split_ids(entry.copies)}")
+            print(f"DEBUG but653: work.copies = {work.copies}")
+            print(f"DEBUG but653: copy_importer.members keys containing 'but653' = {[k for k in self.copy_importer.members.keys() if 'but653' in k]}")
         if work.virtual:
             self.process_virtual_work(entry, work)
-        if work.image == 'preview':
-            self.set_copy_attributes(work)
+        self.set_copy_attributes(work)
         return work
 
     @staticmethod
     def set_copy_attributes(work):
         for (i, copy) in enumerate(work.copies, 1):
-            if work.image == 'preview':
+            if work.preview:
                 copy.is_copy_for_work_in_preview = True
                 for(j, obj) in enumerate(copy.objects, 1):
                     obj.is_object_for_work_in_preview = True
+                    obj.work_bad_id = work.bad_id
+            else:
+                copy.is_copy_for_work_in_preview = False
+                for(j, obj) in enumerate(copy.objects, 1):
+                    obj.is_object_for_work_in_preview = False
                     obj.work_bad_id = work.bad_id
 
 
@@ -494,6 +504,31 @@ class BlakeDocumentImporter(BlakeImporter):
             session.add_all(self.exhibit_importer.exhibits.values())
             # session.add_all(self.preview_importer.previews.values())
             session.commit()
+            # Debug: verify but653 was saved
+            but653_work = session.query(models.BlakeWork).filter(models.BlakeWork.bad_id == 'but653').first()
+            if but653_work:
+                print(f"DEBUG DB: but653 work saved with work_id={but653_work.work_id}")
+                print(f"DEBUG DB: but653 copies count = {len(but653_work.copies)}")
+                for c in but653_work.copies:
+                    print(f"DEBUG DB: copy bad_id={c.bad_id}, copy_id={c.copy_id}, work_id={c.work_id}")
+            else:
+                print("DEBUG DB: but653 work NOT FOUND in database after commit!")
+            but653_copy = session.query(models.BlakeCopy).filter(models.BlakeCopy.bad_id == 'but653.1').first()
+            if but653_copy:
+                print(f"DEBUG DB: but653.1 copy found directly, copy_id={but653_copy.copy_id}, work_id={but653_copy.work_id}")
+                # Check for objects associated with this copy
+                objects_count = session.query(models.BlakeObject).filter(models.BlakeObject.copy_id == but653_copy.copy_id).count()
+                print(f"DEBUG DB: but653.1 objects count = {objects_count}")
+                if objects_count > 0:
+                    objects = session.query(models.BlakeObject).filter(models.BlakeObject.copy_id == but653_copy.copy_id).all()
+                    for obj in objects:
+                        print(f"DEBUG DB: object desc_id={obj.desc_id}, object_id={obj.object_id}, copy_id={obj.copy_id}")
+            else:
+                print("DEBUG DB: but653.1 copy NOT FOUND in database after commit!")
+
+            # Also check object_importer for but653 objects
+            but653_objects = [k for k in self.object_importer.members.keys() if 'but653' in k.lower()]
+            print(f"DEBUG: object_importer has {len(but653_objects)} objects with 'but653' in desc_id: {but653_objects}")
 
 
 class BlakeCopyImporter(BlakeImporter):
@@ -526,13 +561,22 @@ class BlakeCopyImporter(BlakeImporter):
         copy.source = self.get_source(root)
         copy.header_html = self.get_header_html(root)
         # copy.bad_xml = bad_xml
-        copy.objects = [self.object_importer.process(element) for element in root.xpath(".//desc")]
+        desc_elements = root.xpath(".//desc")
+        copy.objects = [self.object_importer.process(element) for element in desc_elements]
         copy.number_of_objects = self.get_number_of_objects(copy.objects)
         copy.effective_copy_id = copy.bad_id
         copy.title = self.get_copy_title(root)
         copy.institution = self.get_copy_institution(root)
         copy.medium = root.get("type")
         copy.image = self.copy_handprints.get(copy.bad_id)
+        # Debug for but653.1
+        if 'but653' in copy.bad_id:
+            print(f"DEBUG CopyImporter: Processing {document}")
+            print(f"DEBUG CopyImporter: copy.bad_id = {copy.bad_id}")
+            print(f"DEBUG CopyImporter: Found {len(desc_elements)} <desc> elements in XML")
+            print(f"DEBUG CopyImporter: Created {len(copy.objects)} objects")
+            for obj in copy.objects:
+                print(f"DEBUG CopyImporter: object desc_id={obj.desc_id}")
         self.members[copy.bad_id] = copy
         self.set_object_attributes(copy)
         logger.info("added copy: %s" % copy.bad_id)
@@ -649,7 +693,8 @@ class BlakeObjectImporter(BlakeImporter):
     def process(self, element):
         obj = models.BlakeObject()
         obj.desc_id = element.attrib.get("id").lower()
-        obj.butnumber = re.split('\.|t', obj.desc_id)[1]
+        id_parts = re.split('\.|t', obj.desc_id)
+        obj.butnumber = id_parts[1] if len(id_parts) > 1 else None
         obj.dbi = element.attrib.get("dbi").lower()
         obj.components = self.get_components(element)
         obj.characteristics = self.get_characteristics(element)
@@ -707,10 +752,13 @@ class BlakeObjectImporter(BlakeImporter):
                 return element_dict
 
         def generate_illustration(ill):
+            illusobjdesc = ill.xpath("./illusobjdesc")
+            if not illusobjdesc:
+                logger.warning("Illustration missing <illusobjdesc>: %s", etree.tostring(ill).decode())
             return {
                 'type': ill.attrib["type"] if 'type' in ill.attrib else "",
                 'location': ill.attrib["location"] if 'location' in ill.attrib else "",
-                '#text': etree.tostring(cls.transform(ill.xpath("./illusobjdesc")[0])).decode(),
+                '#text': etree.tostring(cls.transform(illusobjdesc[0])).decode() if illusobjdesc else "",
                 'components': [generate_component(c) for c in ill.xpath("./component")]
             }
 
@@ -757,7 +805,9 @@ class BlakeObjectImporter(BlakeImporter):
             parent = note.xpath('parent::l')
             text_note_images = note.xpath(".//illus")
             if len(parent):
-                line = parent[0].attrib["n"].rsplit(".", 1)[1]
+                n_attrib = parent[0].attrib.get("n", "")
+                n_parts = n_attrib.rsplit(".", 1)
+                line = n_parts[1] if len(n_parts) > 1 else n_parts[0]
                 if len(text_note_images):
                     for text_note_image in text_note_images:
                         text_note_image_filenames.append(text_note_image.attrib["filename"])

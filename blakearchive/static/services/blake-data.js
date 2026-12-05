@@ -324,12 +324,20 @@ angular.module("blake").factory("BlakeDataService", function ($rootScope, $log, 
             .catch(getObjectsForCopyFailed);
 
         function getObjectsForCopyComplete(response){
-            return BlakeObject.create(response.data.results);
+            try {
+                return BlakeObject.create(response.data.results);
+            } catch(e) {
+                $log.error('Error in BlakeObject.create: ' + e.message);
+                $log.error(e.stack);
+                return [];
+            }
         }
 
         function getObjectsForCopyFailed(error){
-            $log.error('XHR Failed for getObjectsForCopy.\n' + angular.toJson(error.data, true));
+            $log.error('XHR Failed for getObjectsForCopy.');
+            $log.error(error);
             $log.error('Reuesting: ' + url);
+            return []; // Return empty array instead of undefined
         }
 
     };
@@ -417,34 +425,35 @@ angular.module("blake").factory("BlakeDataService", function ($rootScope, $log, 
             blakeData.work = data[0];
             //console.log(data[0]);
             blakeData.workCopies = data[1];
-            blakeData.setRelatedWorkObjectLinks();
-            if(blakeData.work.virtual == true){
-                return blakeData.getObjectsForCopy(blakeData.workCopies[0].bad_id).then(function(data){
+            return blakeData.setRelatedWorkObjectLinks().then(function(){
+                if(blakeData.work.virtual == true){
+                    return blakeData.getObjectsForCopy(blakeData.workCopies[0].bad_id).then(function(data){
 
-                    blakeData.workCopies = data;
+                        blakeData.workCopies = data;
 
-                    if(blakeData.work.bad_id == 'letters' || blakeData.work.bad_id == 'shakespearewc'){
+                        if(blakeData.work.bad_id == 'letters' || blakeData.work.bad_id == 'shakespearewc'){
 
-                        var objectGroup = {},
-                            objectArray = [];
+                            var objectGroup = {},
+                                objectArray = [];
 
-                        blakeData.workCopies.forEach(obj =>{
-                            if(!angular.isDefined(objectGroup[obj.object_group])) {
-                                objectGroup[obj.object_group] = obj;
-                            }
-                        });
+                            blakeData.workCopies.forEach(obj =>{
+                                if(!angular.isDefined(objectGroup[obj.object_group])) {
+                                    objectGroup[obj.object_group] = obj;
+                                }
+                            });
 
-                        angular.forEach(objectGroup, function(v){
-                           objectArray.push(v);
-                        });
+                            angular.forEach(objectGroup, function(v){
+                               objectArray.push(v);
+                            });
 
-                        blakeData.workCopies = objectArray;
+                            blakeData.workCopies = objectArray;
 
-                    } else {
-                        blakeData.workCopies = blakeData.numberVirtualWorkObjects(blakeData.workCopies);
-                    }
-                });
-            }
+                        } else {
+                            blakeData.workCopies = blakeData.numberVirtualWorkObjects(blakeData.workCopies);
+                        }
+                    });
+                }
+            });
         });
     };
 
@@ -454,17 +463,32 @@ angular.module("blake").factory("BlakeDataService", function ($rootScope, $log, 
                 return obj.type == 'object' && obj.link;
             });
             if(related_work_objects.length > 0){
-                var object_ids = related_work_objects.map(function(obj) { return obj.link; });
+                // Extract desc_id from link (format: "copy/xxx?descId=yyy" or just "yyy")
+                var extractDescId = function(link) {
+                    if (link.indexOf('descId=') !== -1) {
+                        return link.split('descId=')[1];
+                    }
+                    return link;
+                };
+                var object_ids = related_work_objects.map(function(obj) { return extractDescId(obj.link); });
                 return blakeData.getObjects(object_ids).then(function(data){
+                    if(!data) return;
                     blakeData.work.related_works.forEach((obj,key) => {
                         if(obj.type == 'object' && obj.link){
-                            var matchingObject = data.filter(function(o){return o.desc_id == obj.link});
-                            blakeData.work.related_works[key].link = '/copy/'+matchingObject[0].copy_bad_id+'?descId='+obj.link;
+                            var descId = extractDescId(obj.link);
+                            var matchingObject = data.filter(function(o){return o.desc_id == descId});
+                            if(matchingObject.length > 0){
+                                var copyId = matchingObject[0].virtualwork_id || matchingObject[0].copy_bad_id;
+                                if(copyId){
+                                    blakeData.work.related_works[key].link = '/copy/'+copyId+'?descId='+descId;
+                                }
+                            }
                         }
                     });
                 });
             }
         }
+        return $q.when();
     };
 
     blakeData.setWorkNoCopies = function (workId) {
@@ -485,6 +509,11 @@ angular.module("blake").factory("BlakeDataService", function ($rootScope, $log, 
             blakeData.setSelectedWork(workId)
             //blakeData.getWork(workId)
         ]).then(function (data) {
+            //Bad or mismatched copyId (e.g. a virtual work's object id used instead of its group id) yields no copy
+            if (!data[0]) {
+                return $q.reject('Copy not found: ' + copyId);
+            }
+
             blakeData.copy = data[0];
             blakeData.copyObjects = data[1];
 
@@ -509,7 +538,7 @@ angular.module("blake").factory("BlakeDataService", function ($rootScope, $log, 
                     blakeData.changeObject(data);
                 });
 
-            } else {
+            } else if (blakeData.copyObjects && blakeData.copyObjects.length > 0) {
                 blakeData.changeObject(blakeData.copyObjects[0]);
             }
 
@@ -715,6 +744,24 @@ angular.module("blake").factory("BlakeDataService", function ($rootScope, $log, 
       function getObjectsFailed(error){
           $log.error('XHR Failed for getImagesForPreview: multi...\n'+ previewId + angular.toJson(error.data, true));
       }
+    };
+
+    blakeData.getExhibits = function () {
+        var url = directoryPrefix + '/api/exhibits/';
+
+        //$log.info('getting exhibits: multi');
+
+        return $http.get(url)
+            .then(getExhibitsComplete)
+            .catch(getExhibitsFailed);
+
+        function getExhibitsComplete(response){
+            return response.data.results;
+        }
+
+        function getExhibitsFailed(error){
+            $log.error('XHR Failed for getExhibits: multi.\n' + angular.toJson(error.data, true));
+        }
     };
 
     return blakeData;
