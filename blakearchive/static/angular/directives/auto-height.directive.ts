@@ -36,9 +36,11 @@ export class AutoHeightDirective implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.setStyles(this.windowSize);
 
-    this.appState.on<WindowSize>('resize::resize')
+    // The event says that the window has changed; the size is read from the
+    // service, which measures it the way the rest of the page was laid out for.
+    this.appState.on('resize::resize')
       .pipe(takeUntil(this.destroy$))
-      .subscribe(w => this.setStyles(w));
+      .subscribe(() => this.setStyles(this.windowSize));
   }
 
   ngOnDestroy(): void {
