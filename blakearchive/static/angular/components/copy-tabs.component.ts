@@ -1,366 +1,284 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, Directive, ElementRef, Input, OnChanges, OnDestroy, OnInit, SimpleChanges } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { Subject } from 'rxjs';
+import { takeUntil } from 'rxjs/operators';
+import { ApplicationStateService } from '../services/application-state.service';
 import { BlakeDataService } from '../services/blake-data.service';
-import { ObjectsInCopyComponent } from './objects-in-copy.component';
-import { TextTranscriptionComponent } from './text-transcription.component';
+import { CopyInformationComponent } from './copy-information.component';
 import { ElectronicEditionInfoTabComponent } from './electronic-edition-info-tab.component';
+import { ObjectsFromSameComponent } from './objects-from-same.component';
+import { ObjectsInCopyTabComponent } from './objects-in-copy.component';
+import { TextualReferenceTabComponent } from './textual-reference-tab.component';
 
-export interface CopyTab {
-  id: string;
-  label: string;
-  active: boolean;
-  enabled: boolean;
-  content?: any;
+/**
+ * Shows or hides a tab's panel, keeping it in the page: AngularJS ng-show as
+ * the copy page's tabs used it. A hidden panel has class "ng-hide".
+ *
+ * A panel of class "fadeinout" fades in and out over 0.15 s, as ngAnimate made
+ * it do. The stylesheet (override.css, "ANGULAR ANIMATIONS") defines the fade
+ * on the classes ngAnimate put on the element while it changed, so the same
+ * classes are put on here: "ng-hide-add" while it is being hidden,
+ * "ng-hide-remove" while it is being shown.
+ */
+@Directive({
+  selector: '[tabShown]',
+  standalone: true
+})
+export class TabShownDirective implements OnChanges, OnDestroy {
+  @Input() tabShown = false;
+
+  /** How long the stylesheet's fade lasts, in milliseconds. */
+  private static readonly FADE = 150;
+
+  private timer: any = null;
+
+  constructor(private host: ElementRef<HTMLElement>) {}
+
+  ngOnChanges(changes: SimpleChanges): void {
+    const element = this.host.nativeElement;
+    const fades = element.classList.contains('fadeinout') && !changes['tabShown'].firstChange;
+
+    this.finish();
+
+    if (!fades) {
+      this.settle();
+    } else if (this.tabShown) {
+      // Put in place still transparent, then let the stylesheet's transition bring it in.
+      element.classList.add('ng-hide-remove');
+      element.style.display = '';
+      void element.offsetWidth;
+      element.classList.remove('ng-hide');
+      element.classList.add('ng-hide-remove-active');
+      this.timer = setTimeout(() => this.finish(), TabShownDirective.FADE);
+    } else {
+      // Fade out where it stands; it leaves the layout when the fade is over.
+      element.classList.add('ng-hide-add');
+      void element.offsetWidth;
+      element.classList.add('ng-hide', 'ng-hide-add-active');
+      this.timer = setTimeout(() => this.finish(), TabShownDirective.FADE);
+    }
+  }
+
+  ngOnDestroy(): void {
+    if (this.timer !== null) {
+      clearTimeout(this.timer);
+    }
+  }
+
+  /** Ends a fade that is under way. */
+  private finish(): void {
+    if (this.timer !== null) {
+      clearTimeout(this.timer);
+      this.timer = null;
+    }
+    this.host.nativeElement.classList.remove('ng-hide-add', 'ng-hide-add-active', 'ng-hide-remove', 'ng-hide-remove-active');
+    this.settle();
+  }
+
+  private settle(): void {
+    const element = this.host.nativeElement;
+    element.classList.toggle('ng-hide', !this.tabShown);
+    // AngularJS itself supplied the rule that takes .ng-hide out of the layout.
+    element.style.display = this.tabShown ? '' : 'none';
+  }
 }
 
+/**
+ * The tabs under the object on a copy page (AngularJS <copy-tabs>): the
+ * objects in the copy, the objects related to the selected one (same matrix,
+ * same production sequence, similar design, matching text, related texts or
+ * images), the copy's information and the electronic edition's.
+ *
+ * A tab for related objects is only there when the selected object has such
+ * relations. Selecting another object brings the first tab back.
+ *
+ * Everything shown comes from BlakeDataService (bds.work, bds.copy,
+ * bds.copyObjects, bds.object), which the copy page loads.
+ */
 @Component({
   selector: 'app-copy-tabs',
   standalone: true,
   imports: [
-    CommonModule, 
-    ObjectsInCopyComponent, 
-    TextTranscriptionComponent, 
+    CommonModule,
+    TabShownDirective,
+    ObjectsInCopyTabComponent,
+    ObjectsFromSameComponent,
+    TextualReferenceTabComponent,
+    CopyInformationComponent,
     ElectronicEditionInfoTabComponent
   ],
   template: `
-    <div class="copy-tabs-container">
-      <!-- Tab Navigation -->
-      <ul class="nav nav-tabs" role="tablist">
-        <li 
-          *ngFor="let tab of tabs" 
-          class="nav-item"
-          [class.active]="tab.active"
-          [class.disabled]="!tab.enabled"
-        >
-          <button 
-            class="nav-link"
-            [class.active]="tab.active"
-            [disabled]="!tab.enabled"
-            (click)="selectTab(tab.id)"
-            [attr.aria-selected]="tab.active"
-            role="tab"
-          >
-            {{ tab.label }}
-          </button>
-        </li>
-      </ul>
+    <div class="container-fluid tabs">
+        <div class="container">
+            <ul class="nav nav-tabs objects" role="tablist">
+                <li role="presentation" [ngClass]="{active: selectedTab == '#objects-in-copy'}">
+                    <a href="" (click)="showTab('#objects-in-copy')" role="tab">Objects in {{ getCopyOrGroup() }}</a>
+                </li>
+                <li role="presentation" *ngIf="object.matrix?.length > 0" [ngClass]="{active: selectedTab == '#objects-from-same-matrix'}">
+                    <a href="" (click)="showTab('#objects-from-same-matrix')" role="tab">Objects from the Same Matrix</a>
+                </li>
+                <li role="presentation" *ngIf="object.sequence?.length > 0" [ngClass]="{active: selectedTab == '#objects-from-same-production-sequence'}">
+                    <a href="" (click)="showTab('#objects-from-same-production-sequence')" role="tab">Objects from the Same Production Sequence</a>
+                </li>
+                <li role="presentation" *ngIf="object.motif?.length > 0" [ngClass]="{active: selectedTab == '#objects-with-same-motif'}">
+                    <a href="" (click)="showTab('#objects-with-same-motif')" role="tab">Objects with a Similar Design</a>
+                </li>
 
-      <!-- Tab Content -->
-      <div class="tab-content">
-        <!-- Objects in Copy Tab -->
-        <div 
-          class="tab-pane"
-          [class.active]="isTabActive('objects')"
-          *ngIf="isTabActive('objects')"
-          role="tabpanel"
-        >
-          <app-objects-in-copy [copyId]="getCurrentCopyId()"></app-objects-in-copy>
-        </div>
+                <li role="presentation" *ngIf="object.textmatch?.length > 0" [ngClass]="{active: selectedTab == '#objects-with-text-matches'}">
+                    <a href="" (click)="showTab('#objects-with-text-matches')" role="tab">Objects with Matching Text (Excluding Copies)</a>
+                </li>
 
-        <!-- Text Transcription Tab -->
-        <div 
-          class="tab-pane"
-          [class.active]="isTabActive('transcription')"
-          *ngIf="isTabActive('transcription')"
-          role="tabpanel"
-        >
-          <app-text-transcription [objectId]="getCurrentObjectId()"></app-text-transcription>
-        </div>
 
-        <!-- Illustration Description Tab -->
-        <div 
-          class="tab-pane"
-          [class.active]="isTabActive('description')"
-          *ngIf="isTabActive('description')"
-          role="tabpanel"
-        >
-          <div class="tab-content-wrapper">
-            <h3>Illustration Description</h3>
-            <div class="description-content">
-              <p *ngIf="getObjectDescription(); else noDescription">
-                {{ getObjectDescription() }}
-              </p>
-              <ng-template #noDescription>
-                <p class="no-content">No illustration description available.</p>
-              </ng-template>
-            </div>
-          </div>
-        </div>
+                <li role="presentation"
+                    *ngIf="object.text_ref?.objects?.length > 0 || object.text_ref?.copies?.length > 0 || object.text_ref?.works?.length > 0"
+                    [ngClass]="{active: selectedTab == '#text-reference'}">
+                    <a href="" (click)="showTab('#text-reference')" role="tab">Related Texts or Images</a>
+                </li>
+                <li *ngIf="work.medium != 'exhibit'" role="presentation" [ngClass]="{active: selectedTab == '#copy-info'}">
+                    <a href="" (click)="showTab('#copy-info')" role="tab">{{ getCopyOrWork() }} Information</a>
+                </li>
+                <li *ngIf="work.medium != 'exhibit'" role="presentation" [ngClass]="{active: selectedTab == '#ee-info'}">
+                    <a href="" (click)="showTab('#ee-info')" role="tab">Electronic Edition Information</a>
+                </li>
 
-        <!-- Electronic Edition Info Tab -->
-        <div 
-          class="tab-pane"
-          [class.active]="isTabActive('edition')"
-          *ngIf="isTabActive('edition')"
-          role="tabpanel"
-        >
-          <app-electronic-edition-info-tab 
-            [copyId]="getCurrentCopyId()"
-            [objectId]="getCurrentObjectId()">
-          </app-electronic-edition-info-tab>
+            </ul>
         </div>
-
-        <!-- Notes Tab -->
-        <div 
-          class="tab-pane"
-          [class.active]="isTabActive('notes')"
-          *ngIf="isTabActive('notes')"
-          role="tabpanel"
-        >
-          <div class="tab-content-wrapper">
-            <h3>Editor's Notes</h3>
-            <div class="notes-content">
-              <div *ngIf="hasNotes(); else noNotes">
-                <div *ngFor="let note of getNotes()" class="note-item">
-                  <div class="note-content" [innerHTML]="note.content"></div>
-                </div>
-              </div>
-              <ng-template #noNotes>
-                <p class="no-content">No editor's notes available.</p>
-              </ng-template>
-            </div>
-          </div>
-        </div>
-
-        <!-- Virtual Group Tab -->
-        <div 
-          class="tab-pane"
-          [class.active]="isTabActive('virtual')"
-          *ngIf="isTabActive('virtual')"
-          role="tabpanel"
-        >
-          <div class="tab-content-wrapper">
-            <h3>Virtual Group Information</h3>
-            <div class="virtual-group-content">
-              <p *ngIf="hasVirtualGroupInfo(); else noVirtual">
-                This object is part of a virtual group containing related works.
-              </p>
-              <ng-template #noVirtual>
-                <p class="no-content">This object is not part of a virtual group.</p>
-              </ng-template>
-            </div>
-          </div>
-        </div>
-      </div>
     </div>
-  `,
-  styles: [`
-    .copy-tabs-container {
-      background: #fff;
-      border-radius: 6px;
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-      overflow: hidden;
-    }
+    <div class="container-fluid main">
+        <div class="container">
+            <div class="tab-content">
+                <app-objects-in-copy-tab [tabShown]="selectedTab == '#objects-in-copy'"></app-objects-in-copy-tab>
 
-    .nav-tabs {
-      display: flex;
-      background: #f8f9fa;
-      border-bottom: 2px solid #dee2e6;
-      margin: 0;
-      padding: 0;
-      list-style: none;
-    }
+                <!-- SAME MATRIX -->
+                <div role="tabpanel" class="fadeinout tab-pane active in" [tabShown]="selectedTab == '#objects-from-same-matrix'" id="objects-from-same-matrix">
+                    <header class="page-header">
+                    </header>
+                    <app-objects-from-same type="matrix"></app-objects-from-same>
+                </div>
 
-    .nav-item {
-      margin: 0;
-    }
+                <!-- SAME SEQUENCE -->
+                <div role="tabpanel" class="fadeinout tab-pane active in" [tabShown]="selectedTab == '#objects-from-same-production-sequence'" id="objects-from-same-production-sequence">
+                    <header class="page-header">
+                    </header>
+                    <app-objects-from-same type="sequence"></app-objects-from-same>
+                </div>
 
-    .nav-link {
-      display: block;
-      padding: 15px 20px;
-      background: transparent;
-      border: none;
-      color: #495057;
-      font-weight: 500;
-      text-decoration: none;
-      border-bottom: 3px solid transparent;
-      transition: all 0.2s ease;
-      cursor: pointer;
-      white-space: nowrap;
-    }
+                <!-- SAME MOTIF -->
+                <div role="tabpanel" class="fadeinout tab-pane active in" [tabShown]="selectedTab == '#objects-with-same-motif'" id="objects-with-same-motif">
+                    <header class="page-header">
+                    </header>
+                    <app-objects-from-same type="motif"></app-objects-from-same>
+                </div>
 
-    .nav-link:hover:not(:disabled) {
-      background: rgba(0, 123, 255, 0.1);
-      color: #007bff;
-    }
+                <app-textual-reference-tab [tabShown]="selectedTab == '#text-reference'"></app-textual-reference-tab>
 
-    .nav-link.active {
-      background: #fff;
-      color: #007bff;
-      border-bottom-color: #007bff;
-    }
+                <!-- TEXT MATCHES -->
+                <div role="tabpanel" class="fadeinout tab-pane active in" [tabShown]="selectedTab == '#objects-with-text-matches'" id="objects-with-text-matches">
+                    <header class="page-header">
+                    </header>
+                    <app-objects-from-same type="textmatch"></app-objects-from-same>
+                </div>
 
-    .nav-link:disabled {
-      color: #6c757d;
-      opacity: 0.5;
-      cursor: not-allowed;
-    }
 
-    .nav-item.disabled .nav-link {
-      color: #6c757d;
-      opacity: 0.5;
-      cursor: not-allowed;
-    }
+                <!-- COPY INFO -->
+                <div role="tabpanel" class="fadeinout tab-pane active in" [tabShown]="selectedTab == '#copy-info'" id="copy-info">
+                    <header class="page-header">
+                    </header>
+                    <app-copy-information [copy]="bds.copy" [object]="bds.object"></app-copy-information>
+                </div>
 
-    .tab-content {
-      min-height: 300px;
-    }
-
-    .tab-pane {
-      display: none;
-      padding: 0;
-    }
-
-    .tab-pane.active {
-      display: block;
-      animation: fadeIn 0.3s ease-in-out;
-    }
-
-    @keyframes fadeIn {
-      from { opacity: 0; transform: translateY(10px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-
-    .tab-content-wrapper {
-      padding: 30px;
-    }
-
-    .tab-content-wrapper h3 {
-      margin: 0 0 20px 0;
-      color: #2c3e50;
-      font-size: 20px;
-      font-weight: 600;
-    }
-
-    .description-content,
-    .notes-content,
-    .virtual-group-content {
-      line-height: 1.6;
-      color: #495057;
-    }
-
-    .no-content {
-      color: #6c757d;
-      font-style: italic;
-      text-align: center;
-      padding: 40px 20px;
-      margin: 0;
-    }
-
-    .note-item {
-      margin-bottom: 20px;
-      padding: 15px;
-      background: #f8f9fa;
-      border-left: 4px solid #007bff;
-      border-radius: 0 4px 4px 0;
-    }
-
-    .note-content {
-      margin: 0;
-    }
-
-    /* Responsive design */
-    @media (max-width: 768px) {
-      .nav-tabs {
-        overflow-x: auto;
-        white-space: nowrap;
-      }
-
-      .nav-link {
-        padding: 12px 16px;
-        font-size: 14px;
-      }
-
-      .tab-content-wrapper {
-        padding: 20px;
-      }
-    }
-  `]
+                <!-- Electronic Edition Info-->
+                <app-electronic-edition-info-tab [tabShown]="selectedTab == '#ee-info'"></app-electronic-edition-info-tab>
+            </div>
+        </div>
+    </div>
+  `
 })
-export class CopyTabsComponent implements OnInit {
-  tabs: CopyTab[] = [
-    { id: 'objects', label: 'Objects in Copy', active: true, enabled: true },
-    { id: 'transcription', label: 'Transcription', active: false, enabled: true },
-    { id: 'description', label: 'Illustration Description', active: false, enabled: true },
-    { id: 'edition', label: 'Electronic Edition Info', active: false, enabled: true },
-    { id: 'notes', label: 'Notes', active: false, enabled: true },
-    { id: 'virtual', label: 'Virtual Group', active: false, enabled: true }
-  ];
+export class CopyTabsComponent implements OnInit, OnDestroy {
+  /** The open tab, by the id of its panel with a '#' in front. */
+  selectedTab = '#objects-in-copy';
 
-  constructor(private blakeDataService: BlakeDataService) {}
+  private destroy$ = new Subject<void>();
+
+  constructor(
+    public bds: BlakeDataService,
+    private appState: ApplicationStateService
+  ) {}
+
+  get work(): any { return this.bds.work || {}; }
+  get copy(): any { return this.bds.copy || {}; }
+  get object(): any { return this.bds.object || {}; }
 
   ngOnInit(): void {
-    // Initialize tab states based on available data
-    this.updateTabStates();
+    // Another object: back to the first tab (the tab that was open may not
+    // exist for it). As in AngularJS, the state's selectedTab is left as it
+    // is: it records the last tab the visitor opened.
+    this.appState.on('change::selectedObject')
+      .pipe(takeUntil(this.destroy$))
+      .subscribe(() => {
+        this.selectedTab = '#objects-in-copy';
+      });
   }
 
-  selectTab(tabId: string): void {
-    const targetTab = this.tabs.find(tab => tab.id === tabId);
-    if (!targetTab || !targetTab.enabled) return;
-
-    // Deactivate all tabs
-    this.tabs.forEach(tab => tab.active = false);
-    
-    // Activate selected tab
-    targetTab.active = true;
+  ngOnDestroy(): void {
+    this.destroy$.next();
+    this.destroy$.complete();
   }
 
-  isTabActive(tabId: string): boolean {
-    const tab = this.tabs.find(t => t.id === tabId);
-    return tab ? tab.active : false;
+  showTab(id: string): void {
+    this.selectedTab = id;
+    this.appState.updateState({ selectedTab: id });
   }
 
-  getCurrentCopyId(): string | null {
-    const copy = this.blakeDataService.getCurrentCopy();
-    return copy?.archive_copy_id || null;
-  }
-
-  getCurrentObjectId(): string | null {
-    const object = this.blakeDataService.getCurrentObject();
-    return object?.desc_id || null;
-  }
-
-  getObjectDescription(): string | null {
-    const object = this.blakeDataService.getCurrentObject();
-    return object?.description || null;
-  }
-
-  hasNotes(): boolean {
-    const object = this.blakeDataService.getCurrentObject();
-    return !!(object?.notes && object.notes.length > 0);
-  }
-
-  getNotes(): any[] {
-    const object = this.blakeDataService.getCurrentObject();
-    return object?.notes || [];
-  }
-
-  hasVirtualGroupInfo(): boolean {
-    const copy = this.blakeDataService.getCurrentCopy();
-    return !!copy?.virtual;
-  }
-
-  private updateTabStates(): void {
-    // Enable/disable tabs based on available data
-    const copy = this.blakeDataService.getCurrentCopy();
-    const object = this.blakeDataService.getCurrentObject();
-
-    // Update transcription tab
-    const transcriptionTab = this.tabs.find(t => t.id === 'transcription');
-    if (transcriptionTab) {
-      transcriptionTab.enabled = !!(object?.desc_id);
+  /** What a "copy" is called in the information tab's name: "Copy Information", "Set Information" ... */
+  getCopyOrWork(): string | undefined {
+    if (this.bds.copy !== undefined) {
+      if (this.work.virtual) {
+        if (this.work.bad_id == 'letters') {
+          return 'Letter';
+        } else if (this.work.bad_id == 'shakespearewc') {
+          return 'Work';
+        } else {
+          return 'Object';
+        }
+      } else if (this.copy.archive_set_id != null) {
+        return 'Set';
+      } else if (this.work.bad_id != 'bb134') {
+        return 'Copy';
+      } else if (this.work.bad_id == 'bb134') {
+        return 'Receipt';
+      }
     }
+    return undefined;
+  }
 
-    // Update notes tab
-    const notesTab = this.tabs.find(t => t.id === 'notes');
-    if (notesTab) {
-      notesTab.enabled = this.hasNotes();
+  /** What a "copy" is called in the first tab's name: "Objects in Copy", "Objects in Group" ... */
+  getCopyOrGroup(): string | undefined {
+    if (this.bds.copy !== undefined) {
+      if (this.work.medium == 'exhibit') {
+        return 'Exhibit';
+      }
+      if (this.work.virtual) {
+        if (this.work.bad_id == 'letters') {
+          return 'Letter';
+        } else if (this.work.bad_id == 'shakespearewc') {
+          return 'Work';
+        } else {
+          return 'Group';
+        }
+      } else if (this.copy.archive_set_id != null) {
+        return 'Set';
+      } else if (this.work.bad_id != 'bb134') {
+        return 'Copy';
+      } else if (this.work.bad_id == 'bb134') {
+        return 'Receipt';
+      }
     }
+    return undefined;
+  }
 
-    // Update virtual group tab
-    const virtualTab = this.tabs.find(t => t.id === 'virtual');
-    if (virtualTab) {
-      virtualTab.enabled = this.hasVirtualGroupInfo();
-    }
+  changeObject(object: any): void {
+    this.bds.changeObject(object);
+    this.appState.updateState({ view: { mode: 'object', scope: 'image' } });
   }
 }

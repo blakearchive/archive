@@ -15,7 +15,8 @@ import { Directive, ElementRef, HostListener, Input, OnDestroy } from '@angular/
 })
 export class TooltipDirective implements OnDestroy {
   @Input() tooltip = '';
-  @Input('tooltip-placement') placement: 'top' | 'bottom' | 'left' | 'right' = 'top';
+  /** 'top' | 'bottom' | 'left' | 'right', optionally with an alignment: 'top-right', 'bottom-left' ... */
+  @Input('tooltip-placement') placement = 'top';
 
   private tip: HTMLElement | null = null;
 
@@ -49,15 +50,17 @@ export class TooltipDirective implements OnDestroy {
     const { offsetTop: top, offsetLeft: left, offsetWidth: width, offsetHeight: height } = host;
     const tipWidth = tip.offsetWidth;
     const tipHeight = tip.offsetHeight;
-    const centredTop = top + height / 2 - tipHeight / 2;
-    const centredLeft = left + width / 2 - tipWidth / 2;
+    // As ui-bootstrap placed it: the side, then where along that side
+    // ('top-right' is above the host, starting at its right edge).
+    const [side, align = 'center'] = this.placement.split('-');
+    const across: { [align: string]: number } = { center: left + width / 2 - tipWidth / 2, left, right: left + width };
+    const down: { [align: string]: number } = { center: top + height / 2 - tipHeight / 2, top, bottom: top + height };
 
-    const position = {
-      top: { top: top - tipHeight, left: centredLeft },
-      bottom: { top: top + height, left: centredLeft },
-      left: { top: centredTop, left: left - tipWidth },
-      right: { top: centredTop, left: left + width }
-    }[this.placement];
+    const position = ({
+      bottom: { top: top + height, left: across[align] },
+      left: { top: down[align], left: left - tipWidth },
+      right: { top: down[align], left: left + width }
+    } as { [side: string]: { top: number; left: number } })[side] || { top: top - tipHeight, left: across[align] };
 
     tip.style.top = `${position.top}px`;
     tip.style.left = `${position.left}px`;
