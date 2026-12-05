@@ -1,47 +1,29 @@
-import { Directive, ElementRef, Input, OnInit, OnDestroy } from '@angular/core';
-import { Subject, fromEvent } from 'rxjs';
-import { takeUntil } from 'rxjs/operators';
+import { Directive, HostListener, Input } from '@angular/core';
 
+/**
+ * Opens one of the "show me" pop-up windows for an object when the element is
+ * clicked (AngularJS show-me):
+ *
+ *   <button show-me="enlargement" [object]="bds.object" copy-bad="{{ bds.copy?.bad_id }}">Enlargement</button>
+ *
+ * - show-me: which window: 'text' (transcription), 'desc' (illustration
+ *   description), 'note' (editors' notes), 'enlargement', 'truesize' ...
+ * - object: the object to show.
+ * - copy-bad: the id of the copy it belongs to.
+ *
+ * The window is /new-window/<show-me>/<copy-bad>?descId=<object.desc_id>.
+ */
 @Directive({
-  selector: '[appShowMe]',
+  selector: '[show-me]',
   standalone: true
 })
-export class ShowMeDirective implements OnInit, OnDestroy {
-  @Input('appShowMe') showMeValue: string = '';
+export class ShowMeDirective {
+  @Input('show-me') showMe = '';
   @Input() object: any;
-  @Input() copyBad: string = '';
+  @Input('copy-bad') copyBad = '';
 
-  private destroy$ = new Subject<void>();
-
-  constructor(private elementRef: ElementRef) {}
-
-  ngOnInit(): void {
-    this.setupClickListener();
-  }
-
-  ngOnDestroy(): void {
-    this.destroy$.next();
-    this.destroy$.complete();
-  }
-
-  private setupClickListener(): void {
-    fromEvent(this.elementRef.nativeElement, 'click')
-      .pipe(takeUntil(this.destroy$))
-      .subscribe(() => {
-        this.openNewWindow();
-      });
-  }
-
-  private openNewWindow(): void {
-    if (this.showMeValue && this.object?.desc_id) {
-      const url = `/new-window/${this.showMeValue}/${this.copyBad}?descId=${this.object.desc_id}`;
-      const windowFeatures = 'width=800,height=600';
-      
-      window.open(url, '_blank', windowFeatures);
-    }
-  }
-
-  public triggerWindow(): void {
-    this.openNewWindow();
+  @HostListener('click')
+  onClick(): void {
+    window.open('/new-window/' + this.showMe + '/' + this.copyBad + '?descId=' + this.object?.desc_id, '_blank', 'width=800, height=600');
   }
 }

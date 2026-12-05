@@ -1,452 +1,319 @@
-import { Component, OnInit } from '@angular/core';
+import { ApplicationRef, Component, EnvironmentInjector, Injectable, Input, OnInit, createComponent } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
+import { ApplicationStateService } from '../services/application-state.service';
+import { StaticModalService } from '../services/static-modal.service';
+import { AccordionElementDirective, CollapseDirective } from './info-tray.component';
 
-export interface Resolution {
-  x: number;
-  y: number;
-}
-
-export interface PPIConfig {
-  x: number;
-  y: number;
-  d: number;
+/** What the visitor told the site about their screen; kept in the clientPpi cookie. */
+export interface ClientPpi {
+  /** Resolution, in pixels across and down. */
+  x: any;
+  y: any;
+  /** Diagonal, in inches. */
+  d: any;
+  /** Pixels per inch worked out from those. */
   ppi: number;
 }
 
-export interface Screen {
-  name: string;
-  x: number;
-  y: number;
-  d: number;
-  [key: string]: any;
+const COOKIE_NAME = 'clientPpi';
+
+/**
+ * The screen the visitor described, from the clientPpi cookie, or undefined
+ * when they have not yet done so (AngularJS $cookies.getObject('clientPpi')).
+ * True Size needs its `ppi` to show an object at its real dimensions.
+ */
+export function getClientPpi(): ClientPpi | undefined {
+  const cookies = document.cookie ? document.cookie.split('; ') : [];
+
+  for (const cookie of cookies) {
+    const index = cookie.indexOf('=');
+    if (index <= 0) {
+      continue;
+    }
+    try {
+      if (decodeURIComponent(cookie.substring(0, index)) === COOKIE_NAME) {
+        return JSON.parse(decodeURIComponent(cookie.substring(index + 1)));
+      }
+    } catch (error) {
+      // A cookie that cannot be read counts as not set.
+    }
+  }
+
+  return undefined;
 }
 
+/**
+ * Stores the screen in the clientPpi cookie, in the form the AngularJS site
+ * wrote it ($cookies.putObject): the JSON text, for the whole site, until the
+ * browser is closed.
+ */
+export function putClientPpi(config: ClientPpi): void {
+  document.cookie = encodeURIComponent(COOKIE_NAME) + '=' + encodeURIComponent(JSON.stringify(config)) + ';path=/';
+}
+
+/**
+ * The dialog that asks for the resolution and size of the visitor's screen
+ * (AngularJS <client-ppi>). True Size opens it when the clientPpi cookie is
+ * not set; "Save Values on this Device" stores the cookie and announces
+ * 'clientPpi::savedPpi', on which the page that asked opens the true-size view.
+ *
+ * It is shown in a modal: inject ClientPpiModalService and call open().
+ */
 @Component({
   selector: 'app-client-ppi',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, CollapseDirective, AccordionElementDirective],
+  preserveWhitespaces: true,
   template: `
-    <div class="client-ppi-container">
-      <div class="ppi-calculator">
-        <h4>PPI Calculator</h4>
-        
-        <div class="config-section">
-          <div class="input-group">
-            <label for="resolution-x">Width (pixels):</label>
-            <input 
-              id="resolution-x"
-              type="number" 
-              [(ngModel)]="config.x" 
-              (ngModelChange)="updateConfig(config.x, config.y, config.d)"
-              class="form-control"
-            >
-          </div>
-          
-          <div class="input-group">
-            <label for="resolution-y">Height (pixels):</label>
-            <input 
-              id="resolution-y"
-              type="number" 
-              [(ngModel)]="config.y" 
-              (ngModelChange)="updateConfig(config.x, config.y, config.d)"
-              class="form-control"
-            >
-          </div>
-          
-          <div class="input-group">
-            <label for="diagonal">Diagonal (inches):</label>
-            <input 
-              id="diagonal"
-              type="number" 
-              step="0.1" 
-              [(ngModel)]="config.d" 
-              (ngModelChange)="updateConfig(config.x, config.y, config.d)"
-              class="form-control"
-            >
-          </div>
+<div class="modal-header">
+    <button type="button" class="close" (click)="close()" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+    <h4 class="modal-title">Client PPI</h4>
+</div>
+<div class="modal-body">
+
+    <div class="row">
+        <div class="col-xs-12">
+            <p>To accurately display the true size of the object, the site must know the resolution and size of your monitor.</p>
         </div>
 
-        <div class="common-resolutions">
-          <h5>Common Resolutions:</h5>
-          <div class="resolution-buttons">
-            <button 
-              *ngFor="let resolution of common.resolutions"
-              (click)="updateConfig(resolution.x, resolution.y, config.d)"
-              class="btn btn-sm btn-secondary resolution-btn"
-            >
-              {{ resolution.x }} x {{ resolution.y }}
-            </button>
-          </div>
-        </div>
-
-        <div class="common-diagonals">
-          <h5>Common Diagonals:</h5>
-          <div class="diagonal-buttons">
-            <button 
-              *ngFor="let diagonal of common.diagonals"
-              (click)="updateConfig(config.x, config.y, diagonal)"
-              class="btn btn-sm btn-secondary diagonal-btn"
-            >
-              {{ diagonal }}"
-            </button>
-          </div>
-        </div>
-
-        <div class="ppi-result">
-          <h5>Calculated PPI: {{ calculatePpi() }}</h5>
-          <div class="test-line" [ngStyle]="testLineStyle"></div>
-          <small>This red line should be exactly 1 inch wide when displayed correctly.</small>
-        </div>
-
-        <div class="screen-search" *ngIf="screens.length > 0">
-          <h5>Search Screens:</h5>
-          <input 
-            type="text" 
-            [(ngModel)]="screenQuery" 
-            placeholder="Search for your screen..."
-            class="form-control screen-search-input"
-          >
-          <div class="screen-results" *ngIf="screenQuery">
-            <div 
-              *ngFor="let screen of getFilteredScreens()" 
-              class="screen-item"
-              (click)="selectScreen(screen)"
-            >
-              {{ screen.name }} - {{ screen.x }}x{{ screen.y }} @ {{ screen.d }}"
+        <div class="col-xs-12 col-sm-6">
+            <div class="row">
+                <div class="col-xs-12">
+                    <strong>Resolution:</strong>
+                </div>
+                <div class="col-xs-12 col-sm-5">
+                    <input type="text" class="form-control" [ngModel]="config.x" (ngModelChange)="config.x = $event; updateConfig()">
+                </div>
+                <div class="col-xs-12 col-sm-1">X</div>
+                <div class="col-xs-12 col-sm-5">
+                    <input type="text" class="form-control" [ngModel]="config.y" (ngModelChange)="config.y = $event; updateConfig()">
+                </div>
             </div>
-          </div>
+            <p>
+                <small>
+                    Common:
+                    <span *ngFor="let res of common.resolutions">
+                        <a (click)="updateConfig(res.x, res.y, 0)">
+                            {{res.x}}x{{res.y}}
+                        </a>
+                    </span>
+                </small>
+            </p>
         </div>
 
-        <div class="actions">
-          <button 
-            (click)="savePpi()" 
-            class="btn btn-primary"
-          >
-            Save PPI Configuration
-          </button>
+        <div class="col-xs-12 col-sm-6">
+            <div class="row">
+                <div class="col-xs-12">
+                    <strong>Diagonal:</strong>
+                </div>
+                <div class="col-xs-12 col-sm-5">
+                    <input type="text" class="form-control" [(ngModel)]="config.d">
+                </div>
+            </div>
+            <p>
+                <small>
+                    Common:
+                    <span *ngFor="let diag of common.diagonals">
+                        <a (click)="updateConfig(0,0,diag)">
+                            {{diag}}"
+                        </a>
+                    </span>
+                </small>
+            </p>
         </div>
-      </div>
+
+        <div class="col-xs-12">
+            <div class="text-center well">
+                <p>Once you've set the values, the red line below should measure 1" across.</p>
+
+                <div class="test-line" [ngStyle]="testLine"></div>
+
+                <button class="btn btn-default" (click)="close(); savePpi()" style="margin-top: 20px;">Save Values on this Device</button>
+            </div>
+        </div>
+
+        <div class="col-xs-12">
+            <accordion close-others="true" id="client-dpi-accordion"><div class="panel-group">
+                <div class="panel panel-default" id="known-devices">
+  <div class="panel-heading">
+    <h4 class="panel-title">
+      <a href="" class="accordion-toggle" (click)="toggleKnownDevices($event)">
+                            Known Devices
+                    </a>
+    </h4>
+  </div>
+  <div class="panel-collapse" [collapse]="!knownDevicesOpen">
+	  <div class="panel-body">
+                    <accordion-heading></accordion-heading>
+                    <input class="form-control" placeholder="search for device..." [(ngModel)]="screenQuery">
+                    <table class="table">
+                        <thead><tr><th>Device</th><th>Resolution</th><th>Diagonal Length</th></tr></thead>
+                        <tbody>
+                            <tr *ngFor="let device of matchingScreens()">
+                                <td><a (click)="updateConfig(device.w,device.h,device.d)">{{device.name}}</a></td>
+                                <td>{{device.w}}x{{device.h}}</td>
+                                <td>{{device.d}}"</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+  </div>
+</div>
+            </div></accordion>
+        </div>
     </div>
-  `,
-  styles: [`
-    .client-ppi-container {
-      padding: 20px;
-      background: #f8f9fa;
-      border-radius: 8px;
-      max-width: 600px;
-    }
 
-    .ppi-calculator h4 {
-      margin-bottom: 20px;
-      color: #333;
-    }
-
-    .config-section {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-      gap: 15px;
-      margin-bottom: 20px;
-    }
-
-    .input-group {
-      display: flex;
-      flex-direction: column;
-    }
-
-    .input-group label {
-      margin-bottom: 5px;
-      font-weight: 500;
-      color: #555;
-    }
-
-    .form-control {
-      padding: 8px 12px;
-      border: 1px solid #ddd;
-      border-radius: 4px;
-      font-size: 14px;
-    }
-
-    .form-control:focus {
-      outline: 0;
-      border-color: #007bff;
-      box-shadow: 0 0 0 0.2rem rgba(0, 123, 255, 0.25);
-    }
-
-    .common-resolutions,
-    .common-diagonals {
-      margin-bottom: 20px;
-    }
-
-    .common-resolutions h5,
-    .common-diagonals h5,
-    .screen-search h5 {
-      margin-bottom: 10px;
-      color: #666;
-      font-size: 16px;
-    }
-
-    .resolution-buttons,
-    .diagonal-buttons {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-    }
-
-    .btn {
-      padding: 6px 12px;
-      border: 1px solid transparent;
-      border-radius: 4px;
-      cursor: pointer;
-      text-align: center;
-      text-decoration: none;
-      transition: all 0.2s ease;
-    }
-
-    .btn-sm {
-      padding: 4px 8px;
-      font-size: 12px;
-    }
-
-    .btn-secondary {
-      background-color: #6c757d;
-      border-color: #6c757d;
-      color: #fff;
-    }
-
-    .btn-secondary:hover {
-      background-color: #545b62;
-      border-color: #4e555b;
-    }
-
-    .btn-primary {
-      background-color: #007bff;
-      border-color: #007bff;
-      color: #fff;
-    }
-
-    .btn-primary:hover {
-      background-color: #0056b3;
-      border-color: #004085;
-    }
-
-    .ppi-result {
-      margin-bottom: 20px;
-      padding: 15px;
-      background: white;
-      border-radius: 6px;
-      border: 1px solid #dee2e6;
-    }
-
-    .ppi-result h5 {
-      margin-bottom: 10px;
-      color: #28a745;
-      font-size: 18px;
-    }
-
-    .test-line {
-      margin: 10px 0;
-    }
-
-    .screen-search {
-      margin-bottom: 20px;
-    }
-
-    .screen-search-input {
-      margin-bottom: 10px;
-    }
-
-    .screen-results {
-      max-height: 200px;
-      overflow-y: auto;
-      border: 1px solid #ddd;
-      border-radius: 4px;
-      background: white;
-    }
-
-    .screen-item {
-      padding: 8px 12px;
-      cursor: pointer;
-      border-bottom: 1px solid #eee;
-      transition: background-color 0.2s ease;
-    }
-
-    .screen-item:hover {
-      background-color: #f1f3f4;
-    }
-
-    .screen-item:last-child {
-      border-bottom: none;
-    }
-
-    .actions {
-      text-align: center;
-    }
-
-    /* Responsive adjustments */
-    @media (max-width: 576px) {
-      .config-section {
-        grid-template-columns: 1fr;
-      }
-      
-      .resolution-buttons,
-      .diagonal-buttons {
-        justify-content: center;
-      }
-    }
-  `]
+</div>
+`
 })
 export class ClientPpiComponent implements OnInit {
-  config: PPIConfig = {
-    x: 1680,
-    y: 1050,
-    d: 13.3,
-    ppi: 0
-  };
+  /** Closes the modal the dialog is shown in. */
+  @Input() close: () => void = () => {};
 
   common = {
-    resolutions: [
-      { x: 1920, y: 1080 },
-      { x: 1680, y: 1050 },
-      { x: 1440, y: 900 },
-      { x: 1366, y: 768 },
-      { x: 1280, y: 800 },
-      { x: 1386, y: 768 },
-      { x: 1024, y: 768 },
-      { x: 800, y: 600 }
+    'resolutions': [
+      { 'x': 1920, 'y': 1080 },
+      { 'x': 1680, 'y': 1050 },
+      { 'x': 1440, 'y': 900 },
+      { 'x': 1366, 'y': 768 },
+      { 'x': 1280, 'y': 800 },
+      { 'x': 1386, 'y': 768 },
+      { 'x': 1024, 'y': 768 },
+      { 'x': 800, 'y': 600 }
     ],
-    diagonals: [7, 11.6, 13.3, 14, 15.6, 17.3, 21, 27]
+    'diagonals': [7, 11.6, 13.3, 14, 15.6, 17.3, 21, 27]
   };
 
-  screens: Screen[] = [];
-  screenQuery: string = '';
-  testLineStyle: any = {};
+  /** The list of known devices (directives/client-ppi/screens.json). */
+  screens: any[] = [];
+  screenQuery = '';
+  knownDevicesOpen = false;
 
-  constructor(private http: HttpClient) {}
+  config: ClientPpi;
 
-  ngOnInit(): void {
-    // Load saved configuration from localStorage
-    this.loadSavedConfig();
-    
-    // Load screens data
-    this.loadScreensData();
-    
-    // Update test line style
-    this.updateTestLineStyle();
-  }
+  /** The line that should measure one inch on the visitor's screen. */
+  testLine: { [property: string]: string };
 
-  /**
-   * Load saved PPI configuration from localStorage
-   */
-  private loadSavedConfig(): void {
-    try {
-      const saved = localStorage.getItem('clientPpi');
-      if (saved) {
-        this.config = JSON.parse(saved);
-      }
-    } catch (error) {
-      console.warn('Could not load saved PPI config:', error);
+  constructor(
+    private http: HttpClient,
+    private appState: ApplicationStateService
+  ) {
+    const saved = getClientPpi();
+    if (saved !== undefined) {
+      this.config = saved;
+    } else {
+      this.config = {
+        'x': 1680,
+        'y': 1050,
+        'd': 13.3,
+        'ppi': 0
+      };
     }
-  }
 
-  /**
-   * Load screens data from JSON file
-   */
-  private loadScreensData(): void {
-    this.http.get<Screen[]>('/static/directives/client-ppi/screens.json')
-      .subscribe({
-        next: (data) => {
-          this.screens = data;
-        },
-        error: (error) => {
-          console.warn('Could not load screens data:', error);
-        }
-      });
-  }
-
-  /**
-   * Calculate PPI based on resolution and diagonal
-   */
-  calculatePpi(): number {
-    const { x, y, d } = this.config;
-    
-    if (d <= 0) return 0;
-    
-    // Calculate PPI using Pythagorean theorem
-    const ppi = Math.sqrt(x * x + y * y) / d;
-    return ppi > 0 ? Math.round(ppi) : 0;
-  }
-
-  /**
-   * Update configuration and recalculate
-   */
-  updateConfig(x?: number, y?: number, d?: number): void {
-    if (x && x > 0) this.config.x = x;
-    if (y && y > 0) this.config.y = y;
-    if (d && d > 0) this.config.d = d;
-    
-    this.updateTestLineStyle();
-  }
-
-  /**
-   * Update test line style for visual verification
-   */
-  private updateTestLineStyle(): void {
-    this.testLineStyle = {
+    this.testLine = {
       'background-color': 'red',
       'height': '5px',
       'width': this.calculatePpi() + 'px'
     };
   }
 
-  /**
-   * Save PPI configuration
-   */
+  ngOnInit(): void {
+    this.http.get<any[]>('/static/directives/client-ppi/screens.json').subscribe({
+      next: data => (this.screens = data),
+      error: error => console.error('Could not load the list of known devices', error)
+    });
+  }
+
+  calculatePpi(): number {
+    const x = this.config.x,
+      y = this.config.y,
+      d = this.config.d;
+    // Calculate PPI/DPI
+    const dpi = Math.sqrt(x * x + y * y) / d;
+    return dpi > 0 ? Math.round(dpi) : 0;
+  }
+
+  /** Takes over the values that are given (greater than 0) and redraws the test line. */
+  updateConfig(x?: number, y?: number, d?: number): void {
+    this.config.x = x > 0 ? x : this.config.x;
+    this.config.y = y > 0 ? y : this.config.y;
+    this.config.d = d > 0 ? d : this.config.d;
+    this.testLine = { ...this.testLine, width: this.calculatePpi() + 'px' };
+  }
+
   savePpi(): void {
     this.config.ppi = this.calculatePpi();
-    
-    try {
-      localStorage.setItem('clientPpi', JSON.stringify(this.config));
+    putClientPpi(this.config);
+    this.appState.emitEvent('clientPpi::savedPpi');
+  }
 
-      // Notify listeners (e.g. copy.component) that PPI was saved. Note the
-      // double colon: it must match the 'clientPpi::savedPpi' name the
-      // listeners and the modal emitter use.
-      const event = new CustomEvent('clientPpi::savedPpi', {
-        detail: { config: this.config }
-      });
-      window.dispatchEvent(event);
-    } catch (error) {
-      console.error('Could not save PPI configuration:', error);
+  toggleKnownDevices(event: Event): void {
+    event.preventDefault();
+    this.knownDevicesOpen = !this.knownDevicesOpen;
+  }
+
+  /**
+   * The known devices that match what has been typed in the search field: any
+   * of a device's values containing it, whatever the case (AngularJS filter).
+   */
+  matchingScreens(): any[] {
+    const query = String(this.screenQuery ?? '').toLowerCase();
+    if (query === '') {
+      return this.screens;
     }
+    return this.screens.filter(device =>
+      Object.keys(device).some(key => String(device[key]).toLowerCase().indexOf(query) !== -1)
+    );
   }
+}
 
-  /**
-   * Select a screen from the search results
-   */
-  selectScreen(screen: Screen): void {
-    this.updateConfig(screen.x, screen.y, screen.d);
-    this.screenQuery = '';
-  }
+/**
+ * Opens the screen-size dialog in a large modal (AngularJS
+ * $modal.open({ template: '<client-ppi></client-ppi>', size: 'lg' })):
+ *
+ *   constructor(private clientPpiModal: ClientPpiModalService) {}
+ *   ...
+ *   if (getClientPpi() === undefined) { this.clientPpiModal.open(); }
+ */
+@Injectable({
+  providedIn: 'root'
+})
+export class ClientPpiModalService {
+  constructor(
+    private modal: StaticModalService,
+    private appRef: ApplicationRef,
+    private injector: EnvironmentInjector
+  ) {}
 
-  /**
-   * Get filtered screens based on search query
-   */
-  getFilteredScreens(): Screen[] {
-    if (!this.screenQuery.trim()) {
-      return [];
+  open(): void {
+    const close = this.modal.openHtml('<app-client-ppi></app-client-ppi>', 'lg');
+    const hosts = document.querySelectorAll('.modal .modal-content > app-client-ppi');
+    const host = hosts[hosts.length - 1];
+
+    if (!host) {
+      return;
     }
-    
-    const query = this.screenQuery.toLowerCase();
-    return this.screens.filter(screen =>
-      screen.name.toLowerCase().includes(query)
-    ).slice(0, 10); // Limit to 10 results
-  }
 
-  /**
-   * Get current PPI configuration
-   */
-  getCurrentConfig(): PPIConfig {
-    return { ...this.config };
+    // The modal service shows plain HTML; the dialog is an Angular component,
+    // started here on the element the modal holds for it.
+    const dialog = createComponent(ClientPpiComponent, {
+      environmentInjector: this.injector,
+      hostElement: host
+    });
+    dialog.instance.close = close;
+    this.appRef.attachView(dialog.hostView);
+    dialog.changeDetectorRef.detectChanges();
+
+    // However the modal is closed (its buttons, Escape, a click beside it),
+    // the component goes with it.
+    const observer = new MutationObserver(() => {
+      if (!host.isConnected) {
+        observer.disconnect();
+        dialog.destroy();
+      }
+    });
+    observer.observe(document.body, { childList: true });
   }
 }

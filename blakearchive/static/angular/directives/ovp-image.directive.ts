@@ -1,181 +1,123 @@
-import { Directive, ElementRef, Input, OnInit, OnDestroy, Renderer2 } from '@angular/core';
-import { Subject, fromEvent } from 'rxjs';
+import { Directive, ElementRef, OnDestroy, OnInit } from '@angular/core';
+import { Subject } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
-import { ActivatedRoute } from '@angular/router';
+import { ApplicationStateService } from '../services/application-state.service';
+import { ImageManipulationService } from '../services/image-manipulation.service';
 
+/**
+ * Fits the image of an object into the viewer and turns it when Rotate is
+ * used (AngularJS ovp-image). It goes on the element that holds the image:
+ *
+ *   <a class="object-img-container" ovp-image>
+ *       <img [src]="...">
+ *   </a>
+ *
+ * Each time the image loads it is sized from its proportions and the height of
+ * the element around the container: an upright image fills the height, a wide
+ * one is given that height as its width and centred, and a very wide one (more
+ * than twice as wide as high) fills the width.
+ *
+ * The container gets the class "rotated" and a CSS rotation whenever
+ * ImageManipulationService's transform says the image is turned.
+ */
 @Directive({
-  selector: '[appOvpImage]',
+  selector: '[ovp-image]',
   standalone: true
 })
 export class OvpImageDirective implements OnInit, OnDestroy {
-  @Input() descId: string = '';
-
   private destroy$ = new Subject<void>();
-  private height = 0;
-  private width = 0;
-  private parentHeight = 0;
+
+  // 'load' does not bubble, so it is caught on its way down to the image.
+  private onLoad = (event: Event) => {
+    const image = event.target as HTMLImageElement;
+    if (image && image.tagName === 'IMG' && image.parentElement === this.element.nativeElement) {
+      this.fit(image);
+    }
+  };
 
   constructor(
-    private elementRef: ElementRef,
-    private renderer: Renderer2,
-    private route: ActivatedRoute
+    private element: ElementRef<HTMLElement>,
+    private imageManipulation: ImageManipulationService,
+    private appState: ApplicationStateService
   ) {}
 
   ngOnInit(): void {
-    this.setupImageLoadListener();
-    this.watchImageTransformation();
-    this.setupResizeListener();
+    this.element.nativeElement.addEventListener('load', this.onLoad, true);
+
+    this.imageManipulation.transform$
+      .pipe(takeUntil(this.destroy$))
+      .subscribe(() => {
+        this.transformRotate();
+        this.setStyles();
+      });
+
+    this.appState.on('resize::resize')
+      .pipe(takeUntil(this.destroy$))
+      .subscribe(() => {
+        this.transformRotate();
+        this.setStyles();
+      });
   }
 
   ngOnDestroy(): void {
+    this.element.nativeElement.removeEventListener('load', this.onLoad, true);
     this.destroy$.next();
     this.destroy$.complete();
   }
 
-  private setupImageLoadListener(): void {
-    const element = this.elementRef.nativeElement;
-    const image = element.children[0] as HTMLImageElement;
-    
-    if (image) {
-      fromEvent(image, 'load')
-        .pipe(takeUntil(this.destroy$))
-        .subscribe(() => {
-          this.handleImageLoad(image, element);
-        });
-    }
-  }
+  private fit(image: HTMLImageElement): void {
+    const me = this.element.nativeElement;
+    const container = me.parentElement;
+    const height = image.naturalHeight;
+    const width = image.naturalWidth;
+    const parentHeight = container ? contentHeight(container) : 0;
+    const descId = new URLSearchParams(window.location.search).get('descId');
 
-  private handleImageLoad(image: HTMLImageElement, element: HTMLElement): void {
-    this.height = image.naturalHeight;
-    this.width = image.naturalWidth;
-    
-    const container = element.parentElement;
-    if (container) {
-      this.parentHeight = container.clientHeight;
-    }
-
-    console.log('Image dimensions:', this.width, this.height);
-
-    this.applyImageSizing(image, element);
-  }
-
-  private applyImageSizing(image: HTMLImageElement, element: HTMLElement): void {
-    const currentDescId = this.descId || this.getCurrentDescId();
-    const specialDescIds = [
-      'but343.1.pt.08',
-      'but343.1.pt.10', 
-      'but343.1.pt.13',
-      'but343.1.pt.15',
-      'but343.1.pt.16'
-    ];
-
-    if (this.width > (2 * this.height) || specialDescIds.includes(currentDescId)) {
-      // Very wide images or special cases
-      this.renderer.setStyle(image, 'height', 'auto');
-      this.renderer.setStyle(image, 'width', '100%');
-      this.renderer.setStyle(image, 'margin-top', '0');
-      
-      this.renderer.setStyle(element, 'display', 'flex');
-      this.renderer.setStyle(element, 'justify-content', 'center');
-      this.renderer.setStyle(element, 'align-items', 'center');
-    } else if (this.width > this.height) {
-      // Landscape images
-      const newHeight = Math.round((this.height * this.parentHeight) / this.width);
-      const margin = Math.round((this.parentHeight - newHeight) / 2);
-      
-      this.renderer.setStyle(image, 'height', 'auto');
-      this.renderer.setStyle(image, 'width', `${this.parentHeight}px`);
-      this.renderer.setStyle(image, 'margin-top', `${margin}px`);
+    // Very wide images, and a few plates of the Job temperas (Butlin 343) that are shown the same way.
+    if (width > (2 * height) || descId == 'but343.1.pt.08' || descId == 'but343.1.pt.10' || descId == 'but343.1.pt.13' || descId == 'but343.1.pt.15' || descId == 'but343.1.pt.16') {
+      image.style.height = 'auto';
+      image.style.width = '100%';
+      image.style.marginTop = '0';
+      me.style.display = 'flex';
+      me.style.justifyContent = 'center';
+      me.style.alignItems = 'center';
+    } else if (width > height) {
+      const newHeight = Math.round(height * parentHeight / width);
+      const margin = Math.round((parentHeight - newHeight) / 2);
+      image.style.height = 'auto';
+      image.style.width = parentHeight + 'px';
+      image.style.marginTop = margin + 'px';
     } else {
-      // Portrait images
-      this.renderer.setStyle(image, 'height', '100%');
-      this.renderer.setStyle(image, 'width', 'auto');
-      this.renderer.setStyle(image, 'margin-top', '0');
+      image.style.height = '100%';
+      image.style.width = 'auto';
+      image.style.marginTop = '0';
     }
-  }
-
-  private watchImageTransformation(): void {
-    // Watch for image transformation changes from global imageManipulation service
-    const checkTransformations = () => {
-      const imageManipulation = (window as any).imageManipulation;
-      if (imageManipulation?.transform) {
-        this.transformRotate();
-        this.setStyles();
-      }
-    };
-
-    // Set up periodic checking for transformation changes
-    const interval = setInterval(checkTransformations, 100);
-    
-    // Clean up interval on destroy
-    this.destroy$.subscribe(() => {
-      clearInterval(interval);
-    });
-  }
-
-  private setupResizeListener(): void {
-    fromEvent(window, 'resize')
-      .pipe(takeUntil(this.destroy$))
-      .subscribe(() => {
-        this.transformRotate();
-        this.setStyles();
-      });
-
-    // Also listen for custom resize events
-    fromEvent(window, 'resize::resize')
-      .pipe(takeUntil(this.destroy$))
-      .subscribe(() => {
-        this.transformRotate();
-        this.setStyles();
-      });
   }
 
   private transformRotate(): void {
-    const imageManipulation = (window as any).imageManipulation;
-    const element = this.elementRef.nativeElement;
-    
-    if (imageManipulation?.transform?.rotate === 0) {
-      this.renderer.removeClass(element, 'rotated');
+    if (this.imageManipulation.transform.rotate == 0) {
+      this.element.nativeElement.classList.remove('rotated');
     } else {
-      this.renderer.addClass(element, 'rotated');
+      this.element.nativeElement.classList.add('rotated');
     }
   }
 
   private setStyles(): void {
-    const imageManipulation = (window as any).imageManipulation;
-    if (!imageManipulation?.transform) return;
-
-    const element = this.elementRef.nativeElement;
-    const transformString = `rotate(${imageManipulation.transform.rotate || 0}deg)`;
-    
-    // Apply all vendor prefixes
-    const transformStyles = {
-      '-webkit-transform': transformString,
-      '-moz-transform': transformString,
-      '-o-transform': transformString,
-      '-ms-transform': transformString,
-      'transform': transformString
-    };
-
-    // Update the global transformation style object
-    Object.assign(imageManipulation.transform.style, transformStyles);
-
-    // Apply styles to element
-    Object.entries(transformStyles).forEach(([property, value]) => {
-      this.renderer.setStyle(element, property, value);
-    });
+    const transform = this.imageManipulation.transform;
+    const transformString = 'rotate(' + transform.rotate + 'deg)';
+    // Kept on the service as well: the magnifying glass turns with the image.
+    transform.style['transform'] = transformString;
+    this.element.nativeElement.style.transform = transformString;
   }
+}
 
-  private getCurrentDescId(): string {
-    return this.route.snapshot.paramMap.get('descId') || '';
+/** The height of an element's content in pixels, without padding and border (jQuery's .height()). */
+function contentHeight(element: HTMLElement): number {
+  const styles = getComputedStyle(element);
+  let height = parseFloat(styles.height) || 0;
+  if (styles.boxSizing === 'border-box') {
+    height -= (parseFloat(styles.paddingTop) || 0) + (parseFloat(styles.paddingBottom) || 0) +
+      (parseFloat(styles.borderTopWidth) || 0) + (parseFloat(styles.borderBottomWidth) || 0);
   }
-
-  public refreshImageSizing(): void {
-    const element = this.elementRef.nativeElement;
-    const image = element.children[0] as HTMLImageElement;
-    
-    if (image && image.complete) {
-      this.handleImageLoad(image, element);
-    }
-  }
+  return height;
 }

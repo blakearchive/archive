@@ -1,187 +1,199 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { ActivatedRoute } from '@angular/router';
+import { Subject } from 'rxjs';
+import { takeUntil } from 'rxjs/operators';
+import { ApplicationState, ApplicationStateService } from '../services/application-state.service';
 import { BlakeDataService } from '../services/blake-data.service';
 import { ObjectViewerService } from '../services/object-viewer.service';
+import { AutoHeightDirective } from '../directives/auto-height.directive';
+import { OvpImageDirective } from '../directives/ovp-image.directive';
+import { MagnifyImageDirective } from '../directives/magnify-image.directive';
+import { ToTopOnBroadcastDirective } from '../directives/to-top-on-broadcast.directive';
 import { TextTranscriptionComponent } from './text-transcription.component';
 
+// What counts as a swipe (the values of AngularJS's ngTouch).
+// The maximum vertical delta for a swipe should be less than 75px.
+const MAX_VERTICAL_DISTANCE = 75;
+// Vertical distance should not be more than a fraction of the horizontal distance.
+const MAX_VERTICAL_RATIO = 0.3;
+// At least a 30px lateral motion is necessary for a swipe.
+const MIN_HORIZONTAL_DISTANCE = 30;
+// The total distance in any direction before we make the call on swipe vs. scroll.
+const MOVE_BUFFER_RADIUS = 10;
+
+/**
+ * The selected object in the object viewer (AngularJS <regular-object-viewer>):
+ * its image, linked to the image file itself, with the diplomatic transcription
+ * beside it when that has been switched on, and the caption below. On a touch
+ * screen a swipe to the left or right moves to the next or previous object.
+ */
 @Component({
   selector: 'app-regular-object-viewer',
   standalone: true,
-  imports: [CommonModule, TextTranscriptionComponent],
-  template: `
-    <!-- regular object viewer -->
-    <div class="item col-xs-12 col-md-8 col-md-offset-2 active" 
-         [class.hidden]="isSupplementalMode() && hasSupplementalObjects()"
-         (swipeLeft)="changeToNextObject()"
-         (swipeRight)="changeToPreviousObject()">
-        
-        <div class="flex" [appAutoHeight]="270" breakpoint="992">
-            <a [href]="getImageUrl()" 
-               target="_blank" 
-               class="object-img-container" 
-               [class.hidden]="isTextView()" 
-               [appOvpImage]="getCurrentObject()?.desc_id">
-                <img [src]="getImageUrl()" 
-                     [appMagnifyImage]="true">
-            </a>
-            
-            <div class="reading-copy" 
-                 [class.hidden]="isImageView()"
-                 [appToTopOnBroadcast]="'change::selectedObject'">
-                <div class="reading-copy-inner">
-                    <app-text-transcription 
-                        [object]="getCurrentObject()">
-                    </app-text-transcription>
-                </div>
+  imports: [CommonModule, AutoHeightDirective, OvpImageDirective, MagnifyImageDirective, ToTopOnBroadcastDirective, TextTranscriptionComponent],
+  preserveWhitespaces: true,
+  template: `<!-- regular object viewer -->
+<div class="item col-xs-12 col-md-8 col-md-offset-2 active" [ngClass]="{hidden: state.supplemental && bds.object?.supplemental_objects?.length}" (touchstart)="swipeStart($event)" (touchmove)="swipeMove($event)" (touchend)="swipeEnd($event)" (touchcancel)="swipeCancel()">
+    <div class="flex" auto-height adjust="270" breakpoint="992">
+        <a href="/images/{{ bds.object?.dbi }}.{{state.dpiValue}}.jpg" target="_blank" class="object-img-container" [ngClass]="{hidden: state.view.scope == 'text'}" ovp-image>
+            <img [attr.src]="imageSrc()" magnify-image>
+        </a>
+        <div to-top-on-broadcast="change::selectedObject" class="reading-copy" [ngClass]="{hidden: state.view.scope == 'image'}">
+            <div class="reading-copy-inner">
+                <app-text-transcription [object]="bds.object"></app-text-transcription>
             </div>
         </div>
-        
-        <p class="object-subtitle">
-            <!-- Virtual work (not letters/shakespeare) -->
-            <span *ngIf="isVirtualWork() && !isLettersOrShakespeare()">
-                <span *ngIf="getCurrentObject()?.title">{{ getCurrentObject().title }}, </span>
-                <span class="object-no">
-                    Object {{ getCurrentObject()?.object_number }}, 
-                    {{ getCompDate() }}, 
-                    {{ getInstitution() }}, 
-                </span>
-            </span>
-            
-            <!-- Virtual work (letters/shakespeare) -->
-            <span *ngIf="isVirtualWork() && isLettersOrShakespeare()">
-                <span *ngIf="getCurrentObject()?.title">{{ getCurrentObject().title }}, </span>
-                <span class="object-no">{{ getCurrentObject()?.full_object_id }}, </span>
-            </span>
-            
-            <!-- Regular work without title -->
-            <span class="object-no" *ngIf="!isVirtualWork() && !getCurrentObject()?.title">
-                {{ getCurrentObject()?.full_object_id }}, 
-            </span>
-            
-            <!-- Regular work with title (not exhibit) -->
-            <span class="object-no" *ngIf="!isVirtualWork() && getCurrentObject()?.title && !isExhibit()">
-                {{ getCurrentObject().title }}, {{ getCurrentObject().full_object_id }}, 
-            </span>
-            
-            <!-- Regular work with title (exhibit) -->
-            <span class="object-no" *ngIf="!isVirtualWork() && getCurrentObject()?.title && isExhibit()">
-                {{ getCurrentObject().title }}
-            </span>
-            
-            <!-- Physical description (non-exhibit) -->
-            <span *ngIf="!isExhibit()">
-                {{ getPhysicalDescription() }} 
-            </span>
-            
-            <!-- Copyright link (non-exhibit) -->
-            <a *ngIf="!isExhibit()" 
-               style="color:#168bc1" 
-               (click)="openUseRestriction()">
-                &#169;
-            </a>
-        </p>
     </div>
-  `
+    <p class="object-subtitle">
+        <span *ngIf="bds.work?.virtual && bds.copy?.bad_id != 'letters' && bds.work?.virtual && bds.copy?.bad_id != 'shakespearewc'"><span>{{ bds.object?.title }}, </span><span class="object-no">Object {{ bds.object?.object_number }}, {{bds.object?.source?.objdescid?.compdate?.['#text']}}, {{bds.object?.source?.repository?.institution?.['#text']}}, </span></span>
+        <span *ngIf="bds.work?.virtual && bds.copy?.bad_id == 'letters' || bds.work?.virtual && bds.copy?.bad_id == 'shakespearewc'"><span>{{ bds.object?.title }}, </span><span class="object-no">{{ bds.object?.full_object_id }}, </span></span>
+        <span class="object-no" *ngIf="!bds.work?.virtual && !bds.object?.title">{{ bds.object?.full_object_id }}, </span>
+        <span class="object-no" *ngIf="!bds.work?.virtual && bds.object?.title && bds.work?.medium != 'exhibit'">{{bds.object?.title}}, {{ bds.object?.full_object_id }}, </span>
+        <span class="object-no" *ngIf="!bds.work?.virtual && bds.object?.title && bds.work?.medium == 'exhibit'">{{bds.object?.title}}</span>
+        <span *ngIf="bds.work?.medium != 'exhibit'">{{ bds.object?.physical_description?.objsize?.['#text'] }} </span>
+        <a *ngIf="bds.work?.medium != 'exhibit'" style="color:#168bc1" (click)="ovs.userestrictOpen(bds.copy,bds.object)">&#169;</a>
+    </p>
+</div>
+`
 })
-export class RegularObjectViewerComponent implements OnInit {
+export class RegularObjectViewerComponent implements OnInit, OnDestroy {
+  state: ApplicationState;
+
+  // The swipe in progress, if any.
+  private startCoords: { x: number, y: number } | null = null;
+  private lastPos: { x: number, y: number } | null = null;
+  private totalX = 0;
+  private totalY = 0;
+  private active = false;
+  private valid = false;
+
+  private destroy$ = new Subject<void>();
 
   constructor(
-    private route: ActivatedRoute,
-    private blakeDataService: BlakeDataService,
-    private objectViewerService: ObjectViewerService
-  ) {}
+    public bds: BlakeDataService,
+    public ovs: ObjectViewerService,
+    private appState: ApplicationStateService
+  ) {
+    this.state = this.appState.getCurrentState();
+  }
 
   ngOnInit(): void {
-    // Component initialization
+    this.appState.state$
+      .pipe(takeUntil(this.destroy$))
+      .subscribe(state => (this.state = state));
   }
 
-  getCurrentObject(): any {
-    return this.blakeDataService.blakeData.object;
+  ngOnDestroy(): void {
+    this.destroy$.next();
+    this.destroy$.complete();
   }
 
-  getCurrentWork(): any {
-    return this.blakeDataService.blakeData.work;
+  /** The image at the resolution chosen in the banner; none until an object is selected. */
+  imageSrc(): string | null {
+    const dbi = this.bds.object?.dbi;
+    return dbi !== undefined && dbi !== null ? '/images/' + dbi + '.' + this.state.dpiValue + '.jpg' : null;
   }
 
-  getCurrentCopy(): any {
-    return this.blakeDataService.blakeData.copy;
+  /*
+   * Swiping (AngularJS ng-swipe-left / ng-swipe-right, for touch only).
+   */
+  swipeStart(event: TouchEvent): void {
+    this.startCoords = this.getCoordinates(event);
+    this.active = true;
+    this.valid = true;
+    this.totalX = 0;
+    this.totalY = 0;
+    this.lastPos = this.startCoords;
   }
 
-  isSupplementalMode(): boolean {
-    const $rootScope = (window as any).$rootScope;
-    return $rootScope?.supplemental || false;
-  }
+  swipeMove(event: TouchEvent): void {
+    if (!this.active || !this.startCoords || !this.lastPos) {
+      return;
+    }
 
-  hasSupplementalObjects(): boolean {
-    return this.getCurrentObject()?.supplemental_objects?.length > 0;
-  }
+    // Android will send a touchcancel if it thinks we're starting to scroll.
+    // So when the total distance (+ or - or both) exceeds 10px in either direction,
+    // we either:
+    // - On totalX > totalY, we send preventDefault() and treat this as a swipe.
+    // - On totalY > totalX, we let the browser handle it as a scroll.
+    const coords = this.getCoordinates(event);
 
-  isTextView(): boolean {
-    const $rootScope = (window as any).$rootScope;
-    return $rootScope?.view?.scope === 'text';
-  }
+    this.totalX += Math.abs(coords.x - this.lastPos.x);
+    this.totalY += Math.abs(coords.y - this.lastPos.y);
 
-  isImageView(): boolean {
-    const $rootScope = (window as any).$rootScope;
-    return $rootScope?.view?.scope === 'image';
-  }
+    this.lastPos = coords;
 
-  isVirtualWork(): boolean {
-    return this.getCurrentWork()?.virtual || false;
-  }
+    if (this.totalX < MOVE_BUFFER_RADIUS && this.totalY < MOVE_BUFFER_RADIUS) {
+      return;
+    }
 
-  isLettersOrShakespeare(): boolean {
-    const copyBadId = this.getCurrentCopy()?.bad_id;
-    return copyBadId === 'letters' || copyBadId === 'shakespearewc';
-  }
-
-  isExhibit(): boolean {
-    return this.getCurrentWork()?.medium === 'exhibit';
-  }
-
-  getImageUrl(): string {
-    const dbi = this.getCurrentObject()?.dbi;
-    const dpiValue = this.getDpiValue();
-    return dbi ? `/images/${dbi}.${dpiValue}.jpg` : '';
-  }
-
-  getDpiValue(): string {
-    const $rootScope = (window as any).$rootScope;
-    return $rootScope?.dpivalue || '300';
-  }
-
-  getCompDate(): string {
-    return this.getCurrentObject()?.source?.objdescid?.compdate?.['#text'] || '';
-  }
-
-  getInstitution(): string {
-    return this.getCurrentObject()?.source?.repository?.institution?.['#text'] || '';
-  }
-
-  getPhysicalDescription(): string {
-    return this.getCurrentObject()?.physical_description?.objsize?.['#text'] || '';
-  }
-
-  changeToNextObject(): void {
-    const nextObject = this.objectViewerService.getNextObject();
-    if (nextObject) {
-      this.objectViewerService.changeObject(nextObject);
+    // One of totalX or totalY has exceeded the buffer, so decide on swipe vs. scroll.
+    if (this.totalY > this.totalX) {
+      // Allow native scrolling to take over.
+      this.active = false;
+      this.valid = false;
+    } else if (event.cancelable) {
+      // Prevent the browser from scrolling.
+      event.preventDefault();
     }
   }
 
-  changeToPreviousObject(): void {
-    const previousObject = this.objectViewerService.getPreviousObject();
-    if (previousObject) {
-      this.objectViewerService.changeObject(previousObject);
+  swipeEnd(event: TouchEvent): void {
+    if (!this.active) {
+      return;
+    }
+    this.active = false;
+
+    const coords = this.getCoordinates(event);
+
+    if (this.validSwipe(coords, -1)) {
+      // To the left: the next object.
+      this.change(this.ovs.getNextObject());
+    } else if (this.validSwipe(coords, 1)) {
+      // To the right: the previous one.
+      this.change(this.ovs.getPreviousObject());
     }
   }
 
-  openUseRestriction(): void {
-    const copy = this.getCurrentCopy();
-    const object = this.getCurrentObject();
-    if (this.objectViewerService.useRestrictOpen) {
-      this.objectViewerService.useRestrictOpen(copy, object);
+  swipeCancel(): void {
+    this.active = false;
+    this.valid = false;
+  }
+
+  private change(object: any): void {
+    if (object) {
+      this.ovs.changeObject(object);
     }
+  }
+
+  private getCoordinates(event: TouchEvent): { x: number, y: number } {
+    const touches = event.touches && event.touches.length ? event.touches : event.changedTouches;
+    const e = touches[0];
+
+    return {
+      x: e.clientX,
+      y: e.clientY
+    };
+  }
+
+  private validSwipe(coords: { x: number, y: number }, direction: number): boolean {
+    // Check that it's within the coordinates.
+    // Absolute vertical distance must be within tolerances.
+    // Horizontal distance, we take the current X - the starting X.
+    // This is negative for leftward swipes and positive for rightward swipes.
+    // After multiplying by the direction (-1 for left, +1 for right), legal swipes
+    // (ie. same direction as the directive wants) will have a positive delta and
+    // illegal ones a negative delta.
+    // Therefore this delta must be positive, and larger than the minimum.
+    if (!this.startCoords) {
+      return false;
+    }
+    const deltaY = Math.abs(coords.y - this.startCoords.y);
+    const deltaX = (coords.x - this.startCoords.x) * direction;
+    return this.valid && // Short circuit for already-invalidated swipes.
+      deltaY < MAX_VERTICAL_DISTANCE &&
+      deltaX > 0 &&
+      deltaX > MIN_HORIZONTAL_DISTANCE &&
+      deltaY / deltaX < MAX_VERTICAL_RATIO;
   }
 }

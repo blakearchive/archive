@@ -1,252 +1,337 @@
-import { Component, Input, Output, EventEmitter, OnInit } from '@angular/core';
+import { Component, Directive, ElementRef, EventEmitter, Input, OnChanges, OnDestroy, OnInit, Output } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { Subject } from 'rxjs';
+import { distinctUntilChanged, map, takeUntil } from 'rxjs/operators';
+import { ApplicationStateService } from '../services/application-state.service';
 import { BlakeDataService } from '../services/blake-data.service';
+import { WindowSizeService } from '../services/window-size.service';
+import { TooltipDirective } from '../directives/tooltip.directive';
+import { ShowMeDirective } from '../directives/show-me.directive';
+import { ToTopOnBroadcastDirective } from '../directives/to-top-on-broadcast.directive';
+import { TextTranscriptionComponent } from './text-transcription.component';
+import { IllustrationDescriptionComponent } from './illustration-description.component';
+import { EditorNotesComponent } from './editor-notes.component';
 
+/**
+ * Opens and closes a panel with Bootstrap's sliding animation, as
+ * angular-ui-bootstrap's `collapse` did for the body of an accordion group:
+ *
+ *   <div class="panel-collapse" [collapse]="!isOpen">
+ *
+ * Closed, the element has the class "collapse" and no height; open, "collapse
+ * in" and its natural height; in between, "collapsing" while the height
+ * changes (the stylesheet animates it).
+ */
+@Directive({
+  selector: '[collapse]',
+  standalone: true
+})
+export class CollapseDirective implements OnChanges, OnDestroy {
+  @Input() collapse = false;
+
+  private initialAnimSkip = true;
+  private cancelTransition: (() => void) | null = null;
+
+  constructor(private element: ElementRef<HTMLElement>) {}
+
+  ngOnChanges(): void {
+    if (this.collapse) {
+      this.doCollapse();
+    } else {
+      this.expand();
+    }
+  }
+
+  ngOnDestroy(): void {
+    this.cancelTransition?.();
+  }
+
+  private expand(): void {
+    const element = this.element.nativeElement;
+    if (this.initialAnimSkip) {
+      this.initialAnimSkip = false;
+      this.expandDone();
+    } else {
+      element.classList.remove('collapse');
+      element.classList.add('collapsing');
+      this.transition(element.scrollHeight + 'px', () => this.expandDone());
+    }
+  }
+
+  private expandDone(): void {
+    const element = this.element.nativeElement;
+    element.classList.remove('collapsing');
+    element.classList.add('collapse', 'in');
+    element.style.height = 'auto';
+  }
+
+  private doCollapse(): void {
+    const element = this.element.nativeElement;
+    if (this.initialAnimSkip) {
+      this.initialAnimSkip = false;
+      this.collapseDone();
+      element.style.height = '0px';
+    } else {
+      // CSS transitions don't work with height: auto, so we have to manually change the height to a specific value
+      element.style.height = element.scrollHeight + 'px';
+      // trigger reflow so a browser realizes that height was updated from auto to a specific value
+      void element.offsetWidth;
+
+      element.classList.remove('collapse', 'in');
+      element.classList.add('collapsing');
+
+      this.transition('0px', () => this.collapseDone());
+    }
+  }
+
+  private collapseDone(): void {
+    const element = this.element.nativeElement;
+    element.classList.remove('collapsing');
+    element.classList.add('collapse');
+  }
+
+  /** Sets the height the element is to slide to and calls done() when it has arrived. */
+  private transition(height: string, done: () => void): void {
+    const element = this.element.nativeElement;
+    let finished = false;
+
+    this.cancelTransition?.();
+
+    const finish = (run: boolean) => {
+      if (finished) {
+        return;
+      }
+      finished = true;
+      element.removeEventListener('transitionend', onEnd);
+      clearTimeout(start);
+      clearTimeout(fallback);
+      if (this.cancelTransition === cancel) {
+        this.cancelTransition = null;
+      }
+      if (run) {
+        done();
+      }
+    };
+    const onEnd = (event: Event) => {
+      if (event.target === element) {
+        finish(true);
+      }
+    };
+    const cancel = () => finish(false);
+
+    element.addEventListener('transitionend', onEnd);
+    const start = setTimeout(() => (element.style.height = height));
+    // Nothing slides when the height is already there (or the panel cannot be
+    // seen), and then no end is announced: finish once the animation would be over.
+    const fallback = setTimeout(() => finish(true), 500);
+
+    this.cancelTransition = cancel;
+  }
+}
+
+/**
+ * Makes <accordion> and <accordion-heading> known to Angular so that templates
+ * can keep the elements angular-ui-bootstrap left in the page (the stylesheet
+ * addresses the accordion by its id). They do nothing themselves: a component
+ * that shows an accordion renders the panels and opens and closes them.
+ */
+@Directive({
+  selector: 'accordion, accordion-heading',
+  standalone: true
+})
+export class AccordionElementDirective {}
+
+/**
+ * The tray at the left of the object viewer with the selected object's
+ * diplomatic transcription, illustration description and editors' notes, one
+ * open at a time (AngularJS <info-tray>).
+ *
+ *   <app-info-tray (toggle)="toggleTray()"></app-info-tray>
+ *
+ * (toggle) is announced when "Open/Close Tray" is clicked; the copy page slides
+ * the tray in and out.
+ */
 @Component({
   selector: 'app-info-tray',
   standalone: true,
-  imports: [CommonModule],
-  template: `
-    <div class="info-tray-container" [class.open]="isOpen" [style.height.px]="adjustHeight">
-      <div class="tray-header">
-        <button 
-          type="button" 
-          class="btn btn-toggle tray-toggle"
-          (click)="onToggle()"
-          [attr.aria-expanded]="isOpen"
-        >
-          <span class="toggle-icon" [class.rotated]="isOpen">▼</span>
-          {{ isOpen ? 'Hide Info' : 'Show Info' }}
-        </button>
-      </div>
-      
-      <div class="tray-content" *ngIf="isOpen">
-        <!-- Copy Information -->
-        <div class="info-section" *ngIf="copyData">
-          <h3>Copy Information</h3>
-          <div class="copy-details">
-            <div class="info-item" *ngIf="copyData.archive_copy_id">
-              <label>Archive Copy ID:</label>
-              <span>{{ copyData.archive_copy_id }}</span>
-            </div>
-            
-            <div class="info-item" *ngIf="copyData.header?.filedesc?.titlestmt?.title">
-              <label>Title:</label>
-              <span>{{ copyData.header.filedesc.titlestmt.title['@reg'] || copyData.header.filedesc.titlestmt.title }}</span>
-            </div>
-            
-            <div class="info-item" *ngIf="copyData.virtual !== undefined">
-              <label>Virtual Copy:</label>
-              <span>{{ copyData.virtual ? 'Yes' : 'No' }}</span>
-            </div>
-          </div>
-        </div>
-        
-        <!-- Object Information -->
-        <div class="info-section" *ngIf="objectData">
-          <h3>Object Information</h3>
-          <div class="object-details">
-            <div class="info-item">
-              <label>Object ID:</label>
-              <span>{{ objectData.desc_id }}</span>
-            </div>
-            
-            <div class="info-item" *ngIf="objectData.object_group">
-              <label>Object Group:</label>
-              <span>{{ objectData.object_group }}</span>
-            </div>
-            
-            <div class="info-item" *ngIf="objectData.supplemental">
-              <label>Supplemental:</label>
-              <span>{{ objectData.supplemental }}</span>
-            </div>
-          </div>
-        </div>
-        
-        <!-- Use Restrictions -->
-        <div class="info-section" *ngIf="getUseRestrictions()">
-          <h3>Use Restrictions</h3>
-          <div class="use-restrictions">
-            <p>{{ getUseRestrictions() }}</p>
-          </div>
-        </div>
-        
-        <!-- Source Information -->
-        <div class="info-section" *ngIf="hasSourceInfo()">
-          <h3>Source</h3>
-          <div class="source-info">
-            <div *ngFor="let item of getSourceInfo() | keyvalue" class="source-item">
-              <label>{{ item.key | titlecase }}:</label>
-              <span>{{ item.value }}</span>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  `,
-  styles: [`
-    .info-tray-container {
-      position: fixed;
-      top: 0;
-      right: 0;
-      width: 350px;
-      background: rgba(44, 62, 80, 0.95);
-      color: white;
-      z-index: 1000;
-      border-left: 2px solid #3498db;
-      transform: translateX(100%);
-      transition: transform 0.3s ease-in-out;
-      max-height: 100vh;
-      overflow-y: auto;
-    }
-    
-    .info-tray-container.open {
-      transform: translateX(0);
-    }
-    
-    .tray-header {
-      padding: 15px;
-      background: rgba(52, 73, 94, 0.9);
-      border-bottom: 1px solid #34495e;
-    }
-    
-    .tray-toggle {
-      background: #3498db;
-      color: white;
-      border: none;
-      padding: 10px 15px;
-      border-radius: 4px;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      font-size: 14px;
-      transition: background-color 0.2s;
-      width: 100%;
-      justify-content: center;
-    }
-    
-    .tray-toggle:hover {
-      background: #2980b9;
-    }
-    
-    .toggle-icon {
-      transition: transform 0.3s;
-      font-size: 12px;
-    }
-    
-    .toggle-icon.rotated {
-      transform: rotate(180deg);
-    }
-    
-    .tray-content {
-      padding: 20px;
-      animation: slideDown 0.3s ease-out;
-    }
-    
-    @keyframes slideDown {
-      from { opacity: 0; transform: translateY(-10px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-    
-    .info-section {
-      margin-bottom: 25px;
-      padding-bottom: 20px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-    }
-    
-    .info-section:last-child {
-      border-bottom: none;
-      margin-bottom: 0;
-    }
-    
-    .info-section h3 {
-      margin: 0 0 15px 0;
-      font-size: 16px;
-      color: #3498db;
-      font-weight: 600;
-    }
-    
-    .info-item {
-      display: flex;
-      flex-direction: column;
-      margin-bottom: 10px;
-      gap: 4px;
-    }
-    
-    .info-item label {
-      font-weight: 600;
-      font-size: 12px;
-      color: #bdc3c7;
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
-    }
-    
-    .info-item span {
-      font-size: 14px;
-      line-height: 1.4;
-      word-wrap: break-word;
-    }
-    
-    .source-item {
-      margin-bottom: 8px;
-    }
-    
-    .use-restrictions p {
-      font-size: 13px;
-      line-height: 1.5;
-      color: #f39c12;
-      background: rgba(243, 156, 18, 0.1);
-      padding: 10px;
-      border-radius: 4px;
-      margin: 0;
-    }
-    
-    .copy-details,
-    .object-details,
-    .source-info {
-      background: rgba(255, 255, 255, 0.03);
-      padding: 15px;
-      border-radius: 6px;
-    }
-  `]
-})
-export class InfoTrayComponent implements OnInit {
-  @Input() isOpen: boolean = false;
-  @Input() adjustHeight: number = 134;
-  @Output() toggle = new EventEmitter<void>();
-  
-  copyData: any = null;
-  objectData: any = null;
+  imports: [
+    CommonModule,
+    TooltipDirective,
+    ShowMeDirective,
+    ToTopOnBroadcastDirective,
+    CollapseDirective,
+    AccordionElementDirective,
+    TextTranscriptionComponent,
+    IllustrationDescriptionComponent,
+    EditorNotesComponent
+  ],
+  preserveWhitespaces: true,
+  template: `<div id="object-detail-tray" [style.min-height]="trayHeight">
+    <div tooltip-placement="right" tooltip="Diplomatic Transcription, Illustration Description, Editors' Notes" class="tray-toggle" (click)="toggle.emit()">Open/Close Tray</div>
+    <div id="object-detail-tray-inner" to-top-on-broadcast="change::selectedObject" target=".panel-body">
 
-  constructor(private blakeDataService: BlakeDataService) {}
+        <accordion close-others="true" id="object-detail-tray-accordion"><div class="panel-group">
+            <div class="panel panel-default" id="textual-transcription">
+  <div class="panel-heading">
+    <h4 class="panel-title">
+      <a href="" class="accordion-toggle" (click)="toggleOpen('text', $event)">
+                        Diplomatic Transcription
+                        <a show-me="text" [object]="bds.object" copy-bad="{{bds.copy?.bad_id}}" class="new-window" title="New Window">New Window</a>
+                    </a>
+    </h4>
+  </div>
+  <div class="panel-collapse" [collapse]="!open.text">
+	  <div class="panel-body">
+                <div [style.max-height]="trayBodyHeight">
+                    <accordion-heading></accordion-heading>
+                    <app-text-transcription [object]="bds.object"></app-text-transcription>
+                </div>
+            </div>
+  </div>
+</div>
+
+            <div class="panel panel-default" id="illustration-description">
+  <div class="panel-heading">
+    <h4 class="panel-title">
+      <a href="" class="accordion-toggle" (click)="toggleOpen('desc', $event)">
+                      Illustration Description
+                      <a show-me="desc" [object]="bds.object" copy-bad="{{bds.copy?.bad_id}}" class="new-window" title="New Window">New Window</a>
+                  </a>
+    </h4>
+  </div>
+  <div class="panel-collapse" [collapse]="!open.desc">
+	  <div class="panel-body">
+              <div [style.max-height]="trayBodyHeight">
+                  <accordion-heading></accordion-heading>
+
+                  <app-illustration-description [object]="bds.object"></app-illustration-description>
+              </div>
+            </div>
+  </div>
+</div>
+
+            <div class="panel panel-default" id="editors-notes">
+  <div class="panel-heading">
+    <h4 class="panel-title">
+      <a href="" class="accordion-toggle" (click)="toggleOpen('notes', $event)">
+                      Editors’ Notes
+                      <a show-me="note" [object]="bds.object" copy-bad="{{bds.copy?.bad_id}}" class="new-window" title="New Window">New Window</a>
+                  </a>
+    </h4>
+  </div>
+  <div class="panel-collapse" [collapse]="!open.notes">
+	  <div class="panel-body">
+              <div [style.max-height]="trayBodyHeight">
+                  <accordion-heading></accordion-heading>
+
+                  <app-editor-notes [object]="bds.object"></app-editor-notes>
+              </div>
+            </div>
+  </div>
+</div>
+
+        </div></accordion>
+
+      </div>
+</div>
+`
+})
+export class InfoTrayComponent implements OnInit, OnDestroy {
+  /** "Open/Close Tray" was clicked. */
+  @Output() toggle = new EventEmitter<void>();
+
+  firstLine = 1;
+  panelAdjust = 55;
+  scrollBarHeight = 15;
+  adjustHeight = 136;
+  panelCount = 3;
+
+  trayPixels = 0;
+  /** The least height of the tray: the window less the banner and the tools. */
+  trayHeight: string | number = 0;
+  /** The most one panel's content may take before it scrolls. */
+  trayBodyHeight = '';
+
+  // Which panel of the accordion is open (never more than one).
+  open: { [panel: string]: boolean } = {
+    'text': false,
+    'desc': false,
+    'notes': false,
+    'meta': false,
+    'tei': false
+  };
+
+  private destroy$ = new Subject<void>();
+
+  constructor(
+    public bds: BlakeDataService,
+    private appState: ApplicationStateService,
+    private windowSize: WindowSizeService
+  ) {
+    this.resize();
+  }
 
   ngOnInit(): void {
-    // Get current copy and object data
-    this.copyData = this.blakeDataService.getCurrentCopy();
-    this.objectData = this.blakeDataService.getCurrentObject();
+    // The tray is shorter beside a comparison than beside a single object.
+    this.appState.state$
+      .pipe(
+        map(state => state.view.mode),
+        distinctUntilChanged(),
+        takeUntil(this.destroy$)
+      )
+      .subscribe(mode => {
+        const adjust = mode == 'object' ? 0 : 50;
+        this.resize(adjust);
+      });
+
+    this.appState.on('resize::resize')
+      .pipe(takeUntil(this.destroy$))
+      .subscribe(() => this.resize());
+
+    this.appState.on<boolean>('copyCtrl::toggleTools')
+      .pipe(takeUntil(this.destroy$))
+      .subscribe(tools => {
+        if (tools) {
+          this.resize();
+        } else {
+          this.resize(-47);
+        }
+      });
   }
 
-  onToggle(): void {
-    this.toggle.emit();
+  ngOnDestroy(): void {
+    this.destroy$.next();
+    this.destroy$.complete();
   }
 
-  getUseRestrictions(): string | null {
-    if (this.copyData?.header?.userestrict?.['#text']) {
-      return this.copyData.header.userestrict['#text'];
+  resize(adjust?: number): void {
+    if (this.appState.getCurrentState().view.mode == 'compare' && adjust === undefined) {
+      adjust = 50;
     }
-    if (this.objectData?.header?.userestrict?.['#text']) {
-      return this.objectData.header.userestrict['#text'];
+    const adjusted = adjust !== undefined ? this.adjustHeight - adjust : this.adjustHeight;
+    this.trayPixels = this.windowSize.height - adjusted;
+    if (this.windowSize.width <= 992) {
+      this.trayHeight = 0;
+    } else {
+      this.trayHeight = this.trayPixels + 'px';
     }
-    return null;
+    this.panelCount = 3;
+    this.trayBodyHeight = (this.trayPixels - this.scrollBarHeight - (this.panelCount * this.panelAdjust)) + 'px';
   }
 
-  hasSourceInfo(): boolean {
-    const source = this.copyData?.source || this.objectData?.source;
-    return source && Object.keys(source).length > 0;
-  }
+  /**
+   * Opens a panel, closing whichever was open, or closes it if it is the open
+   * one. The heading is a link with nowhere to go; the "New Window" link
+   * inside it opens its window and, as on the AngularJS site, toggles the
+   * panel as well.
+   */
+  toggleOpen(panel: string, event: Event): void {
+    event.preventDefault();
 
-  getSourceInfo(): any {
-    return this.copyData?.source || this.objectData?.source || {};
+    const isOpen = !this.open[panel];
+    if (isOpen) {
+      Object.keys(this.open).forEach(other => (this.open[other] = false));
+    }
+    this.open[panel] = isOpen;
   }
 }
