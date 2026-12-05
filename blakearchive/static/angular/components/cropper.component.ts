@@ -98,7 +98,11 @@ export class CropperComponent implements OnInit, OnDestroy {
    */
   init(): void {
     const Cropper = (window as any).Cropper;
-    if (this.cropper || !Cropper) {
+    if (this.cropper) {
+      return;
+    }
+    if (!Cropper) {
+      console.error('Cropper.js is not loaded (see html/lightbox.html): the image cannot be cropped.');
       return;
     }
 
