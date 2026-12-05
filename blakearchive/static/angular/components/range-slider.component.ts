@@ -27,7 +27,7 @@ import {
 @Component({
   selector: '[range-slider]',
   standalone: true,
-  template: `<div class="ngrs-runner"><div class="ngrs-handle ngrs-handle-min" [class.ngrs-down]="down === 0" [class.ngrs-over]="over === 0" [style.left]="handlePos[0]" [style.display]="pinHandle === 'min' ? 'none' : 'block'" [style.z-index]="handleZ[0]" (mousedown)="grab(0, $event)" (touchstart)="grab(0, $event)" (mouseover)="over = 0" (mouseout)="out(0)"><i></i></div><div class="ngrs-handle ngrs-handle-max" [class.ngrs-down]="down === 1" [class.ngrs-over]="over === 1" [style.left]="handlePos[1]" [style.display]="pinHandle === 'max' ? 'none' : 'block'" [style.z-index]="handleZ[1]" (mousedown)="grab(1, $event)" (touchstart)="grab(1, $event)" (mouseover)="over = 1" (mouseout)="out(1)"><i></i></div><div class="ngrs-join" [style.left]="joinPos[0]" [style.right]="joinPos[1]"></div></div><div class="ngrs-value-runner" [class.ngrs-attached-handles]="attached"><div class="ngrs-value ngrs-value-min" [class.ng-hide]="!values" [style.display]="values ? null : 'none'" [style.left]="attached ? handlePos[0] : null"><div>{{filteredModelMin}}</div></div><div class="ngrs-value ngrs-value-max" [class.ng-hide]="!values" [style.display]="values ? null : 'none'" [style.left]="attached ? handlePos[1] : null" [style.right]="attached ? 'auto' : null"><div>{{filteredModelMax}}</div></div></div>`
+  template: `<div class="ngrs-runner"><div class="ngrs-handle ngrs-handle-min" [class.ngrs-down]="down === 0" [class.ngrs-over]="over === 0" [style.left]="handlePos[0]" [style.display]="handleDisplay(0)" [style.z-index]="handleZ[0]" (mousedown)="grab(0, $event)" (touchstart)="grab(0, $event)" (mouseover)="over = 0" (mouseout)="out(0)"><i></i></div><div class="ngrs-handle ngrs-handle-max" [class.ngrs-down]="down === 1" [class.ngrs-over]="over === 1" [style.left]="handlePos[1]" [style.display]="handleDisplay(1)" [style.z-index]="handleZ[1]" (mousedown)="grab(1, $event)" (touchstart)="grab(1, $event)" (mouseover)="over = 1" (mouseout)="out(1)"><i></i></div><div class="ngrs-join" [style.left]="joinPos[0]" [style.right]="joinPos[1]"></div></div><div class="ngrs-value-runner" [class.ngrs-attached-handles]="attached"><div class="ngrs-value ngrs-value-min" [class.ng-hide]="!values" [style.display]="values ? null : 'none'" [style.left]="attached ? handlePos[0] : null"><div>{{filteredModelMin}}</div></div><div class="ngrs-value ngrs-value-max" [class.ng-hide]="!values" [style.display]="values ? null : 'none'" [style.left]="attached ? handlePos[1] : null" [style.right]="attached ? 'auto' : null"><div>{{filteredModelMax}}</div></div></div>`
 })
 export class RangeSliderComponent implements OnChanges, OnDestroy {
   @HostBinding('class.ngrs-range-slider') readonly sliderClass = true;
@@ -175,6 +175,17 @@ export class RangeSliderComponent implements OnChanges, OnDestroy {
     } else {
       this.modelMax = value;
     }
+  }
+
+  /**
+   * The library set the handles' display only when the pin-handle attribute
+   * was there: none for the pinned handle, block for the others.
+   */
+  handleDisplay(index: number): string | null {
+    if (this.pinHandle === undefined || this.pinHandle === null) {
+      return null;
+    }
+    return this.pinHandle === (index === 0 ? 'min' : 'max') ? 'none' : 'block';
   }
 
   out(index: number): void {

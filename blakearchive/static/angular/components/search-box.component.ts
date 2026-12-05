@@ -17,7 +17,7 @@ import { ImageTagsComponent } from './image-tags.component';
   template: `
     <form class="navbar-form" role="search" (ngSubmit)="s.loadSearchPage()">
     <div class="input-group">
-      <input [tooltip]="searchTooltip" tooltip-placement="bottom" [(ngModel)]="s.searchConfig.searchString" name="searchString" type="text" class="form-control black-tooltip-arrow" placeholder="Search" (click)="s.searchConfig.searchString = null">
+      <input tooltip="Search titles, transcriptions, illustration descriptions, image tags, editors' notes, copy/set/receipt/work in preview information, and work information" tooltip-placement="bottom" [(ngModel)]="s.searchConfig.searchString" [ngModelOptions]="{standalone: true}" type="text" class="form-control black-tooltip-arrow" placeholder="Search" (click)="s.searchConfig.searchString = null">
 
       <span class="input-group-btn">
         <button class="btn btn-default" type="submit"><span class="glyphicon glyphicon-search" aria-hidden="true"></span></button>
@@ -28,7 +28,5 @@ import { ImageTagsComponent } from './image-tags.component';
   `
 })
 export class SearchBoxComponent {
-  searchTooltip: string = "Search titles, transcriptions, illustration descriptions, image tags, editors' notes, copy/set/receipt/work in preview information, and work information";
-
   constructor(public s: SearchService) {}
 }

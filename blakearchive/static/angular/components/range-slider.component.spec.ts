@@ -12,6 +12,16 @@ class HostComponent {
   changes: number[] = [];
 }
 
+@Component({
+  standalone: true,
+  imports: [RangeSliderComponent],
+  template: `<div range-slider min="1772" max="1827" show-values="true" [(modelMin)]="min" [(modelMax)]="max"></div>`
+})
+class TwoHandleHostComponent {
+  min = 1772;
+  max = 1827;
+}
+
 describe('RangeSliderComponent', () => {
   function render() {
     const fixture = TestBed.createComponent(HostComponent);
@@ -70,5 +80,14 @@ describe('RangeSliderComponent', () => {
     fixture.componentInstance.value = 150;
     fixture.detectChanges();
     expect((slider.querySelector('.ngrs-handle-max') as HTMLElement).style.left).toBe('75%');
+  });
+
+  it('without pin-handle leaves the handles without an inline display, as the library did', () => {
+    const fixture = TestBed.createComponent(TwoHandleHostComponent);
+    fixture.detectChanges();
+    const slider = fixture.nativeElement.querySelector('[range-slider]') as HTMLElement;
+    const handles = Array.from(slider.querySelectorAll('.ngrs-handle')) as HTMLElement[];
+    expect(handles.map(h => h.style.display)).toEqual(['', '']);
+    expect(handles.map(h => h.style.left)).toEqual(['0%', '100%']);
   });
 });
