@@ -1,26 +1,27 @@
-import { Component, Input, OnInit } from '@angular/core';
+import { Component, Input } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { MarkdownPipe } from '../pipes/markdown.pipe';
+import { isCopy } from './all-known-copies.component';
 
+/** "All Known Related Items" under a work page (AngularJS <all-known-related-items>). */
 @Component({
   selector: 'app-all-known-related-items',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, MarkdownPipe],
+  // The AngularJS directive replaced its element, so there was no wrapper.
+  host: { style: 'display: contents' },
   template: `
     <div class="section-group">
         <h3 style="font-weight:bold;">All Known Related Items</h3>
         <div class="row">
             <div class="col-xs-12">
                 <div class="related-flex">
-                    <div class="related-item" *ngFor="let item of getFilteredRelatedItems(); trackBy: trackByIndex">
-                        <span *ngIf="item.link">
-                            <a [href]="item.link" 
-                               [innerHTML]="processMarkdown(item.displayTitle?.trim())"></a>
-                        </span>
-                        <span *ngIf="!item.link && item.displayTitle" 
-                              style="font-weight:bold;" 
-                              [innerHTML]="processMarkdown(item.displayTitle?.trim())"></span>
-                        <span *ngFor="let info of getInfo(item.info); trackBy: trackByIndex" 
-                              [innerHTML]="processMarkdown(info?.trim())"></span>
+                    <div class="related-item" *ngFor="let copy of items">
+                    <span *ngIf="copy.link">
+                        <a href="{{ copy.link }}" [innerHTML]="copy.displayTitle?.trim() | markdown"></a>
+                    </span>
+                        <span style="font-weight:bold;" *ngIf="!copy.link && copy.displayTitle" [innerHTML]="copy.displayTitle.trim() | markdown"></span>
+                        <span *ngFor="let info of getInfo(copy.info)" [innerHTML]="info.trim() | markdown"></span>
                     </div>
                 </div>
             </div>
@@ -28,36 +29,14 @@ import { CommonModule } from '@angular/common';
     </div>
   `
 })
-export class AllKnownRelatedItemsComponent implements OnInit {
+export class AllKnownRelatedItemsComponent {
   @Input() work: any;
 
-  constructor() {}
-
-  ngOnInit(): void {
-    // Component initialization
+  get items(): any[] {
+    return (this.work?.related_works || []).filter((item: any) => !isCopy(item));
   }
 
   getInfo(info: string): string[] {
-    if (!info) return [];
-    return info.split('<br />');
-  }
-
-  getFilteredRelatedItems(): any[] {
-    if (!this.work?.related_works) return [];
-    return this.work.related_works.filter((item: any) => item.type !== 'copy');
-  }
-
-  processMarkdown(text: string): string {
-    if (!text) return '';
-    
-    // Basic markdown processing - can be enhanced with a proper markdown pipe
-    return text
-      .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
-      .replace(/\*(.*?)\*/g, '<em>$1</em>')
-      .replace(/\[(.*?)\]\((.*?)\)/g, '<a href="$2">$1</a>');
-  }
-
-  trackByIndex(index: number, item: any): number {
-    return index;
+    return info ? info.split('<br />') : [];
   }
 }

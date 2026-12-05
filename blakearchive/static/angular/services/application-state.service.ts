@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { BehaviorSubject, Observable, Subject, asapScheduler } from 'rxjs';
+import { BehaviorSubject, Observable, Subject, asapScheduler, fromEvent } from 'rxjs';
 import { distinctUntilChanged, map, observeOn } from 'rxjs/operators';
 
 export interface ViewState {
@@ -42,6 +42,35 @@ export interface ApplicationState {
   
   // Cart state
   cartItems: any[];
+
+  // The rest of what the AngularJS app kept on $rootScope, under the names it
+  // used there. Pages read these from the state and set them with updateState().
+  showOverlayCompareCopyInfo?: boolean;      // copy information of the compared copy (reading view)
+  showOverlayCopyInfoForPreview?: boolean;   // copy information on a work-in-preview page
+  activeapparatus?: string;                  // reading view: which apparatus is open
+  truesize?: boolean;                        // reading view: images at true size
+  descIDFromCompare?: string;                // object taken over from Compare into reading view
+  descIdFromReadingCompare?: string;         // object taken over from reading view's "compare with"
+  activeId?: any;
+  selectedTab?: string;                      // copy page: the open tab, e.g. '#objects-in-copy'
+  thumbsliderwidth?: any;                    // exhibition / preview layout values
+  thumbslidermarginleft?: any;
+  galleriesMarginLeft?: any;
+  buttonsleft?: any;
+  borderleftwidth?: any;
+  states?: { activeItem?: any };
+  onWorkPage?: boolean;
+  doneSettingPreview?: boolean;
+  mycontrast?: any;
+  mycontrastForMenu?: any;
+  hover?: boolean;
+  croppedImage?: any;                        // lightbox
+  alerts?: any[];
+  items?: any[];
+  selectedExhibit?: any;
+
+  // Anything else a page needs to share.
+  [key: string]: any;
 }
 
 const initialState: ApplicationState = {
@@ -141,6 +170,17 @@ export class ApplicationStateService {
     // Also dispatch as custom events for legacy compatibility during transition
     const event = new CustomEvent(type, { detail: payload });
     window.dispatchEvent(event);
+  }
+
+  /**
+   * The payloads of one kind of event, wherever it was sent from: emitEvent()
+   * here, or a CustomEvent dispatched on window. This is the AngularJS
+   * $rootScope.$broadcast(name, payload) / $scope.$on(name, ...) pair:
+   *
+   *   this.appState.on('change::selectedObject').pipe(takeUntil(this.destroy$)).subscribe(...)
+   */
+  on<T = any>(type: string): Observable<T> {
+    return fromEvent<CustomEvent>(window, type).pipe(map(event => event.detail as T));
   }
 
   // Specific state selectors and updaters

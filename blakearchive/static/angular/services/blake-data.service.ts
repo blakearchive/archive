@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { Observable, combineLatest, of } from 'rxjs';
+import { Router } from '@angular/router';
+import { Observable, ReplaySubject, combineLatest, of } from 'rxjs';
 import { map, catchError, tap, switchMap } from 'rxjs/operators';
 import { BlakeObjectService } from './blake-object.service';
 import { BlakeCopyService } from './blake-copy.service';
@@ -11,6 +12,7 @@ import { BlakeExhibitImageService } from './blake-exhibit-image.service';
 import { BlakeExhibitCaptionService } from './blake-exhibit-caption.service';
 import { BlakePreviewService } from './blake-preview.service';
 import { BlakePreviewImageService } from './blake-preview-image.service';
+import { ApplicationStateService } from './application-state.service';
 
 export interface SearchConfig {
   searchTitle?: boolean;
@@ -77,7 +79,9 @@ export class BlakeDataService {
     private blakeExhibitImageService: BlakeExhibitImageService,
     private blakeExhibitCaptionService: BlakeExhibitCaptionService,
     private blakePreviewService: BlakePreviewService,
-    private blakePreviewImageService: BlakePreviewImageService
+    private blakePreviewImageService: BlakePreviewImageService,
+    private router: Router,
+    private appState: ApplicationStateService
   ) {
     // Get directory prefix from global or assume empty
     this.directoryPrefix = (window as any).directoryPrefix || '';
@@ -409,47 +413,99 @@ export class BlakeDataService {
     );
   }
 
+  // The selected work, copy, object and so on, readable as the AngularJS service
+  // exposed them (bds.work, bds.copyObjects, ...). They are the fields of blakeData.
+  get featured(): any { return this.blakeData.featured; }
+  set featured(value: any) { this.blakeData.featured = value; }
+  get work(): any { return this.blakeData.work; }
+  set work(value: any) { this.blakeData.work = value; }
+  get workCopies(): any[] { return this.blakeData.workCopies; }
+  set workCopies(value: any[]) { this.blakeData.workCopies = value; }
+  get copy(): any { return this.blakeData.copy; }
+  set copy(value: any) { this.blakeData.copy = value; }
+  get copyObjects(): any[] { return this.blakeData.copyObjects; }
+  set copyObjects(value: any[]) { this.blakeData.copyObjects = value; }
+  get object(): any { return this.blakeData.object; }
+  set object(value: any) { this.blakeData.object = value; }
+  get fragment_pairs(): any[] { return this.blakeData.fragment_pairs; }
+  set fragment_pairs(value: any[]) { this.blakeData.fragment_pairs = value; }
+  get exhibit(): any { return this.blakeData.exhibit; }
+  set exhibit(value: any) { this.blakeData.exhibit = value; }
+  get preview(): any { return this.blakeData.preview; }
+  set preview(value: any) { this.blakeData.preview = value; }
+
   // State management methods
+  //
+  // Each of these starts its work as soon as it is called and returns the
+  // outcome, like the promises the AngularJS service returned: a caller may
+  // subscribe to know when it is done, or call it and move on
+  // (bds.changeObject(obj)). When two calls of one kind overlap, only the latest
+  // sets the selection, so a slow answer cannot replace a newer choice.
+
+  private workRequest = 0;
+  private copyRequest = 0;
+  private objectRequest = 0;
+  private exhibitRequest = 0;
+  private previewRequest = 0;
+
+  /** The copy changeCopy() has loaded and is about to put in the address bar. */
+  private copyLoadedByChangeCopy: string | null = null;
+
+  private start<T>(work: Observable<T>): Observable<T> {
+    const outcome = new ReplaySubject<T>(1);
+    work.subscribe(outcome);
+    return outcome.asObservable();
+  }
+
   setSelectedWork(workId: string): Observable<void> {
-    return combineLatest([
+    const request = ++this.workRequest;
+
+    return this.start(combineLatest([
       this.getWork(workId),
       this.getCopiesForWork(workId)
     ]).pipe(
       switchMap(([work, copies]) => {
+        if (request !== this.workRequest) {
+          return of(void 0);
+        }
+
         this.blakeData.work = work;
         this.blakeData.workCopies = copies;
 
-        // setRelatedWorkObjectLinks() returns a cold Observable; compose it into
-        // the stream so it actually runs (and completes) before we finish.
         return this.setRelatedWorkObjectLinks().pipe(
           switchMap(() => {
-            if (work.virtual !== true) {
+            if (work.virtual !== true || request !== this.workRequest) {
               return of(void 0);
             }
 
-            // Virtual works need their objects fetched and renumbered. This must
-            // be part of the stream so callers don't see workCopies mid-transform.
-            return this.getObjectsForCopy(this.blakeData.workCopies[0].bad_id).pipe(
+            // A virtual work (a group such as the letters) has one "copy" holding
+            // all its objects; those objects are what the work page lists.
+            if (!copies || !copies[0]) {
+              return of(void 0);
+            }
+
+            return this.getObjectsForCopy(copies[0].bad_id).pipe(
               tap(data => {
-                this.blakeData.workCopies = data;
+                if (request !== this.workRequest) {
+                  return;
+                }
 
                 if (work.bad_id === 'letters' || work.bad_id === 'shakespearewc') {
+                  // One entry for each group of objects (each letter).
                   const objectGroup: any = {};
                   const objectArray: any[] = [];
 
-                  this.blakeData.workCopies.forEach((obj: any) => {
-                    if (!objectGroup[obj.object_group]) {
+                  data.forEach((obj: any) => {
+                    if (objectGroup[obj.object_group] === undefined) {
                       objectGroup[obj.object_group] = obj;
                     }
                   });
 
-                  Object.values(objectGroup).forEach(v => {
-                    objectArray.push(v);
-                  });
+                  Object.keys(objectGroup).forEach(key => objectArray.push(objectGroup[key]));
 
                   this.blakeData.workCopies = objectArray;
                 } else {
-                  this.blakeData.workCopies = this.numberVirtualWorkObjects(this.blakeData.workCopies);
+                  this.blakeData.workCopies = this.numberVirtualWorkObjects(data);
                 }
               }),
               map(() => void 0)
@@ -458,75 +514,94 @@ export class BlakeDataService {
         );
       }),
       map(() => void 0)
-    );
+    ));
   }
 
+  /**
+   * Related works that are single objects are stored by the object's id; turn
+   * each into a link to that object in its copy. A link whose object is not in
+   * the database is left as it is, and a failure here never holds up the work.
+   */
   setRelatedWorkObjectLinks(): Observable<void> {
-    if (this.blakeData.work.related_works) {
-      const relatedWorkObjects = this.blakeData.work.related_works.filter((obj: any) => 
-        obj.type === 'object' && obj.link
-      );
-      
-      if (relatedWorkObjects.length > 0) {
-        const objectIds = relatedWorkObjects.map((obj: any) => obj.link);
-        
-        return this.getObjects(objectIds).pipe(
-          tap(data => {
-            this.blakeData.work.related_works.forEach((obj: any, key: number) => {
-              if (obj.type === 'object' && obj.link) {
-                const matchingObject = data.filter((o: any) => o.desc_id === obj.link);
-                this.blakeData.work.related_works[key].link = `/copy/${matchingObject[0].copy_bad_id}?descId=${obj.link}`;
-              }
-            });
-          }),
-          map(() => void 0)
-        );
-      }
+    const work = this.blakeData.work;
+    const relatedWorkObjects = (work?.related_works || []).filter((obj: any) =>
+      obj.type === 'object' && obj.link
+    );
+
+    if (relatedWorkObjects.length === 0) {
+      return of(void 0);
     }
-    
-    return of(void 0);
+
+    const objectIds = relatedWorkObjects.map((obj: any) => obj.link);
+
+    return this.getObjects(objectIds).pipe(
+      tap(data => {
+        work.related_works.forEach((obj: any) => {
+          if (obj.type === 'object' && obj.link) {
+            const matchingObject = (data || []).filter((o: any) => o.desc_id === obj.link);
+            if (matchingObject[0]) {
+              obj.link = `/copy/${matchingObject[0].copy_bad_id}?descId=${obj.link}`;
+            }
+          }
+        });
+      }),
+      map(() => void 0),
+      catchError(() => of(void 0))
+    );
   }
 
   setWorkNoCopies(workId: string): Observable<void> {
-    return this.getWork(workId).pipe(
+    const request = ++this.workRequest;
+
+    return this.start(this.getWork(workId).pipe(
       tap(data => {
-        this.blakeData.work = data;
+        if (request === this.workRequest) {
+          this.blakeData.work = data;
+        }
       }),
       map(() => void 0)
-    );
+    ));
   }
 
-  setSelectedCopy(copyId: string, descId?: string): Observable<void> {
+  setSelectedCopy(copyId: string, descId?: string | null): Observable<void> {
+    return this.start(this.selectCopy(copyId, descId, true));
+  }
+
+  private selectCopy(copyId: string, descId: string | null | undefined, updateUrl: boolean): Observable<void> {
+    const request = ++this.copyRequest;
     const workBadMatch = copyId.indexOf('.');
     const workId = workBadMatch > 0 ? copyId.substring(0, workBadMatch) : copyId;
-    
+
     return combineLatest([
       this.getCopy(copyId),
       this.getObjectsForCopy(copyId),
       this.setSelectedWork(workId)
     ]).pipe(
-      tap(([copy, copyObjects]) => {
+      switchMap(([copy, copyObjects]) => {
+        if (request !== this.copyRequest) {
+          return of(void 0);
+        }
+
         this.blakeData.copy = copy;
         this.blakeData.copyObjects = copyObjects;
 
-        // Programmatically order objects if "copy" is a virtual group
+        // Programmatically order objects if "copy" is a virtual group, then
+        // replace the number in the full object id.
         if (this.blakeData.work.virtual === true &&
             this.blakeData.work.bad_id !== 'letters' &&
             this.blakeData.work.bad_id !== 'shakespearewc') {
           this.blakeData.copyObjects = this.numberVirtualWorkObjects(this.blakeData.copyObjects);
         }
-      }),
-      // Resolve the object to select, then apply it through changeObject so its
-      // side effects (setFromSameX, blakeData.object, broadcasts) actually run.
-      // changeObject() returns a cold Observable, so it must be composed in here
-      // rather than called fire-and-forget.
-      switchMap(() => {
+
+        // Set the selected object
         const selectedObject$ = descId
           ? this.getObject(descId)
           : of(this.blakeData.copyObjects[0]);
 
         return selectedObject$.pipe(
-          switchMap(object => this.changeObject(object))
+          switchMap(object =>
+            request === this.copyRequest && object ? this.selectObject(object, updateUrl) : of(void 0)
+          )
         );
       }),
       map(() => void 0)
@@ -545,76 +620,141 @@ export class BlakeDataService {
   }
 
   setSelectedObject(descId: string): Observable<void> {
-    return this.getObject(descId).pipe(
-      tap(obj => {
-        this.changeObject(obj);
-      }),
-      map(() => void 0)
-    );
+    return this.start(this.getObject(descId).pipe(
+      switchMap(obj => this.selectObject(obj, true))
+    ));
   }
 
+  /**
+   * Loads what the copy page shows alongside an object: the objects printed
+   * from the same matrix, from the same production sequence, with the same
+   * motif, its supplemental views, the materials its text refers to and the
+   * objects with matching text. Kept on the object, so it is fetched once.
+   */
   setFromSameX(object: any): Observable<void> {
     if (object.matrix !== undefined) {
       return of(void 0);
     }
-    
+
     object.matrix = {};
     object.sequence = {};
     object.motif = {};
     object.supplemental_objects = {};
     object.textmatch = {};
-    
+
     const descIdForSuppQuery = object.supplemental ? object.supplemental : object.desc_id;
-    
+    // One list failing leaves that list empty rather than losing the object.
+    const orEmpty = (source: Observable<any>): Observable<any> => source.pipe(catchError(() => of([])));
+
     return combineLatest([
-      this.getObjectsFromSameMatrix(object.desc_id),
-      this.getObjectsFromSameProductionSequence(object.desc_id),
-      this.getObjectsWithSameMotif(object.desc_id),
-      this.getSupplementalObjects(descIdForSuppQuery),
-      this.getTextuallyReferencedMaterial(object.desc_id),
-      this.getObjectsWithTextMatches(object.desc_id)
+      orEmpty(this.getObjectsFromSameMatrix(object.desc_id)),
+      orEmpty(this.getObjectsFromSameProductionSequence(object.desc_id)),
+      orEmpty(this.getObjectsWithSameMotif(object.desc_id)),
+      orEmpty(this.getSupplementalObjects(descIdForSuppQuery)),
+      this.getTextuallyReferencedMaterial(object.desc_id).pipe(
+        catchError(() => of({ objects: [], copies: [], works: [] }))
+      ),
+      orEmpty(this.getObjectsWithTextMatches(object.desc_id))
     ]).pipe(
       tap(([matrix, sequence, motif, supplementalObjects, textRef, textMatch]) => {
-        object.matrix = this.createBlakeObject(matrix);
-        object.sequence = this.createBlakeObject(sequence);
-        object.motif = this.createBlakeObject(motif);
+        object.matrix = matrix || [];
+        object.sequence = sequence || [];
+        object.motif = motif || [];
         object.text_ref = textRef;
-        object.supplemental_objects = this.createBlakeObject(supplementalObjects);
-        object.textmatch = this.createBlakeObject(textMatch);
+        object.supplemental_objects = supplementalObjects || [];
+        object.textmatch = textMatch || [];
       }),
       map(() => void 0)
     );
   }
 
+  /**
+   * Makes this the selected object. On a copy page the address bar follows
+   * (?descId=...), and 'change::selectedObject' is announced to whoever listens.
+   */
   changeObject(object: any): Observable<void> {
+    return this.start(this.selectObject(object, true));
+  }
+
+  private selectObject(object: any, updateUrl: boolean): Observable<void> {
+    const request = ++this.objectRequest;
+
     return this.setFromSameX(object).pipe(
       tap(() => {
-        this.blakeData.object = object;
-        
-        if (!object.supplemental) {
-          // Update URL search parameters
-          const target = '#' + object.desc_id.replace(/\./g, '-');
-          
-          // Broadcast events for AngularJS compatibility
-          this.broadcastEvent('viewSubMenu::readingMode', { target });
+        if (request !== this.objectRequest) {
+          return;
         }
-        
-        this.broadcastEvent('change::selectedObject');
+
+        this.blakeData.object = object;
+
+        if (!object.supplemental) {
+          if (updateUrl) {
+            this.setUrlDescId(object.desc_id);
+          }
+          const target = '#' + object.desc_id.replace(/\./g, '-');
+          this.appState.emitEvent('viewSubMenu::readingMode', { target });
+        }
+
+        this.appState.emitEvent('change::selectedObject');
       }),
       map(() => void 0)
     );
   }
 
+  /** Puts the object's id in the address bar of a copy page or a "show me" window. */
+  private setUrlDescId(descId: string): void {
+    const tree = this.router.parseUrl(this.router.url);
+    const path = this.router.url.split(/[?#]/)[0];
+
+    if (!path.startsWith('/copy/') && !path.startsWith('/new-window/')) {
+      return;
+    }
+
+    const current = tree.queryParams['descId'];
+    if (current === descId) {
+      return;
+    }
+
+    this.router.navigate([], {
+      queryParams: { descId },
+      queryParamsHandling: 'merge',
+      // The first object of a copy opened without one completes the address
+      // rather than adding a step to the browser's history.
+      replaceUrl: !current
+    });
+  }
+
+  /**
+   * Moves the copy page to another copy (and object) without leaving the view
+   * the visitor is in: reading view and Compare use this.
+   */
   changeCopy(copyId: string, descId?: string): Observable<void> {
     this.blakeData.fragment_pairs = [];
-    
-    return this.setSelectedCopy(copyId, descId).pipe(
+
+    return this.start(this.selectCopy(copyId, descId, false).pipe(
       tap(() => {
-        // Update location for AngularJS compatibility
-        // These would be handled by Angular Router in full Angular app
-      }),
-      map(() => void 0)
-    );
+        const selected = this.blakeData.object;
+        const queryParams: any = {};
+        if (descId) {
+          queryParams.descId = descId;
+        } else if (selected?.desc_id && !selected.supplemental) {
+          queryParams.descId = selected.desc_id;
+        }
+
+        this.copyLoadedByChangeCopy = copyId;
+        this.router.navigate(['/copy', copyId], { queryParams });
+      })
+    ));
+  }
+
+  /**
+   * True, once, when the copy the address bar now names was put there by
+   * changeCopy(): it is already loaded, so the copy page keeps its view.
+   */
+  takeCopyLoadedByChangeCopy(copyId: string): boolean {
+    const loaded = this.copyLoadedByChangeCopy === copyId;
+    this.copyLoadedByChangeCopy = null;
+    return loaded;
   }
 
   /**
@@ -632,21 +772,29 @@ export class BlakeDataService {
   }
 
   setSelectedExhibit(exhibitId: string): Observable<void> {
-    return this.getExhibit(exhibitId).pipe(
+    const request = ++this.exhibitRequest;
+
+    return this.start(this.getExhibit(exhibitId).pipe(
       tap(exhibit => {
-        this.blakeData.exhibit = exhibit;
+        if (request === this.exhibitRequest) {
+          this.blakeData.exhibit = exhibit;
+        }
       }),
       map(() => void 0)
-    );
+    ));
   }
 
   setSelectedPreview(previewId: string): Observable<void> {
-    return this.getPreview(previewId).pipe(
+    const request = ++this.previewRequest;
+
+    return this.start(this.getPreview(previewId).pipe(
       tap(preview => {
-        this.blakeData.preview = preview;
+        if (request === this.previewRequest) {
+          this.blakeData.preview = preview;
+        }
       }),
       map(() => void 0)
-    );
+    ));
   }
 
   // Factory methods for creating Blake models. These delegate to the dedicated
@@ -704,13 +852,5 @@ export class BlakeDataService {
 
   private createBlakePreviewImage(data: any): any {
     return data == null ? data : this.blakePreviewImageService.create(data);
-  }
-
-  // Emit a DOM CustomEvent that components listen for. (This used to also call
-  // $rootScope.$broadcast for the AngularJS hybrid, but nothing assigns a
-  // $broadcast on the global anymore, so that path was dead.)
-  private broadcastEvent(eventName: string, data?: any): void {
-    const event = new CustomEvent(eventName, { detail: data });
-    window.dispatchEvent(event);
   }
 }

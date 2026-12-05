@@ -1,78 +1,88 @@
-import { Component, Input, inject } from '@angular/core';
-import { ApplicationStateService } from '../services/application-state.service';
+import { Component, EventEmitter, Input, Output } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { ApplicationStateService } from '../services/application-state.service';
 
-export interface HandprintBlockData {
-  link?: string;
-  action?: () => void;
-  header?: string;
-  image?: string;
-  imagePath?: string;
-  title?: string;
-  footer?: string;
-  textmatchstrings?: string;
-}
-
+/**
+ * A thumbnail with a caption that links somewhere: a copy of a work, an object
+ * in a copy, a related object (AngularJS <handprint-block>).
+ *
+ *   <handprint-block link="/copy/{{ copy.bad_id }}"
+ *                    image="{{ copy.image }}.100.jpg"
+ *                    footer="Copy {{ copy.archive_copy_id }}<br>{{ copy.number_of_objects }} object(s)">
+ *   </handprint-block>
+ *
+ *   <handprint-block (action)="changeObject(obj)" image="{{ obj.dbi }}.100.jpg" [footer]="obj.full_object_id">
+ *   </handprint-block>
+ *
+ * A block with a link is an ordinary link (the application follows it without
+ * reloading the page); (action) runs first when the block is clicked. The
+ * element keeps its AngularJS name because the stylesheet refers to it.
+ */
 @Component({
   selector: 'handprint-block',
   standalone: true,
   imports: [CommonModule],
   template: `
     <div class="handprint-block">
-      <a [href]="handprint?.link || '#'" 
-         (click)="handleClick()">
-        <span class="handprint-header" *ngIf="handprint?.header">
-          {{ handprint.header }}
-        </span>
-        <span class="object-img" 
-              [style.background-image]="getBackgroundImage()">
-          <span class="handprint-title" *ngIf="!handprint?.image && handprint?.title">
-            {{ handprint.title }}
-          </span>
-        </span>
-        <span class="description" 
-              *ngIf="handprint?.footer"
-              [innerHTML]="handprint.footer">
-        </span>
-        <span *ngIf="handprint?.textmatchstrings" 
-              class="textmatchstrings" 
-              [innerHTML]="handprint.textmatchstrings">
-        </span>
-      </a>
+        <a [attr.href]="link || null" (click)="onClick()">
+            <span class="handprint-header">{{ header }}</span>
+            <span class="object-img" [style.background-image]="backgroundImage">
+                <span class="handprint-title" *ngIf="!image">{{ title }}</span>
+            </span>
+            <span class="description" [innerHTML]="footer"></span>
+            <span *ngIf="textmatchstrings" class="textmatchstrings" [innerHTML]="textmatchstrings"></span>
+        </a>
     </div>
-  `,
-  inputs: ['handprint', 'action', 'image', 'footer']
+  `
 })
 export class HandprintBlockComponent {
-  @Input() handprint?: HandprintBlockData;
-  @Input() action?: () => void;
-  @Input() image?: string;
+  @Input() header?: string;
   @Input() footer?: string;
+  /** File name of the thumbnail, e.g. "but550.1.wc.01.100.jpg". */
+  @Input() image?: string;
+  @Input() link?: string;
+  @Input() title?: string;
+  /** The work the image belongs to: a few groups keep their thumbnails with the site's own images. */
+  @Input() workId?: string;
+  @Input() textmatchstrings?: string;
 
-  getBackgroundImage(): string {
-    if (this.image) {
-      return `url(/static/img/featured/${this.image})`;
+  /** Runs when the block is clicked, before any link is followed. */
+  @Output() action = new EventEmitter<void>();
+
+  constructor(private appState: ApplicationStateService) {}
+
+  //This can be removed once all images have the same path
+  get imagePath(): string {
+    switch (this.workId) {
+      case 'biblicalwc':
+      case '1780smonowash':
+      case '1780swc':
+      case 'biblicaltemperas':
+      case 'letters':
+      case 'shakespearewc':
+      case 'pid':
+      case 'gravepd':
+      case 'gravewc':
+      case 'gravewd':
+      case 'cpd':
+      case 'allegropenseroso':
+      case 'pencil1':
+      case 'miltons':
+        return '/static/img/virtualworks/';
+      default:
+        return '/images/';
     }
-    if (this.handprint?.image && this.handprint?.imagePath) {
-      return `url(${this.handprint.imagePath}${this.handprint.image})`;
-    }
-    if (this.handprint?.image) {
-      return `url(/static/img/featured/${this.handprint.image})`;
-    }
-    return '';
   }
 
-  private appState = inject(ApplicationStateService);
+  get backgroundImage(): string {
+    return this.image ? `url("${this.imagePath}${this.image}")` : 'none';
+  }
 
-  handleClick(): void {
-    // Hide overlay (equivalent to $root.showOverlay = false)
-    this.appState.setShowOverlay(false);
-
-    // Execute action
-    if (this.action) {
-      this.action();
-    } else if (this.handprint?.action) {
-      this.handprint.action();
+  onClick(): void {
+    // Following a block closes the work-information overlay it may be shown in.
+    if (this.appState.getCurrentState().showOverlay) {
+      this.appState.setShowOverlay(false);
     }
+    this.action.emit();
   }
 }

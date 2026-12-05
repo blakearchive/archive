@@ -8,6 +8,7 @@ import { BlakeDataService } from '../services/blake-data.service';
 import { ScrollToTopDirective } from '../directives/scroll-to-top.directive';
 import { AllKnownCopiesComponent } from './all-known-copies.component';
 import { AllKnownRelatedItemsComponent } from './all-known-related-items.component';
+import { WorkCopiesComponent } from './work-copies.component';
 
 /**
  * The title in the banner (AngularJS <work-title>): the latest-publication
@@ -18,7 +19,7 @@ import { AllKnownRelatedItemsComponent } from './all-known-related-items.compone
 @Component({
   selector: 'app-work-title',
   standalone: true,
-  imports: [CommonModule, RouterModule, ScrollToTopDirective, AllKnownCopiesComponent, AllKnownRelatedItemsComponent],
+  imports: [CommonModule, RouterModule, ScrollToTopDirective, AllKnownCopiesComponent, AllKnownRelatedItemsComponent, WorkCopiesComponent],
   template: `
     <div id="Overlay" class="overlay" *ngIf="state.showOverlay">
 
@@ -36,7 +37,7 @@ import { AllKnownRelatedItemsComponent } from './all-known-related-items.compone
             <hr>
             <p class="text-center"><em>Dates are the probable dates of {{ work.probable }}.</em></p>
 
-            <!-- The list of the work's copies (<work-copies>) has not been ported yet. -->
+            <app-work-copies></app-work-copies>
 
           </div>
       </article>

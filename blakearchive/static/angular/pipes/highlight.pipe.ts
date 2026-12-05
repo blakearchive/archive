@@ -1,0 +1,106 @@
+import { Pipe, PipeTransform } from '@angular/core';
+import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
+import { ApplicationStateService } from '../services/application-state.service';
+
+/**
+ * Wraps the words of a search phrase in <span class="highlighted"> wherever
+ * they occur in a piece of the Archive's HTML, and returns it ready for
+ * [innerHTML] (the AngularJS "highlight" filter):
+ *
+ *   <div [innerHTML]="object.title | highlight:searchString"></div>
+ *   <div [innerHTML]="text | highlight:phrase:object.text_alt_spellings"></div>
+ *
+ * - A phrase in double quotes is matched as a whole.
+ * - Otherwise each word is matched from a word boundary, with whatever letters
+ *   follow it ("tyg" highlights "Tyger").
+ * - alt is the object's list of alternative spellings ({ reg, orig }): when
+ *   the phrase contains the regular spelling, the original is highlighted too.
+ * - On the copy page's "Objects with Text Matches" tab the phrase is the
+ *   matching passage itself, highlighted with class "highlightedMatch".
+ *
+ * With no phrase the text is returned unchanged (but still marked safe).
+ */
+@Pipe({
+  name: 'highlight',
+  standalone: true
+})
+export class HighlightPipe implements PipeTransform {
+  constructor(
+    private sanitizer: DomSanitizer,
+    private appState: ApplicationStateService
+  ) {}
+
+  transform(text: any, phrase?: any, alt?: any[]): SafeHtml {
+    if (text === undefined || text === null) {
+      return this.sanitizer.bypassSecurityTrustHtml('');
+    }
+
+    let result = String(text);
+
+    if (phrase === undefined || phrase === null) {
+      return this.sanitizer.bypassSecurityTrustHtml(result);
+    }
+
+    phrase = String(phrase);
+
+    if (alt && alt.length > 0) {
+      alt.forEach(spelling => {
+        let newPhrase = phrase.toLowerCase();
+        if (newPhrase.indexOf(spelling.reg) > -1) {
+          newPhrase = newPhrase.replace(spelling.reg, spelling.orig);
+          result = this.runReplace(newPhrase, result);
+        }
+      });
+    }
+
+    return this.sanitizer.bypassSecurityTrustHtml(this.runReplace(phrase, result));
+  }
+
+  private runReplace(phrase: string, text: string): string {
+    if (phrase === '') {
+      return text;
+    }
+
+    try {
+      if (phrase.startsWith('"') && phrase.endsWith('"')) {
+        phrase = phrase.replace(/"/g, '');
+        return text.replace(new RegExp('(' + phrase + ')', 'gi'), '<span class="highlighted">$1</span>');
+      }
+
+      phrase = phrase.replace(/AND/g, '');
+      const phraseArray = (phrase.match(/\w+|"(?:\\"|[^"])+"/g) || []).map(s => s.replace(/['"]/g, ''));
+      const textMatches = this.appState.getCurrentState().selectedTab === '#objects-with-text-matches';
+
+      phraseArray.forEach(ph => {
+        if (textMatches) {
+          // The phrase is a passage of text, its lines separated by <br>:
+          // highlight each line, allowing for the punctuation between words.
+          const words = ph.match(/\w+/g) || [];
+          const lines: string[] = [];
+          let i = 0;
+          words.forEach(word => {
+            if (word === 'br') {
+              i++;
+              return;
+            }
+            if (lines[i] === undefined) {
+              lines[i] = '';
+            }
+            lines[i] += word + '[\\s*,!\\.;]*';
+          });
+          lines.forEach(line => {
+            // Drop the separator pattern after the last word.
+            line = line.substring(0, line.length - '[\\s*,!\\.;]*'.length);
+            text = text.replace(new RegExp('(\\b' + line + '[a-zA-Z]*\\b)', 'gi'), '<span class="highlightedMatch">$1</span>');
+          });
+        } else {
+          text = text.replace(new RegExp('(\\b' + ph + '[a-zA-Z]*\\b)', 'gi'), '<span class="highlighted">$1</span>');
+        }
+      });
+    } catch (error) {
+      // A phrase that does not make a valid pattern highlights nothing.
+    }
+
+    return text;
+  }
+}

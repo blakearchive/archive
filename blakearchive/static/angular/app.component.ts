@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Component, HostListener, OnDestroy, OnInit } from '@angular/core';
 import { Subject } from 'rxjs';
 import { filter, takeUntil } from 'rxjs/operators';
 import { ApplicationStateService } from './services/application-state.service';
@@ -172,6 +172,65 @@ export class AppComponent implements OnInit, OnDestroy {
           window.scrollTo(0, 0);
         }
       });
+  }
+
+  /**
+   * Ordinary links, wherever they come from (the work descriptions and static
+   * pages are HTML written for the AngularJS site), behave as they did there:
+   *
+   * - a link to a page of the application is followed without reloading it;
+   * - <a href=""> does nothing by itself (it only carries a click handler);
+   * - <a href="#name"> scrolls to that place on the page. With <base href="/">
+   *   the browser would otherwise take both of these to the home page;
+   * - a link with a target, a download or a modifier key, and a link to a file
+   *   (/static, /images, /bad ...) or to another site, is left to the browser.
+   */
+  @HostListener('document:click', ['$event'])
+  onDocumentClick(event: MouseEvent): void {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
+      return;
+    }
+
+    const anchor = (event.target as Element | null)?.closest?.('a');
+    if (!anchor || anchor.hasAttribute('target') || anchor.hasAttribute('download')) {
+      return;
+    }
+
+    const href = anchor.getAttribute('href');
+    if (href === null) {
+      return;
+    }
+
+    if (href.trim() === '') {
+      event.preventDefault();
+      return;
+    }
+
+    if (href.startsWith('#')) {
+      event.preventDefault();
+      const name = decodeURIComponent(href.slice(1));
+      if (name) {
+        const target = document.getElementById(name) || document.getElementsByName(name)[0];
+        target?.scrollIntoView();
+      }
+      return;
+    }
+
+    let url: URL;
+    try {
+      url = new URL(href, document.baseURI);
+    } catch (error) {
+      return;
+    }
+
+    if (url.origin !== window.location.origin ||
+        /^\/(static|images|bad|api|icon)\//.test(url.pathname)) {
+      return;
+    }
+
+    event.preventDefault();
+    this.router.navigateByUrl(url.pathname + url.search + url.hash);
   }
 
   ngOnDestroy(): void {

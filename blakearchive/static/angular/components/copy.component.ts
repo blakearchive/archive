@@ -1,13 +1,12 @@
 import { Component, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
-import { Subject, fromEvent } from 'rxjs';
+import { Subject } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
 import { BlakeDataService } from '../services/blake-data.service';
 import { CompareObjectsService } from '../services/compare-objects.service';
 import { ImageManipulationService } from '../services/image-manipulation.service';
-import { ApplicationStateService } from '../services/application-state.service';
-import { ReactiveStateService } from '../services/reactive-state.service';
+import { ApplicationState, ApplicationStateService } from '../services/application-state.service';
 import { ObjectViewerComponent } from './object-viewer.component';
 import { ObjectEditButtonsComponent } from './object-edit-buttons.component';
 import { InfoTrayComponent } from './info-tray.component';
@@ -15,291 +14,113 @@ import { CopyTabsComponent } from './copy-tabs.component';
 import { ObjectComparisonComponent } from './object-comparison.component';
 import { ReadingModeComponent } from './reading-mode.component';
 
+/**
+ * A copy's page (/copy/:copyId?descId=...): one object of the copy at a time in
+ * Gallery Mode (with the information tray, the image tools and the tabs
+ * below), the whole copy in Reading Mode, or a comparison of objects.
+ *
+ * AngularJS: CopyController and controllers/copy/copy.html.
+ */
 @Component({
   selector: 'app-copy',
   standalone: true,
   imports: [CommonModule, ObjectViewerComponent, ObjectEditButtonsComponent, InfoTrayComponent, CopyTabsComponent, ObjectComparisonComponent, ReadingModeComponent],
   template: `
-    <div class="copy-container" [class.tools-hidden]="!showTools">
-      <!-- Toolbar -->
-      <div class="toolbar" [class.show]="showTools">
-        <div class="toolbar-controls">
-          <button 
-            type="button" 
-            class="btn btn-primary"
-            (click)="toggleTray()"
-          >
-            Toggle Tray
-          </button>
-          
-          <button 
-            type="button" 
-            class="btn btn-secondary"
-            (click)="toggleTools()"
-          >
-            {{ showTools ? 'Hide Tools' : 'Show Tools' }}
-          </button>
-          
-          <div class="ovp-controls" *ngIf="showTools">
-            <!-- OVP (Object Viewer Panel) controls -->
-            <button 
-              type="button" 
-              class="btn btn-info"
-              (click)="openTrueSize()"
-              [disabled]="!canOpenTrueSize()"
-            >
-              True Size
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <!-- Main content area -->
-      <div class="copy-content" [class.tray-open]="trayOpen">
-        <div *ngIf="copyId" class="copy-display">
-          
-          <div *ngIf="doneSettingCopy" class="object-view-container">
-            <!-- Object Viewer -->
-            <div class="object-view" 
-                 [class.show-tools]="showTools" 
-                 [class.hide-tools]="!showTools"
-                 [class.view-objects]="persistentMode === 'gallery'"
-                 [class.reading-view]="persistentMode === 'reading'"
-                 [class.compare-objects]="viewMode === 'compare'">
-              
-              <!-- Gallery Mode Object Viewer -->
-              <app-object-viewer 
-                *ngIf="persistentMode === 'gallery' && viewMode !== 'compare'"
-                [copyId]="copyId"
-                [descId]="descId">
-              </app-object-viewer>
-              
-              <!-- Object Edit Buttons -->
-              <app-object-edit-buttons 
-                *ngIf="persistentMode !== 'reading'"
-                [copyId]="copyId"
-                [descId]="descId">
-              </app-object-edit-buttons>
-              
-              <!-- Object Comparison Component -->
-              <app-object-comparison 
-                *ngIf="viewMode === 'compare'">
-              </app-object-comparison>
-              
-              <!-- Reading Mode Component -->
-              <app-reading-mode 
-                *ngIf="persistentMode === 'reading'"
-                [copyId]="copyId"
-                [descId]="descId">
-              </app-reading-mode>
+    <div id="archive" class="container-fluid archive-top">
+        <div id="object-container" class="row" [ngClass]="{'tray-open': trayOpen, 'tray-closed': !trayOpen || state.view.mode == 'read'}">
+            <app-info-tray *ngIf="state.persistentMode != 'reading'" (toggle)="toggleTray()" [adjustHeight]="state.view.mode == 'object' ? 134 : 10"></app-info-tray>
+            <div id="object-view" [ngClass]="{'show-tools': showTools, 'hide-tools': !showTools, 'view-objects': state.persistentMode == 'gallery', 'reading-view': state.persistentMode == 'reading', 'compare-objects': state.view.mode == 'compare'}">
+                <app-object-viewer *ngIf="state.persistentMode == 'gallery' && state.view.mode != 'compare'"></app-object-viewer>
+                <app-object-comparison *ngIf="state.view.mode == 'compare'"></app-object-comparison>
+                <!-- AngularJS kept the reading view in the page and only hid it (ng-show). -->
+                <app-reading-mode *ngIf="state.persistentMode == 'reading'"></app-reading-mode>
+                <app-object-edit-buttons *ngIf="state.persistentMode != 'reading'"></app-object-edit-buttons>
             </div>
-          </div>
-          
-          <div *ngIf="!doneSettingCopy" class="copy-loading">
-            <p>Loading copy data...</p>
-          </div>
         </div>
-        
-        <div *ngIf="!copyId" class="no-copy">
-          <p>No copy selected</p>
-        </div>
-      </div>
-
-      <!-- Info tray -->
-      <app-info-tray 
-        [isOpen]="trayOpen"
-        [adjustHeight]="persistentMode === 'reading' ? 10 : 134"
-        (toggle)="toggleTray()">
-      </app-info-tray>
     </div>
-
-    <!-- Copy tabs section -->
-    <div class="archive-tabs" role="tabpanel" *ngIf="persistentMode !== 'reading' && doneSettingCopy">
-      <app-copy-tabs></app-copy-tabs>
+    <div id="archive-tabs" role="tabpanel" *ngIf="state.persistentMode != 'reading'">
+        <app-copy-tabs></app-copy-tabs>
     </div>
-  `,
-  styles: [`
-    .copy-container {
-      position: relative;
-      min-height: 100vh;
-      transition: all 0.3s ease;
-    }
-    
-    .toolbar {
-      position: fixed;
-      top: 0;
-      left: 0;
-      right: 0;
-      background: rgba(0, 0, 0, 0.9);
-      color: white;
-      padding: 10px;
-      z-index: 1000;
-      transform: translateY(-100%);
-      transition: transform 0.3s ease;
-    }
-    
-    .toolbar.show {
-      transform: translateY(0);
-    }
-    
-    .toolbar-controls {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-    
-    .ovp-controls {
-      display: flex;
-      gap: 10px;
-      margin-left: 20px;
-    }
-    
-    .btn {
-      padding: 8px 16px;
-      border: none;
-      border-radius: 4px;
-      cursor: pointer;
-      font-size: 14px;
-      transition: background-color 0.2s ease;
-    }
-    
-    .btn-primary {
-      background-color: #007bff;
-      color: white;
-    }
-    
-    .btn-secondary {
-      background-color: #6c757d;
-      color: white;
-    }
-    
-    .btn-info {
-      background-color: #17a2b8;
-      color: white;
-    }
-    
-    .btn:disabled {
-      background-color: #ccc;
-      cursor: not-allowed;
-    }
-    
-    .copy-content {
-      padding: 20px;
-      margin-top: 60px;
-      transition: margin-right 0.3s ease;
-    }
-    
-    .copy-content.tray-open {
-      margin-right: 300px;
-    }
-    
-    .copy-display h2 {
-      color: #333;
-      margin-bottom: 20px;
-    }
-    
-    .object-info {
-      background: #f8f9fa;
-      padding: 10px;
-      border-radius: 4px;
-      margin-bottom: 20px;
-    }
-    
-    .copy-loading, .copy-ready {
-      min-height: 200px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    
-    .no-copy {
-      text-align: center;
-      color: #666;
-      margin-top: 100px;
-    }
-    
-    .info-tray {
-      position: fixed;
-      top: 0;
-      right: 0;
-      width: 300px;
-      height: 100vh;
-      background: white;
-      border-left: 1px solid #ddd;
-      transform: translateX(100%);
-      transition: transform 0.3s ease;
-      z-index: 999;
-    }
-    
-    .info-tray.open {
-      transform: translateX(0);
-    }
-    
-    .tray-content {
-      padding: 20px;
-      margin-top: 60px;
-    }
-    
-    .tray-content h3 {
-      margin-bottom: 20px;
-      color: #333;
-    }
-    
-    .tools-hidden .copy-content {
-      margin-top: 20px;
-    }
-
-    .archive-tabs {
-      background: #f8f9fa;
-      padding: 20px;
-      border-top: 1px solid #dee2e6;
-    }
-  `]
+  `
 })
 export class CopyComponent implements OnInit, OnDestroy {
+  state: ApplicationState;
   copyId: string | null = null;
-  descId: string | null = null;
-  showTools: boolean = true;
-  trayOpen: boolean = false;
-  doneSettingCopy: boolean = false;
-  persistentMode: string = 'gallery'; // 'gallery' or 'reading'
-  viewMode: string = 'object'; // 'object' or 'compare'
 
+  /*
+   * Toolbar manipulation
+   */
+  showTools = true;
+  trayOpen = false;
+
+  /** The copy whose data is in place (set once setSelectedCopy has finished). */
+  private loadedCopyId: string | null = null;
   private destroy$ = new Subject<void>();
 
   constructor(
     private route: ActivatedRoute,
-    private blakeDataService: BlakeDataService,
-    private compareObjectsService: CompareObjectsService,
-    private imageManipulationService: ImageManipulationService,
-    private appState: ApplicationStateService,
-    private reactiveState: ReactiveStateService
-  ) {}
+    public bds: BlakeDataService,
+    public cof: CompareObjectsService,
+    private imageManipulation: ImageManipulationService,
+    private appState: ApplicationStateService
+  ) {
+    this.state = this.appState.getCurrentState();
+  }
 
   ngOnInit(): void {
-    // Set global state
-    this.setGlobalState();
-    
-    // Get route parameters
+    this.appState.state$
+      .pipe(takeUntil(this.destroy$))
+      .subscribe(state => (this.state = state));
+
+    // Angular keeps this component when the address changes from one copy to
+    // another, so each arrival does what the AngularJS controller did when it
+    // was created.
     this.route.params
       .pipe(takeUntil(this.destroy$))
       .subscribe(params => {
-        this.copyId = params['copyId'];
-        this.descId = params['descId']; // from query params
-        this.loadCopy();
+        const copyId: string = params['copyId'];
+        this.copyId = copyId;
+
+        // Reading view and Compare move to another copy with bds.changeCopy(),
+        // which loads it and then changes the address: keep the view as it is.
+        if (this.bds.takeCopyLoadedByChangeCopy(copyId)) {
+          this.loadedCopyId = copyId;
+          return;
+        }
+
+        this.arrive(copyId, this.route.snapshot.queryParams['descId']);
       });
-    
-    // Get query parameters for descId
+
+    // The object in the address changed while the copy stayed: the browser's
+    // Back and Forward buttons, or a link to another object of this copy.
     this.route.queryParams
       .pipe(takeUntil(this.destroy$))
       .subscribe(queryParams => {
-        if (queryParams['descId']) {
-          this.descId = queryParams['descId'];
+        const descId = queryParams['descId'];
+        if (!descId || !this.state.doneSettingCopy || this.loadedCopyId !== this.copyId) {
+          return;
+        }
+
+        const selected = this.bds.object || {};
+        // A supplemental view is shown under the address of the object it belongs to.
+        if (descId !== selected.desc_id && descId !== selected.supplemental) {
+          this.bds.setSelectedObject(descId);
         }
       });
 
-    // Set up event listeners
-    this.setupEventListeners();
+    this.appState.on('clientPpi::savedPpi')
+      .pipe(takeUntil(this.destroy$))
+      .subscribe(() => {
+        if (this.state.persistentMode != 'reading') {
+          window.open('/new-window/truesize/' + this.bds.copy.bad_id + '?descId=' + this.bds.object.desc_id, '_blank', 'width=800, height=600');
+        }
+      });
+
+    this.appState.on('change::selectedObject')
+      .pipe(takeUntil(this.destroy$))
+      .subscribe(() => {
+        this.imageManipulation.reset();
+      });
   }
 
   ngOnDestroy(): void {
@@ -307,142 +128,60 @@ export class CopyComponent implements OnInit, OnDestroy {
     this.destroy$.complete();
   }
 
-  /**
-   * Set application state using modern Angular service
-   */
-  private setGlobalState(): void {
-    // Set initial application state
-    this.appState.setWorksNavState(false);
-    this.appState.setShowWorkTitle('copy');
-    this.appState.setShowOverlay(false);
-    this.appState.setZoom(false);
-    this.appState.setSupplemental(false);
-    this.appState.setHelp('copy');
-    this.appState.setDpiValue('100');
-    this.appState.setDoneSettingCopy(false);
-    
-    // Set persistent mode if not already set
-    const currentPersistentMode = this.appState.getCurrentState().persistentMode;
-    if (!currentPersistentMode || currentPersistentMode === 'gallery') {
-      this.appState.setPersistentMode('gallery');
-    }
-    
-    // Initialize view settings
-    this.appState.setViewMode('object');
-    this.appState.setViewScope('image');
-    
-    // Subscribe to state changes using reactive state service (preferred)
-    // Note: In Angular 17+, we could use signals directly in templates
-    // but maintaining observables for compatibility
-    this.appState.persistentMode$
-      .pipe(takeUntil(this.destroy$))
-      .subscribe(mode => this.persistentMode = mode);
-      
-    this.appState.viewState$
-      .pipe(takeUntil(this.destroy$))
-      .subscribe(view => this.viewMode = view.mode);
+  private arrive(copyId: string, descId?: string): void {
+    this.loadedCopyId = null;
 
-    // Example: Using reactive state service for more efficient updates
-    // this.persistentMode = this.reactiveState.persistentMode();
-    // this.viewMode = this.reactiveState.viewMode();
-  }
+    // persistentMode ('gallery' unless the visitor chose Reading Mode) is kept.
+    this.appState.updateState({
+      worksNavState: false,
+      showWorkTitle: 'copy',
+      showOverlay: false,
+      zoom: false,
+      supplemental: false,
+      help: 'copy',
+      dpiValue: '100',
+      doneSettingCopy: false
+    });
 
-  /**
-   * Load copy data using Blake Data Service
-   */
-  private loadCopy(): void {
-    if (!this.copyId) return;
-
-    // Use proper Angular services
-    this.blakeDataService.setSelectedCopy(this.copyId, this.descId)
-      .pipe(takeUntil(this.destroy$))
-      .subscribe({
-        next: () => {
-          // Reset comparison objects
-          this.compareObjectsService.resetComparisonObjects();
-          
-          // Set application state using modern Angular service
-          this.appState.setViewMode('object');
-          this.appState.setViewScope('image');
-          this.appState.setDoneSettingCopy(true);
-          this.doneSettingCopy = true;
-        },
-        error: (error: any) => {
-          console.error('Error setting copy:', error);
+    this.bds.setSelectedCopy(copyId, descId).subscribe({
+      next: () => {
+        if (copyId !== this.copyId) {
+          return;
         }
-      });
+        this.cof.resetComparisonObjects();
+        this.loadedCopyId = copyId;
+        this.appState.updateState({
+          view: { mode: 'object', scope: 'image' },
+          doneSettingCopy: true
+        });
+      },
+      error: error => console.error('Error loading copy:', error)
+    });
   }
 
-  /**
-   * Set up event listeners for AngularJS compatibility
-   */
-  private setupEventListeners(): void {
-    // Listen for PPI save events
-    fromEvent(window, 'clientPpi::savedPpi')
-      .pipe(takeUntil(this.destroy$))
-      .subscribe(() => {
-        const persistentMode = this.appState.getCurrentState().persistentMode;
-        if (persistentMode !== 'reading') {
-          this.openTrueSize();
-        }
-      });
-
-    // Listen for object change events
-    fromEvent(window, 'change::selectedObject')
-      .pipe(takeUntil(this.destroy$))
-      .subscribe(() => {
-        this.imageManipulationService.reset();
-      });
-  }
-
-  /**
-   * Toggle toolbar visibility
-   */
-  toggleTools(): void {
-    this.showTools = !this.showTools;
-    // Broadcast event for AngularJS components
-    const event = new CustomEvent('copyCtrl::toggleTools', { detail: this.showTools });
-    window.dispatchEvent(event);
-  }
-
-  /**
-   * Toggle information tray
-   */
   toggleTray(): void {
     this.appState.setWorksNavState(false);
     this.trayOpen = !this.trayOpen;
   }
 
-  /**
-   * Open true size window
-   */
-  openTrueSize(): void {
-    if (!this.canOpenTrueSize()) return;
-    
-    const url = `/new-window/truesize/${this.copyId}?descId=${this.descId}`;
-    window.open(url, '_blank', 'width=800, height=600');
+  toggleTools(): void {
+    this.showTools = !this.showTools;
+    this.appState.emitEvent('copyCtrl::toggleTools', this.showTools);
   }
 
-  /**
-   * Check if true size can be opened
-   */
-  canOpenTrueSize(): boolean {
-    return !!(this.copyId && this.descId && this.doneSettingCopy);
-  }
-
-  /**
-   * Get object to transform (for OVP toolbar)
+  /*
+   * OVP Toolbar
    */
   getObjectToTransform(): any {
-    const viewState = this.appState.getCurrentState().view;
-    
-    if (viewState.mode === 'object') {
-      return this.blakeDataService.getCurrentObject();
+    let object: any = {};
+
+    if (this.state.view.mode == 'object') {
+      object = this.bds.object;
     }
-    if (viewState.mode === 'compare') {
-      return this.compareObjectsService.getMainObject();
+    if (this.state.view.mode == 'compare') {
+      object = this.cof.getMainObject();
     }
-    
-    return {};
+
+    return object;
   }
 }
