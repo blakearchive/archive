@@ -4,6 +4,7 @@ import {
   initArticleDropdowns,
   inlineJQuery,
   provideInlineJQuery,
+  restrictArticleCode,
   runNgClick,
   toggleArticleDropdown
 } from './exhibit-article';
@@ -34,6 +35,46 @@ describe('exhibition article helpers', () => {
         ['scrollTo', 3],
         ['setRoot', 'showArticle', true]
       ]);
+    });
+  });
+
+  describe('restrictArticleCode', () => {
+    const container = (html: string) => {
+      const div = document.createElement('div');
+      div.innerHTML = restrictArticleCode(html);
+      return div;
+    };
+
+    it('keeps the handlers the articles use, their styles, ids and ng-click', () => {
+      const onclick = "$('#exhibit_article_content').animate({'scrollTop':$('#g2').offset().top-150});";
+      const onclick2 = "$('#exhibit_article_content').animate({'scrollTop':$('#Jones').offset().top});";
+      const href = "javascript:document.getElementById('CH1').scrollIntoView(false);document.getElementById('exhibit_article_content').scrollTop += parseInt(document.getElementById('exhibit_article_content').style.height) - 100";
+      const href2 = "javascript:document.getElementById('Int').scrollIntoView(false);document.getElementById('exhibit_article_content').scrollTop = 0";
+      const div = container(
+        `<ul><li id="a" style="color:red" onclick="${onclick}"><a ng-click="exhibitCtrl.scrollTo(7);">x</a></li>` +
+        `<li onclick="${onclick2}"></li><li><a href="${href}">c</a><a href="${href2}">i</a></li></ul><!-- note -->`);
+
+      expect(div.querySelector('#a')!.getAttribute('onclick')).toBe(onclick);
+      expect(div.querySelector('#a')!.getAttribute('style')).toBe('color:red');
+      expect(div.querySelectorAll('[onclick]').length).toBe(2);
+      expect(div.querySelector('[ng-click]')!.getAttribute('ng-click')).toBe('exhibitCtrl.scrollTo(7);');
+      expect(Array.from(div.querySelectorAll('a[href]')).map(a => a.getAttribute('href'))).toEqual([href, href2]);
+      expect(div.innerHTML).toContain('<!-- note -->');
+    });
+
+    it('leaves out any other code', () => {
+      const div = container(
+        '<p onclick="alert(1)" onmouseover="$(\'#x\').animate({\'scrollTop\':1})">a</p>' +
+        '<img src="x.jpg" onerror="alert(2)"><a href="javascript:alert(3)">b</a><a href=" JAVA\tSCRIPT:alert(4)">c</a>' +
+        '<script>alert(5)</script><iframe srcdoc="<script>alert(6)</script>"></iframe><object data="x"></object>' +
+        '<a href="/copy/thel.b">d</a><form action="javascript:alert(7)"></form>');
+
+      expect(div.querySelectorAll('script, iframe, object').length).toBe(0);
+      expect(div.querySelector('p')!.attributes.length).toBe(0);
+      expect(div.querySelector('img')!.getAttribute('onerror')).toBeNull();
+      expect(div.querySelector('img')!.getAttribute('src')).toBe('x.jpg');
+      expect(Array.from(div.querySelectorAll('a')).map(a => a.getAttribute('href'))).toEqual([null, null, '/copy/thel.b']);
+      expect(div.querySelector('form')!.getAttribute('action')).toBeNull();
     });
   });
 

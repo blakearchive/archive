@@ -19,6 +19,7 @@ import {
   initArticleDropdowns,
   inlineJQuery,
   provideInlineJQuery,
+  restrictArticleCode,
   runNgClick,
   toggleArticleDropdown
 } from './exhibit-article';
@@ -440,7 +441,7 @@ export class ExhibitComponent implements OnInit, OnDestroy {
         if (html === null) {
           return;
         }
-        this.exhibit_article_content = html;
+        this.exhibit_article_content = restrictArticleCode(html);
 
         // The article is in the page after this change has been rendered.
         this.later(() => {

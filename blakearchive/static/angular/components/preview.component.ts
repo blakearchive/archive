@@ -161,6 +161,14 @@ export class PreviewComponent implements OnInit, OnDestroy {
         switchMap(params => {
           this.start(params['previewId']);
           return this.bds.setSelectedWork(this.pId).pipe(
+            catchError(error => {
+              // The AngularJS service answered undefined for a work it could not
+              // load and kept that as the selected work, so the work shown before
+              // does not stay in the banner.
+              this.bds.work = undefined;
+              this.bds.workCopies = undefined as any;
+              throw error;
+            }),
             switchMap(() => this.bds.setSelectedCopy(this.bds.workCopies[0].bad_id)),
             // A work that is not there leaves the page without a viewer, as before.
             catchError(() => EMPTY)
