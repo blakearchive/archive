@@ -64,7 +64,7 @@ export interface CopyTab {
           *ngIf="isTabActive('transcription')"
           role="tabpanel"
         >
-          <app-text-transcription [objectId]="getCurrentObjectId()"></app-text-transcription>
+          <app-text-transcription></app-text-transcription>
         </div>
 
         <!-- Illustration Description Tab -->

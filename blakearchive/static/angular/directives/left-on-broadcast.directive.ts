@@ -1,160 +1,63 @@
-import { Directive, ElementRef, Input, OnInit, OnDestroy } from '@angular/core';
-import { Subject, fromEvent } from 'rxjs';
+import { Directive, ElementRef, Input, OnDestroy, OnInit } from '@angular/core';
+import { Subject } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
+import { ApplicationStateService } from '../services/application-state.service';
+import { animateScroll } from './to-top-on-broadcast.directive';
 
+/**
+ * Scrolls a horizontal strip to one of the elements in it when the
+ * application announces an event (AngularJS left-on-broadcast). Reading view
+ * and the exhibitions use it to bring the selected object into view:
+ *
+ *   <div id="compare" class="scrollbar" left-on-broadcast="viewSubMenu::readingMode">
+ *
+ * The event's payload names the element: appState.emitEvent(name, { target: '#thel-b-illbk-03' }).
+ * Nothing happens until the copy has finished loading (doneSettingCopy), and
+ * the scroll starts 300 ms after the event so the strip has been laid out.
+ */
 @Directive({
-  selector: '[appLeftOnBroadcast]',
+  selector: '[left-on-broadcast]',
   standalone: true
 })
 export class LeftOnBroadcastDirective implements OnInit, OnDestroy {
-  @Input('appLeftOnBroadcast') eventName: string = '';
+  @Input('left-on-broadcast') eventName = '';
 
   private destroy$ = new Subject<void>();
+  private timers: any[] = [];
 
-  constructor(private elementRef: ElementRef) {}
+  constructor(
+    private element: ElementRef<HTMLElement>,
+    private appState: ApplicationStateService
+  ) {}
 
   ngOnInit(): void {
-    if (this.eventName) {
-      this.listenForEvent();
+    if (!this.eventName) {
+      return;
     }
+
+    this.appState.on<any>(this.eventName)
+      .pipe(takeUntil(this.destroy$))
+      .subscribe(data => {
+        if (data && data.target && this.appState.getCurrentState().doneSettingCopy) {
+          this.timers.push(setTimeout(() => {
+            const element = this.element.nativeElement;
+            let target: HTMLElement | null = null;
+            try {
+              target = element.querySelector<HTMLElement>(data.target);
+            } catch (error) {
+              // An id that does not make a valid selector matches nothing.
+            }
+            if (target) {
+              animateScroll(element, 'scrollLeft', target.offsetLeft);
+            }
+          }, 300));
+        }
+      });
   }
 
   ngOnDestroy(): void {
+    this.timers.forEach(timer => clearTimeout(timer));
     this.destroy$.next();
     this.destroy$.complete();
-  }
-
-  /**
-   * Listen for AngularJS broadcast events and custom DOM events
-   */
-  private listenForEvent(): void {
-    // Listen for AngularJS events
-    this.listenForAngularJSEvent();
-    
-    // Listen for custom DOM events
-    this.listenForDOMEvent();
-  }
-
-  /**
-   * Listen for AngularJS broadcast events
-   */
-  private listenForAngularJSEvent(): void {
-    const $rootScope = (window as any).$rootScope;
-    if ($rootScope) {
-      const unsubscribe = $rootScope.$on(this.eventName, (event: any, data: any) => {
-        this.handleBroadcastEvent(data);
-      });
-
-      // Clean up AngularJS listener
-      this.destroy$.subscribe(() => {
-        if (unsubscribe && typeof unsubscribe === 'function') {
-          unsubscribe();
-        }
-      });
-    }
-  }
-
-  /**
-   * Listen for custom DOM events
-   */
-  private listenForDOMEvent(): void {
-    // Convert AngularJS event name to DOM event name
-    const domEventName = this.eventName.replace('::', ':');
-    
-    fromEvent(window, domEventName)
-      .pipe(takeUntil(this.destroy$))
-      .subscribe((event: any) => {
-        if (event.detail) {
-          this.handleBroadcastEvent(event.detail);
-        }
-      });
-  }
-
-  /**
-   * Handle broadcast event data and scroll to target
-   */
-  private handleBroadcastEvent(data: any): void {
-    if (data?.target && this.isDoneSettingCopy()) {
-      // Add delay to allow for DOM updates
-      setTimeout(() => {
-        this.scrollToTarget(data.target);
-      }, 300);
-    }
-  }
-
-  /**
-   * Scroll to target element within the current element
-   */
-  private scrollToTarget(targetSelector: string): void {
-    try {
-      const containerElement = this.elementRef.nativeElement;
-      const targetElement = containerElement.querySelector(targetSelector);
-      
-      if (targetElement) {
-        console.log('Container element:', containerElement);
-        console.log('Target selector:', targetSelector);
-        console.log('Target element:', targetElement);
-        
-        const offsetLeft = targetElement.offsetLeft;
-        
-        // Smooth scroll to target position
-        this.smoothScrollToLeft(containerElement, offsetLeft);
-      } else {
-        console.warn(`Target element not found: ${targetSelector}`);
-      }
-    } catch (error) {
-      console.error('Error scrolling to target:', error);
-    }
-  }
-
-  /**
-   * Smooth scroll to left position
-   */
-  private smoothScrollToLeft(container: HTMLElement, targetScrollLeft: number): void {
-    const startScrollLeft = container.scrollLeft;
-    const distance = targetScrollLeft - startScrollLeft;
-    const duration = 300; // Fast animation like the original
-    let startTime: number | null = null;
-
-    const easeInOutQuad = (t: number): number => {
-      return t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t;
-    };
-
-    const scroll = (currentTime: number): void => {
-      if (startTime === null) startTime = currentTime;
-      const timeElapsed = currentTime - startTime;
-      const progress = Math.min(timeElapsed / duration, 1);
-      const easedProgress = easeInOutQuad(progress);
-      
-      container.scrollLeft = startScrollLeft + distance * easedProgress;
-
-      if (progress < 1) {
-        requestAnimationFrame(scroll);
-      }
-    };
-
-    requestAnimationFrame(scroll);
-  }
-
-  /**
-   * Check if done setting copy (for AngularJS compatibility)
-   */
-  private isDoneSettingCopy(): boolean {
-    const $rootScope = (window as any).$rootScope;
-    return $rootScope?.doneSettingCopy || false;
-  }
-
-  /**
-   * Get current scroll position
-   */
-  getCurrentScrollLeft(): number {
-    return this.elementRef.nativeElement.scrollLeft;
-  }
-
-  /**
-   * Manually trigger scroll to target
-   */
-  scrollToTargetElement(targetSelector: string): void {
-    this.scrollToTarget(targetSelector);
   }
 }

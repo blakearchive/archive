@@ -1,125 +1,51 @@
-import { Component, OnInit } from '@angular/core';
+import { Component } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { BlakeDataService } from '../services/blake-data.service';
 import { ObjectViewerService } from '../services/object-viewer.service';
+import { ScrollToTopDirective } from '../directives/scroll-to-top.directive';
 
+/**
+ * The links at the sides of the object viewer to the previous and the next
+ * object of the copy, each with a thumbnail and the object's title and number
+ * (AngularJS <object-viewer-previous-next>). The first object has no Previous
+ * and the last no Next; in the letters and the Shakespeare water colours they
+ * stay within the selected object's group.
+ */
 @Component({
   selector: 'app-object-viewer-previous-next',
   standalone: true,
-  imports: [CommonModule],
-  template: `
-    <div class="featured-object-controls hidden-sm" 
-         *ngIf="shouldShowControls()">
-         
-        <a *ngIf="getPreviousObject()" 
-           class="left carousel-control" 
-           role="button" 
-           [appScrollToTop]="true"
-           (click)="changeToPrevious()">
-            <span class="object-thumb" 
-                  [style.background-image]="'url(/images/' + getPreviousObject().dbi + '.100.jpg)'">
-            </span>
+  imports: [CommonModule, ScrollToTopDirective],
+  preserveWhitespaces: true,
+  template: `<div class="featured-object-controls hidden-sm" *ngIf="bds.object?.objectsInGroup?.length > 1 || bds.copyObjects?.length > 1">
+    <a scrollToTop *ngIf="ovs.getPreviousObject() as previous" class="left carousel-control" role="button" (click)="ovs.changeObject(previous)">
+        <span class="object-thumb" [style.background-image]="'url(/images/' + previous.dbi + '.100.jpg)'"></span>
 
-            <!-- virtual -->
-            <span class="object-text" *ngIf="isVirtualWork()">
-                {{ getPreviousObject().title }}<br>{{ getPreviousObject().full_object_id }}
-            </span>
-            
-            <!-- everything else without title -->
-            <span class="object-text" *ngIf="!isVirtualWork() && !getPreviousObject().title">
-                {{ getPreviousObject().full_object_id }}
-            </span>
-            
-            <!-- everything else with title -->
-            <span class="object-text" *ngIf="!isVirtualWork() && getPreviousObject().title">
-                {{ getPreviousObject().title }}<br>{{ getPreviousObject().full_object_id }}
-            </span>
+        <!-- virtual -->
+        <span class="object-text" *ngIf="bds.work?.virtual">{{ previous.title }}<br>{{ previous.full_object_id }}</span>
+        <!-- everything else -->
+        <span class="object-text" *ngIf="!bds.work?.virtual && !previous.title">{{ previous.full_object_id }}</span>
+        <span class="object-text" *ngIf="!bds.work?.virtual && previous.title">{{previous.title}}<br>{{ previous.full_object_id }}</span>
 
-            <span class="sr-only">Previous</span>
-        </a>
-        
-        <a *ngIf="getNextObject()" 
-           class="right carousel-control" 
-           role="button"
-           [appScrollToTop]="true" 
-           (click)="changeToNext()">
-            <span class="object-thumb" 
-                  [style.background-image]="'url(/images/' + getNextObject().dbi + '.100.jpg)'">
-            </span>
 
-            <!-- virtual -->
-            <span class="object-text" *ngIf="isVirtualWork()">
-                {{ getNextObject().title }}<br>{{ getNextObject().full_object_id }}
-            </span>
-            
-            <!-- everything else without title -->
-            <span class="object-text" *ngIf="!isVirtualWork() && !getNextObject().title">
-                {{ getNextObject().full_object_id }}
-            </span>
-            
-            <!-- everything else with title -->
-            <span class="object-text" *ngIf="!isVirtualWork() && getNextObject().title">
-                {{ getNextObject().title }}<br>{{ getNextObject().full_object_id }}
-            </span>
+        <span class="sr-only">Previous</span>
+    </a>
+    <a scrollToTop *ngIf="ovs.getNextObject() as next" class="right carousel-control" (click)="ovs.changeObject(next)" role="button">
+        <span class="object-thumb" [style.background-image]="'url(/images/' + next.dbi + '.100.jpg)'"></span>
 
-            <span class="sr-only">Next</span>
-        </a>
-    </div>
-  `
+        <!-- virtual -->
+        <span class="object-text" *ngIf="bds.work?.virtual">{{ next.title }}<br>{{ next.full_object_id }}</span>
+        <!-- everything else -->
+        <span class="object-text" *ngIf="!bds.work?.virtual && !next.title">{{ next.full_object_id }}</span>
+        <span class="object-text" *ngIf="!bds.work?.virtual && next.title">{{next.title}}<br>{{ next.full_object_id }}</span>
+
+        <span class="sr-only">Next</span>
+    </a>
+</div>
+`
 })
-export class ObjectViewerPreviousNextComponent implements OnInit {
-
+export class ObjectViewerPreviousNextComponent {
   constructor(
-    private blakeDataService: BlakeDataService,
-    private objectViewerService: ObjectViewerService
+    public bds: BlakeDataService,
+    public ovs: ObjectViewerService
   ) {}
-
-  ngOnInit(): void {
-    // Component initialization
-  }
-
-  getCurrentObject(): any {
-    return this.blakeDataService.blakeData.object;
-  }
-
-  getCurrentWork(): any {
-    return this.blakeDataService.blakeData.work;
-  }
-
-  getCopyObjects(): any[] {
-    return this.blakeDataService.blakeData.copyObjects || [];
-  }
-
-  shouldShowControls(): boolean {
-    const currentObject = this.getCurrentObject();
-    const copyObjects = this.getCopyObjects();
-    
-    return (currentObject?.objectsInGroup?.length > 1) || (copyObjects.length > 1);
-  }
-
-  isVirtualWork(): boolean {
-    return this.getCurrentWork()?.virtual || false;
-  }
-
-  getPreviousObject(): any {
-    return this.objectViewerService.getPreviousObject();
-  }
-
-  getNextObject(): any {
-    return this.objectViewerService.getNextObject();
-  }
-
-  changeToPrevious(): void {
-    const previousObject = this.getPreviousObject();
-    if (previousObject) {
-      this.objectViewerService.changeObject(previousObject);
-    }
-  }
-
-  changeToNext(): void {
-    const nextObject = this.getNextObject();
-    if (nextObject) {
-      this.objectViewerService.changeObject(nextObject);
-    }
-  }
 }

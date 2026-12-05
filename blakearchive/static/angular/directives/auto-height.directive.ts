@@ -1,41 +1,44 @@
-import { Directive, ElementRef, Input, OnInit, OnDestroy, Renderer2 } from '@angular/core';
-import { Subject, fromEvent } from 'rxjs';
-import { takeUntil, debounceTime } from 'rxjs/operators';
-import { WindowSizeService } from '../services/window-size.service';
+import { Directive, ElementRef, Input, OnDestroy, OnInit } from '@angular/core';
+import { Subject } from 'rxjs';
+import { takeUntil } from 'rxjs/operators';
+import { ApplicationStateService } from '../services/application-state.service';
+import { WindowSizeService, WindowSize } from '../services/window-size.service';
 
+/**
+ * Gives an element the height of the window less a fixed amount, and keeps it
+ * so when the window is resized (AngularJS auto-height):
+ *
+ *   <div class="flex" auto-height adjust="270" breakpoint="992">
+ *
+ * - adjust: pixels to leave for what is above and below the element.
+ * - breakpoint: below this window width the element keeps its natural height.
+ * - divide: divide the remaining height by this number.
+ *
+ * The values may be written as text (adjust="270") or bound ([adjust]="n").
+ */
 @Directive({
-  selector: '[appAutoHeight]',
+  selector: '[auto-height]',
   standalone: true
 })
 export class AutoHeightDirective implements OnInit, OnDestroy {
-  @Input() adjust: string = '0';
-  @Input() breakpoint: string = '768';
-  @Input() divide: string = '1';
+  @Input() adjust: any;
+  @Input() breakpoint: any;
+  @Input() divide: any;
 
   private destroy$ = new Subject<void>();
 
   constructor(
-    private elementRef: ElementRef,
-    private renderer: Renderer2,
-    private windowSizeService: WindowSizeService
+    private element: ElementRef<HTMLElement>,
+    private windowSize: WindowSizeService,
+    private appState: ApplicationStateService
   ) {}
 
   ngOnInit(): void {
-    // Set initial height
-    this.setHeight();
+    this.setStyles(this.windowSize);
 
-    // Listen for window resize events
-    fromEvent(window, 'resize')
-      .pipe(
-        debounceTime(100),
-        takeUntil(this.destroy$)
-      )
-      .subscribe(() => {
-        this.setHeight();
-      });
-
-    // Listen for AngularJS resize events for compatibility
-    this.listenForAngularJSEvents();
+    this.appState.on<WindowSize>('resize::resize')
+      .pipe(takeUntil(this.destroy$))
+      .subscribe(w => this.setStyles(w));
   }
 
   ngOnDestroy(): void {
@@ -43,91 +46,51 @@ export class AutoHeightDirective implements OnInit, OnDestroy {
     this.destroy$.complete();
   }
 
-  /**
-   * Set element height based on window size and configuration
-   */
-  private setHeight(): void {
-    const windowSize = this.windowSizeService.windowSize;
-    const adjustValue = parseInt(this.adjust) || 0;
-    const breakpointValue = parseInt(this.breakpoint) || 768;
-    const divideValue = parseInt(this.divide) || 1;
+  private setStyles(windowSize: WindowSize): void {
+    const element = this.element.nativeElement;
+    const adjust = toNumber(this.adjust);
+    const breakpoint = toNumber(this.breakpoint);
+    const divide = toNumber(this.divide);
 
-    if (windowSize.width < breakpointValue) {
-      // Below breakpoint - set to auto height
-      this.renderer.setStyle(this.elementRef.nativeElement, 'height', 'auto');
-    } else if (
-      windowSize.height === screen.height && 
-      this.elementRef.nativeElement.id === 'previewwindow'
-    ) {
-      // Special case for preview window in fullscreen
-      this.renderer.setStyle(this.elementRef.nativeElement, 'height', '93.4%');
+    if (windowSize.width < breakpoint) {
+      element.style.height = 'auto';
+    } else if (windowSize.height == screen.height && element.id == 'previewwindow') {
+      // A work in preview shown full screen.
+      element.style.height = '93.4%';
     } else {
-      // Calculate height based on window size
-      let newHeight = windowSize.height - adjustValue;
-      
-      if (divideValue > 1) {
-        newHeight = newHeight / divideValue;
+      let newHeight = windowSize.height - adjust;
+      if (divide) {
+        newHeight = newHeight / divide;
       }
-      
-      this.renderer.setStyle(
-        this.elementRef.nativeElement, 
-        'height', 
-        `${Math.max(newHeight, 0)}px`
-      );
+      setContentHeight(element, newHeight);
     }
   }
+}
 
-  /**
-   * Listen for AngularJS resize events for hybrid compatibility
-   */
-  private listenForAngularJSEvents(): void {
-    // Listen for custom window resize events
-    fromEvent(window, 'window:resize')
-      .pipe(takeUntil(this.destroy$))
-      .subscribe((event: any) => {
-        if (event.detail) {
-          this.setHeight();
-        }
-      });
+/** The number an attribute value stands for; NaN (which compares false) when there is none. */
+function toNumber(value: any): number {
+  if (value === undefined || value === null || String(value).trim() === '') {
+    return NaN;
+  }
+  return Number(String(value).trim());
+}
 
-    // Listen for AngularJS broadcast events if available
-    const $rootScope = (window as any).$rootScope;
-    if ($rootScope) {
-      const unsubscribe = $rootScope.$on('resize::resize', () => {
-        this.setHeight();
-      });
-
-      // Clean up AngularJS listener
-      this.destroy$.subscribe(() => {
-        if (unsubscribe && typeof unsubscribe === 'function') {
-          unsubscribe();
-        }
-      });
-    }
+/**
+ * Sets the height of an element's content, as jQuery's .height(n) does: the
+ * site's stylesheet sizes every box by its border, so padding and border are
+ * added to the height written on the element.
+ */
+export function setContentHeight(element: HTMLElement, height: number): void {
+  if (isNaN(height)) {
+    return;
   }
 
-  /**
-   * Get current calculated height
-   */
-  getCurrentHeight(): number {
-    return this.elementRef.nativeElement.offsetHeight;
+  const styles = getComputedStyle(element);
+  let extra = 0;
+  if (styles.boxSizing === 'border-box') {
+    extra = (parseFloat(styles.paddingTop) || 0) + (parseFloat(styles.paddingBottom) || 0) +
+      (parseFloat(styles.borderTopWidth) || 0) + (parseFloat(styles.borderBottomWidth) || 0);
   }
 
-  /**
-   * Manually trigger height recalculation
-   */
-  recalculateHeight(): void {
-    this.setHeight();
-  }
-
-  /**
-   * Get configuration values
-   */
-  getConfig(): { adjust: number; breakpoint: number; divide: number } {
-    return {
-      adjust: parseInt(this.adjust) || 0,
-      breakpoint: parseInt(this.breakpoint) || 768,
-      divide: parseInt(this.divide) || 1
-    };
-  }
+  element.style.height = Math.max(0, height + extra) + 'px';
 }

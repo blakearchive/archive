@@ -1,241 +1,215 @@
-import { Directive, ElementRef, OnInit, OnDestroy, Renderer2, Inject } from '@angular/core';
-import { Subject, fromEvent } from 'rxjs';
+import { Directive, ElementRef, OnDestroy, OnInit } from '@angular/core';
+import { Subject } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
-import { DOCUMENT } from '@angular/common';
+import { ApplicationStateService } from '../services/application-state.service';
+import { ImageManipulationService } from '../services/image-manipulation.service';
 
+/**
+ * The magnifying glass (AngularJS magnify-image). It goes on an image:
+ *
+ *   <img [src]="'/images/' + object.dbi + '.100.jpg'" magnify-image>
+ *
+ * While Magnify is switched on (the application state's `zoom`), moving the
+ * mouse over the image shows a round glass that follows the pointer and holds
+ * the same part of the 300 dpi image. The glass is a <div class="glass">
+ * added to the end of the page (css/magnify.css draws it); it follows the
+ * image when Rotate has turned it.
+ */
 @Directive({
-  selector: '[appMagnifyImage]',
+  selector: '[magnify-image]',
   standalone: true
 })
 export class MagnifyImageDirective implements OnInit, OnDestroy {
-  private destroy$ = new Subject<void>();
-  private nativeWidth = 0;
-  private nativeHeight = 0;
+  private glass: HTMLDivElement;
+  private native_width = 0;
+  private native_height = 0;
+  /** The image whose size native_width and native_height are, so a new image is measured afresh. */
+  private nativeSrc: string | null = null;
   private mouse = { x: 0, y: 0 };
-  private glassElement?: HTMLElement;
-  private currentImg?: HTMLElement;
+  private destroy$ = new Subject<void>();
 
   constructor(
-    private elementRef: ElementRef,
-    private renderer: Renderer2,
-    @Inject(DOCUMENT) private document: Document
-  ) {}
+    private element: ElementRef<HTMLImageElement>,
+    private imageManipulation: ImageManipulationService,
+    private appState: ApplicationStateService
+  ) {
+    // Add the magnifying glass
+    this.glass = document.createElement('div');
+    this.glass.setAttribute('class', 'glass');
+  }
 
   ngOnInit(): void {
-    this.createMagnifyingGlass();
-    this.setupMouseMoveListener();
+    document.body.appendChild(this.glass);
+
+    this.element.nativeElement.addEventListener('mousemove', this.onImageMouseMove);
+    this.glass.addEventListener('mouseout', this.onGlassMouseOut);
+
+    this.imageManipulation.transform$
+      .pipe(takeUntil(this.destroy$))
+      .subscribe(transform => {
+        Object.keys(transform.style).forEach(name => this.glass.style.setProperty(name, transform.style[name]));
+      });
+
+    this.appState.state$
+      .pipe(takeUntil(this.destroy$))
+      .subscribe(state => {
+        if (!state.zoom) {
+          this.glass.classList.remove('glass-on');
+        }
+      });
   }
 
   ngOnDestroy(): void {
+    this.element.nativeElement.removeEventListener('mousemove', this.onImageMouseMove);
+    this.glass.remove();
     this.destroy$.next();
     this.destroy$.complete();
-    this.removeMagnifyingGlass();
   }
 
-  private createMagnifyingGlass(): void {
-    if (this.elementRef.nativeElement) {
-      this.glassElement = this.renderer.createElement('div');
-      this.renderer.addClass(this.glassElement, 'glass');
-      this.renderer.appendChild(this.document.body, this.glassElement);
-    }
-  }
-
-  private removeMagnifyingGlass(): void {
-    if (this.glassElement && this.glassElement.parentNode) {
-      this.renderer.removeChild(this.document.body, this.glassElement);
-    }
-  }
-
-  private setupMouseMoveListener(): void {
-    fromEvent(this.elementRef.nativeElement, 'mousemove')
-      .pipe(takeUntil(this.destroy$))
-      .subscribe((event: Event) => {
-        const mouseEvent = event as MouseEvent;
-        if (this.isZoomEnabled()) {
-          this.handleMouseMove(mouseEvent);
-        }
-      });
-
-    if (this.glassElement) {
-      fromEvent(this.glassElement, 'mouseout')
-        .pipe(takeUntil(this.destroy$))
-        .subscribe(() => {
-          this.hideGlass();
-        });
-    }
-  }
-
-  private handleMouseMove(event: MouseEvent): void {
-    this.currentImg = this.elementRef.nativeElement;
-
-    if (!this.currentImg) return;
-
-    const src = this.currentImg.getAttribute('src');
-    if (!src) return;
-
-    const highResSrc = src.replace('100', '300');
-
-    if (this.glassElement) {
-      this.renderer.setStyle(this.glassElement, 'background-image', `url(${highResSrc})`);
-      this.renderer.setStyle(this.glassElement, 'background-repeat', 'no-repeat');
-    }
-
-    if (!this.getNativeWidth()) {
-      this.loadImageDimensions(highResSrc, event);
+  private onImageMouseMove = (e: MouseEvent) => {
+    if (!this.appState.getCurrentState().zoom) {
       return;
+    }
+
+    const cur_img = this.element.nativeElement;
+
+    let src = cur_img.getAttribute('src') || '';
+    src = src.replace('100', '300');
+
+    if (src) {
+      this.glass.style.backgroundImage = 'url(' + src + ')';
+      this.glass.style.backgroundRepeat = 'no-repeat';
+    }
+
+    // When the user hovers on the image, the script will first calculate
+    // the native dimensions if they don't exist. Only after the native dimensions
+    // are available, the script will show the zoomed version.
+    if (this.nativeSrc !== src) {
+      // The size of the 300 dpi image cannot be read from the image on the
+      // page, which shows another file at another size: load it to find out.
+      const image_object = new Image();
+
+      image_object.onload = () => {
+        this.native_width = image_object.width;
+        this.native_height = image_object.height;
+        this.nativeSrc = src;
+
+        // The glass appears with the next movement of the mouse.
+        this.glass.addEventListener('mousemove', this.mouseMove);
+      };
+
+      image_object.src = src;
+
+      return;
+    }
+
+    this.glass.classList.add('glass-on');
+
+    this.mouseMove(e);
+
+    this.glass.addEventListener('mousemove', this.mouseMove);
+  };
+
+  private onGlassMouseOut = () => {
+    this.glass.removeEventListener('mousemove', this.mouseMove);
+  };
+
+  private mouseMove = (e: MouseEvent) => {
+    const cur_img = this.element.nativeElement;
+
+    // Container offset relative to document
+    const rect = cur_img.getBoundingClientRect();
+    const magnify_offset = { left: rect.left + window.pageXOffset, top: rect.top + window.pageYOffset };
+    let checkWidth: number, checkHeight: number;
+
+    // Mouse position relative to container
+    // pageX/pageY - container's offsetLeft/offetTop
+    if ((this.imageManipulation.transform.rotate % 180) != 0) {
+      checkHeight = width(cur_img);
+      checkWidth = height(cur_img);
     } else {
-      this.nativeWidth = this.getNativeWidth();
-      this.nativeHeight = this.getNativeHeight();
+      checkHeight = height(cur_img);
+      checkWidth = width(cur_img);
     }
+    this.mouse.x = e.pageX - magnify_offset.left;
+    this.mouse.y = e.pageY - magnify_offset.top;
 
-    this.showGlass();
-    this.updateGlassPosition(event);
-  }
-
-  private loadImageDimensions(src: string, event: MouseEvent): void {
-    const imageObject = new Image();
-    
-    imageObject.onload = () => {
-      this.nativeWidth = imageObject.width;
-      this.nativeHeight = imageObject.height;
-      
-      this.setNativeWidth(this.nativeWidth);
-      this.setNativeHeight(this.nativeHeight);
-      
-      this.showGlass();
-      this.updateGlassPosition(event);
-      
-      if (this.glassElement) {
-        fromEvent(this.glassElement, 'mousemove')
-          .pipe(takeUntil(this.destroy$))
-          .subscribe((moveEvent: Event) => {
-            this.updateGlassPosition(moveEvent as MouseEvent);
-          });
-      }
-    };
-    
-    imageObject.src = src;
-  }
-
-  private updateGlassPosition(event: MouseEvent): void {
-    if (!this.currentImg || !this.glassElement) return;
-
-    const imgRect = this.currentImg.getBoundingClientRect();
-    const imgStyles = getComputedStyle(this.currentImg);
-    const imgWidth = parseInt(imgStyles.width);
-    const imgHeight = parseInt(imgStyles.height);
-
-    let checkWidth = imgWidth;
-    let checkHeight = imgHeight;
-
-    const transform = this.getImageTransformation();
-    if ((transform.rotate % 180) !== 0) {
-      checkHeight = imgWidth;
-      checkWidth = imgHeight;
-    }
-
-    this.mouse.x = event.pageX - imgRect.left - window.scrollX;
-    this.mouse.y = event.pageY - imgRect.top - window.scrollY;
-
+    // The Magnifying glass should only show up when the mouse is inside
+    // It is important to note that attaching mouseout and then hiding
+    // the glass wont work cuz mouse will never be out due to the glass
+    // being inside the parent and having a higher z-index (positioned above)
     if (this.mouse.x < checkWidth && this.mouse.y < checkHeight && this.mouse.x > 0 && this.mouse.y > 0) {
-      this.magnify(event);
+      this.magnify(e);
     } else {
-      this.hideGlass();
+      this.glass.classList.remove('glass-on');
     }
-  }
+  };
 
-  private magnify(event: MouseEvent): void {
-    if (!this.currentImg || !this.glassElement) return;
+  private magnify(e: MouseEvent): void {
+    const cur_img = this.element.nativeElement;
+    const mouse = this.mouse;
+    const orientation = this.imageManipulation.transform.orientation;
+    const glassWidth = width(this.glass);
+    const glassHeight = height(this.glass);
+    let newX: number, newY: number, rx = 0, ry = 0;
 
-    let rx: number, ry: number;
-    const transform = this.getImageTransformation();
-    const imgStyles = getComputedStyle(this.currentImg);
-    const imgWidth = parseInt(imgStyles.width);
-    const imgHeight = parseInt(imgStyles.height);
-    const glassRect = this.glassElement.getBoundingClientRect();
+    // The background position of div.glass will be
+    // changed according to the position
+    // of the mouse over the img.magniflier
+    //
+    // So we will get the ratio of the pixel
+    // under the mouse with respect
+    // to the image and use that to position the
+    // large image inside the magnifying glass
 
-    switch (transform.orientation) {
-      case 4:
-        const newY4 = imgWidth - this.mouse.y;
-        rx = Math.round(newY4 / imgWidth * this.nativeWidth - glassRect.width / 2) * -1;
-        ry = Math.round(this.mouse.x / imgHeight * this.nativeHeight - glassRect.height / 2) * -1;
-        break;
-      case 3:
-        const newY3 = imgHeight - this.mouse.y;
-        const newX3 = imgWidth - this.mouse.x;
-        rx = Math.round(newX3 / imgWidth * this.nativeWidth - glassRect.width / 2) * -1;
-        ry = Math.round(newY3 / imgHeight * this.nativeHeight - glassRect.height / 2) * -1;
-        break;
-      case 2:
-        const newX2 = imgHeight - this.mouse.x;
-        rx = Math.round(this.mouse.y / imgWidth * this.nativeWidth - glassRect.width / 2) * -1;
-        ry = Math.round(newX2 / imgHeight * this.nativeHeight - glassRect.height / 2) * -1;
-        break;
-      default: // orientation 1
-        rx = Math.round(this.mouse.x / imgWidth * this.nativeWidth - glassRect.width / 2) * -1;
-        ry = Math.round(this.mouse.y / imgHeight * this.nativeHeight - glassRect.height / 2) * -1;
-        break;
+    if (orientation == 4) {
+      newY = width(cur_img) - mouse.y;
+      rx = Math.round(newY / width(cur_img) * this.native_width - glassWidth / 2) * -1;
+      ry = Math.round(mouse.x / height(cur_img) * this.native_height - glassHeight / 2) * -1;
     }
 
-    const bgPos = `${rx}px ${ry}px`;
-    const glassLeft = event.pageX - glassRect.width / 2;
-    const glassTop = event.pageY - glassRect.height / 2;
-
-    this.renderer.setStyle(this.glassElement, 'left', `${glassLeft}px`);
-    this.renderer.setStyle(this.glassElement, 'top', `${glassTop}px`);
-    this.renderer.setStyle(this.glassElement, 'background-position', bgPos);
-  }
-
-  private showGlass(): void {
-    if (this.glassElement) {
-      this.renderer.addClass(this.glassElement, 'glass-on');
+    if (orientation == 3) {
+      newY = height(cur_img) - mouse.y;
+      newX = width(cur_img) - mouse.x;
+      rx = Math.round(newX / width(cur_img) * this.native_width - glassWidth / 2) * -1;
+      ry = Math.round(newY / height(cur_img) * this.native_height - glassHeight / 2) * -1;
     }
-  }
 
-  private hideGlass(): void {
-    if (this.glassElement) {
-      this.renderer.removeClass(this.glassElement, 'glass-on');
+    if (orientation == 2) {
+      newX = height(cur_img) - mouse.x;
+      rx = Math.round(mouse.y / width(cur_img) * this.native_width - glassWidth / 2) * -1;
+      ry = Math.round(newX / height(cur_img) * this.native_height - glassHeight / 2) * -1;
     }
-  }
 
-  private isZoomEnabled(): boolean {
-    return (window as any).$rootScope?.zoom || false;
-  }
-
-  private getImageTransformation(): { orientation: number, rotate: number } {
-    const imageManipulation = (window as any).imageManipulation;
-    return {
-      orientation: imageManipulation?.transform?.orientation || 1,
-      rotate: imageManipulation?.transform?.rotate || 0
-    };
-  }
-
-  private getNativeWidth(): number {
-    return this.currentImg ? 
-      parseInt(this.currentImg.getAttribute('data-native-width') || '0') : 0;
-  }
-
-  private getNativeHeight(): number {
-    return this.currentImg ? 
-      parseInt(this.currentImg.getAttribute('data-native-height') || '0') : 0;
-  }
-
-  private setNativeWidth(width: number): void {
-    if (this.currentImg) {
-      this.renderer.setAttribute(this.currentImg, 'data-native-width', width.toString());
+    if (orientation == 1) {
+      rx = Math.round(mouse.x / width(cur_img) * this.native_width - glassWidth / 2) * -1;
+      ry = Math.round(mouse.y / height(cur_img) * this.native_height - glassHeight / 2) * -1;
     }
-  }
 
-  private setNativeHeight(height: number): void {
-    if (this.currentImg) {
-      this.renderer.setAttribute(this.currentImg, 'data-native-height', height.toString());
-    }
-  }
+    const bg_pos = rx + 'px ' + ry + 'px';
 
-  public resetImageData(): void {
-    if (this.currentImg) {
-      this.renderer.removeAttribute(this.currentImg, 'data-native-width');
-      this.renderer.removeAttribute(this.currentImg, 'data-native-height');
-    }
+    // Calculate pos for magnifying glass
+    //
+    // Easy Logic: Deduct half of width/height
+    // from mouse pos.
+
+    const glass_left = e.pageX - glassWidth / 2;
+    const glass_top = e.pageY - glassHeight / 2;
+
+    // Now, if you hover on the image, you should
+    // see the magnifying glass in action
+    this.glass.style.left = glass_left + 'px';
+    this.glass.style.top = glass_top + 'px';
+    this.glass.style.backgroundPosition = bg_pos;
   }
+}
+
+/** The width an element is laid out at, in pixels (not changed by a CSS rotation). */
+function width(element: HTMLElement): number {
+  return parseFloat(getComputedStyle(element).width) || 0;
+}
+
+/** The height an element is laid out at, in pixels (not changed by a CSS rotation). */
+function height(element: HTMLElement): number {
+  return parseFloat(getComputedStyle(element).height) || 0;
 }

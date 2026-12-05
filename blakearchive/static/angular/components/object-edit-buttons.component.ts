@@ -1,261 +1,120 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { Subject } from 'rxjs';
+import { switchMap, takeUntil } from 'rxjs/operators';
+import { ApplicationState, ApplicationStateService } from '../services/application-state.service';
 import { BlakeDataService } from '../services/blake-data.service';
-import { WorkTitleService } from '../services/worktitle.service';
+import { ImageManipulationService } from '../services/image-manipulation.service';
 import { LightboxService } from '../services/lightbox.service';
-import { CompareObjectsService } from '../services/compare-objects.service';
-import { ApplicationStateService } from '../services/application-state.service';
-import { ModalService } from '../services/modal.service';
-import { ClientPpiModalComponent } from './client-ppi-modal.component';
+import { WorkTitleService } from '../services/worktitle.service';
+import { TooltipDirective } from '../directives/tooltip.directive';
 import { ShowMeDirective } from '../directives/show-me.directive';
+import { ClientPpiModalService, getClientPpi } from './client-ppi.component';
 
+/**
+ * The row of tools under the object viewer (AngularJS <object-edit-buttons>):
+ * Add To Lightbox, Rotate, Magnify, True Size, Enlargement, Diplomatic
+ * Transcription and, for an object that has them, Supplemental Views.
+ */
 @Component({
   selector: 'app-object-edit-buttons',
   standalone: true,
-  imports: [CommonModule, ShowMeDirective],
-  template: `
-    <!--Edit buttons-->
-    <div id="object-tools" class="hidden-xs">
-        <div id="object-tools-inner">
-            <div class="btn-group edit-object" role="group">
-                <button type="button" class="btn btn-default add-lightbox hidden-sm" (click)="addToLightBox()">
-                    <span class="edit-icon"></span> Add To Lightbox
-                </button>
-                <button 
-                    *ngIf="shouldShowRotateButton()" 
-                    type="button" 
-                    class="btn btn-default rotate" 
-                    (click)="rotate()">
-                    <span class="edit-icon"></span> Rotate
-                </button>
-                <button 
-                    type="button" 
-                    class="btn btn-default zoom hidden-sm" 
-                    [class.hover]="isZoomEnabled()" 
-                    (click)="zoom()" 
-                    title="Mouse over the image">
-                    <span class="edit-icon"></span> Magnify
-                </button>
-                <button 
-                    type="button" 
-                    class="btn btn-default true-size hidden-xs" 
-                    (click)="trueSizeOpen()">
-                    <span class="edit-icon"></span> True Size
-                </button>
-                <button 
-                    type="button" 
-                    class="btn btn-default new-window" 
-                    [appShowMe]="'enlargement'" 
-                    [object]="getCurrentObject()" 
-                    [copyBad]="getCurrentCopyBadId()">
-                    <span class="edit-icon"></span> Enlargement
-                </button>
-                <button 
-                    type="button" 
-                    class="btn btn-default show-transcription hidden-sm" 
-                    (click)="toggleTranscription()">
-                    <span class="edit-icon"></span> Diplomatic Transcription
-                </button>
-                <button 
-                    type="button" 
-                    class="btn btn-default show-supplemental" 
-                    [class.hover]="isSupplementalEnabled()" 
-                    *ngIf="shouldShowSupplementalButton()" 
-                    (click)="toggleSupplemental()">
-                    <span class="edit-icon"></span> Supplemental Views
-                </button>
-                <button 
-                    type="button" 
-                    class="btn btn-default compare-objects" 
-                    [class.hover]="isComparisonMode()" 
-                    (click)="toggleComparisonMode()">
-                    <span class="edit-icon"></span> Compare Objects
-                </button>
-            </div>
+  imports: [CommonModule, TooltipDirective, ShowMeDirective],
+  // The AngularJS directive replaced its element: the tools are laid out as
+  // children of #object-view.
+  host: { style: 'display: contents' },
+  preserveWhitespaces: true,
+  template: `<!--Edit buttons-->
+<div id="object-tools" class="hidden-xs">
+    <div id="object-tools-inner">
+        <div class="btn-group edit-object" role="group">
+            <button type="button" class="btn btn-default add-lightbox hidden-sm" (click)="addToLightBox()"><span class="edit-icon"></span> Add To Lightbox</button>
+            <button *ngIf="bds.object?.desc_id != 'bb128.c.te.01' && bds.object?.desc_id != 'bb128.c.te.02' && bds.copy?.bad_id != 'esxvi.1-1a' && bds.copy?.bad_id != 'esxvi.2-2c' && bds.copy?.bad_id != 'esxvi.3-3i' && bds.copy?.bad_id != 'esxvi.4-4dd'" type="button" class="btn btn-default rotate" (click)="rotate()"><span class="edit-icon"></span> Rotate</button>
+            <button type="button" class="btn btn-default zoom hidden-sm" [ngClass]="{hover: state.zoom}" (click)="zoom()" tooltip="Mouse over the image"  tooltip-trigger="click" tooltip-placement="top"><span class="edit-icon"></span> Magnify</button>
+            <button type="button" class="btn btn-default true-size hidden-xs" (click)="trueSizeOpen(bds.object)"><span class="edit-icon"></span> True Size</button>
+            <button type="button" class="btn btn-default new-window" show-me="enlargement" [object]="bds.object" copy-bad="{{bds.copy?.bad_id}}"><span class="edit-icon"></span> Enlargement</button>
+            <button type="button" class="btn btn-default show-transcription hidden-sm" (click)="toggleTranscription()"><span class="edit-icon"></span> Diplomatic Transcription</button>
+            <button type="button" class="btn btn-default show-supplemental" [ngClass]="{hover: state.supplemental}" *ngIf="bds.object?.supplemental_objects?.length && state.view.mode != 'compare'"  (click)="toggleSupplemental()"><span class="edit-icon"></span> Supplemental Views</button>
         </div>
     </div>
-  `
+</div>
+`
 })
-export class ObjectEditButtonsComponent implements OnInit {
+export class ObjectEditButtonsComponent implements OnInit, OnDestroy {
+  state: ApplicationState;
+
+  private destroy$ = new Subject<void>();
 
   constructor(
-    private blakeDataService: BlakeDataService,
-    private workTitleService: WorkTitleService,
-    private lightboxService: LightboxService,
-    private compareObjectsService: CompareObjectsService,
-    private appState: ApplicationStateService,
-    private modalService: ModalService
-  ) {}
-
-  ngOnInit(): void {
-    // Component initialization
+    public bds: BlakeDataService,
+    private wts: WorkTitleService,
+    private lightbox: LightboxService,
+    private imageManipulation: ImageManipulationService,
+    private clientPpiModal: ClientPpiModalService,
+    private appState: ApplicationStateService
+  ) {
+    this.state = this.appState.getCurrentState();
   }
 
-  trueSizeOpen(): void {
-    const clientPpi = this.getCookie('clientPpi');
-    const object = this.getCurrentObject();
-    
-    if (!clientPpi) {
-      // Open modal for client PPI
-      this.openClientPpiModal();
+  ngOnInit(): void {
+    this.appState.state$
+      .pipe(takeUntil(this.destroy$))
+      .subscribe(state => (this.state = state));
+  }
+
+  ngOnDestroy(): void {
+    this.destroy$.next();
+    this.destroy$.complete();
+  }
+
+  /**
+   * Shows the object at its real size in a window of its own. That needs the
+   * size of the visitor's screen: the first time, the dialog that asks for it
+   * is shown instead, and the copy page opens the window once it is saved.
+   */
+  trueSizeOpen(object: any): void {
+    if (getClientPpi() === undefined) {
+      this.clientPpiModal.open();
     } else {
-      const copyBadId = this.getCurrentCopyBadId();
-      if (object?.desc_id && copyBadId) {
-        const url = `/new-window/truesize/${copyBadId}?descId=${object.desc_id}`;
-        window.open(url, '_blank', 'width=800,height=600');
-      }
+      window.open('/new-window/truesize/' + this.bds.copy.bad_id + '?descId=' + object.desc_id, '_blank', 'width=800, height=600');
     }
   }
 
   rotate(): void {
-    const imageManipulation = (window as any).imageManipulation;
-    if (imageManipulation?.rotate) {
-      imageManipulation.rotate();
-    }
+    this.imageManipulation.rotate();
   }
 
+  /** Switches the magnifying glass on and off. */
   zoom(): void {
-    this.appState.toggleZoom();
+    this.appState.updateState({ zoom: !this.appState.getCurrentState().zoom });
   }
 
+  /** Shows the transcription beside the image, or the image alone again. */
   toggleTranscription(): void {
-    const viewState = this.appState.getCurrentState().view;
-    if (viewState.scope === 'image') {
-      this.appState.setViewScope('both');
+    const view = this.appState.getCurrentState().view;
+    if (view.scope == 'image') {
+      this.appState.updateState({ view: { ...view, scope: 'both' } });
     } else {
-      this.appState.setViewScope('image');
+      this.appState.updateState({ view: { ...view, scope: 'image' } });
     }
   }
 
   toggleSupplemental(): void {
-    this.appState.toggleSupplemental();
+    this.appState.updateState({ supplemental: !this.appState.getCurrentState().supplemental });
   }
 
+  /**
+   * Adds the selected object's image to the lightbox, with the title and
+   * caption shown for it here, and brings the banner's count up to date.
+   */
   addToLightBox(): void {
-    const object = this.getCurrentObject();
-    const copyBadId = this.getCurrentCopyBadId();
-    
-    if (!object?.dbi) return;
+    const item: any = {};
+    item.url = '/images/' + this.bds.object.dbi + '.300.jpg';
+    item.title = this.wts.getFullTitle();
+    item.caption = this.wts.getCaptionFromGallery();
 
-    const item = {
-      url: `/images/${object.dbi}.300.jpg`,
-      title: this.workTitleService.getFullTitle(),
-      caption: this.workTitleService.getCaptionFromGallery()
-    };
-
-    this.lightboxService.addToCart(item);
-    // Update cart items count
-    this.lightboxService.listCartItems().subscribe(cartItems => {
-      this.appState.setCartItems(cartItems);
-    });
-  }
-
-  shouldShowRotateButton(): boolean {
-    const object = this.getCurrentObject();
-    const copy = this.getCurrentCopy();
-    
-    if (!object || !copy) return true;
-
-    const excludedDescIds = ['bb128.c.te.01', 'bb128.c.te.02'];
-    const excludedCopyIds = ['esxvi.1-1a', 'esxvi.2-2c', 'esxvi.3-3i', 'esxvi.4-4dd'];
-    
-    return !excludedDescIds.includes(object.desc_id) && 
-           !excludedCopyIds.includes(copy.bad_id);
-  }
-
-  shouldShowSupplementalButton(): boolean {
-    const viewState = this.appState.getCurrentState().view;
-    const object = this.getCurrentObject();
-    
-    return object?.supplemental_objects?.length > 0 && 
-           viewState.mode !== 'compare';
-  }
-
-  isZoomEnabled(): boolean {
-    return this.appState.getCurrentState().zoom;
-  }
-
-  isSupplementalEnabled(): boolean {
-    return this.appState.getCurrentState().supplemental;
-  }
-
-  isComparisonMode(): boolean {
-    const viewState = this.appState.getCurrentState().view;
-    return viewState.mode === 'compare';
-  }
-
-  toggleComparisonMode(): void {
-    const viewState = this.appState.getCurrentState().view;
-    const currentObject = this.getCurrentObject();
-    
-    if (viewState.mode === 'compare') {
-      // Exit comparison mode
-      this.appState.setViewMode('object');
-      this.compareObjectsService.resetComparisonObjects();
-    } else {
-      // Enter comparison mode
-      this.appState.setViewMode('compare');
-      
-      if (currentObject) {
-        // Set current object as main comparison object
-        this.compareObjectsService.setMainObject({
-          object_id: currentObject.desc_id,
-          ...currentObject
-        });
-        
-        // Set comparison type to 'manual' by default
-        this.compareObjectsService.checkCompareType('manual');
-      }
-    }
-  }
-
-  getCurrentObject(): any {
-    return this.blakeDataService.blakeData.object;
-  }
-
-  getCurrentCopy(): any {
-    return this.blakeDataService.blakeData.copy;
-  }
-
-  getCurrentCopyBadId(): string {
-    return this.getCurrentCopy()?.bad_id || '';
-  }
-
-  openClientPpiModal(): void {
-    const modalRef = this.modalService.open(ClientPpiModalComponent, {
-      title: 'Set Display Information',
-      size: 'lg',
-      backdrop: 'static',
-      keyboard: false,
-      centered: true
-    });
-
-    modalRef.result$.subscribe({
-      next: (ppiData) => {
-        if (ppiData) {
-          console.log('Client PPI saved:', ppiData);
-          // The modal component handles saving to cookie/localStorage
-          // The trueSizeOpen will be called again via the savedPpi event
-        }
-      },
-      error: (reason) => {
-        console.log('Client PPI modal dismissed:', reason);
-      }
-    });
-  }
-
-  private getCookie(name: string): any {
-    // Simple cookie getter - can be replaced with a proper cookie service
-    const value = `; ${document.cookie}`;
-    const parts = value.split(`; ${name}=`);
-    if (parts.length === 2) {
-      const cookieValue = parts.pop()?.split(';').shift();
-      try {
-        return JSON.parse(decodeURIComponent(cookieValue || ''));
-      } catch {
-        return cookieValue;
-      }
-    }
-    return null;
+    this.lightbox.addToCart(item)
+      .pipe(switchMap(() => this.lightbox.listCartItems()))
+      .subscribe(data => this.appState.setCartItems(data));
   }
 }

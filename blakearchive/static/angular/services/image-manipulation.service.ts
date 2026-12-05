@@ -2,100 +2,57 @@ import { Injectable } from '@angular/core';
 import { BehaviorSubject, Observable } from 'rxjs';
 
 export interface ImageTransform {
+  /** Degrees the image has been turned; grows by 90 with every Rotate. */
   rotate: number;
   scale: number;
+  /** The CSS that turns the image; written by the ovp-image directive, read by the magnifying glass. */
   style: { [key: string]: any };
+  /** 1 upright, 2 a quarter turn clockwise, 3 upside down, 4 three quarters. */
   orientation: number;
 }
 
+/**
+ * How the image in the object viewer is turned (AngularJS imageManipulation).
+ * The Rotate button calls rotate(); selecting another object calls reset().
+ *
+ * AngularJS watched `transform` for changes; here the parts that follow it
+ * (ovp-image, magnify-image) subscribe to transform$, which announces every
+ * rotate() and reset().
+ */
 @Injectable({
   providedIn: 'root'
 })
 export class ImageManipulationService {
-  private transformSubject = new BehaviorSubject<ImageTransform>({
+  transform: ImageTransform = {
     rotate: 0,
     scale: 1,
     style: {},
     orientation: 1
-  });
+  };
 
-  // Observable for components to subscribe to transform changes
+  private transformSubject = new BehaviorSubject<ImageTransform>(this.transform);
+
   transform$: Observable<ImageTransform> = this.transformSubject.asObservable();
 
-  /**
-   * Get current transform state
-   */
-  get transform(): ImageTransform {
-    return this.transformSubject.value;
-  }
-
-  /**
-   * Rotate image by 90 degrees clockwise
-   */
   rotate(): void {
-    const currentTransform = this.transform;
-    const newTransform: ImageTransform = {
-      ...currentTransform,
-      rotate: currentTransform.rotate + 90,
-      orientation: currentTransform.orientation + 1 > 4 ? 1 : currentTransform.orientation + 1
-    };
+    this.transform.rotate = this.transform.rotate + 90;
 
-    this.transformSubject.next(newTransform);
+    this.transform.orientation += 1;
+    if (this.transform.orientation == 5) {
+      this.transform.orientation = 1;
+    }
+
+    this.transformSubject.next(this.transform);
   }
 
-  /**
-   * Set custom rotation angle
-   * @param angle - Rotation angle in degrees
-   */
-  setRotation(angle: number): void {
-    const currentTransform = this.transform;
-    this.transformSubject.next({
-      ...currentTransform,
-      rotate: angle
-    });
-  }
-
-  /**
-   * Set scale factor
-   * @param scale - Scale factor (1 = 100%, 2 = 200%, etc.)
-   */
-  setScale(scale: number): void {
-    const currentTransform = this.transform;
-    this.transformSubject.next({
-      ...currentTransform,
-      scale
-    });
-  }
-
-  /**
-   * Set custom styles
-   * @param style - CSS style object
-   */
-  setStyle(style: { [key: string]: any }): void {
-    const currentTransform = this.transform;
-    this.transformSubject.next({
-      ...currentTransform,
-      style: { ...currentTransform.style, ...style }
-    });
-  }
-
-  /**
-   * Reset all transformations to default
-   */
   reset(): void {
-    this.transformSubject.next({
+    this.transform = {
       rotate: 0,
       scale: 1,
       style: {},
       orientation: 1
-    });
-  }
+    };
 
-  /**
-   * Get CSS transform string for applying to elements
-   */
-  getCSSTransform(): string {
-    const { rotate, scale } = this.transform;
-    return `rotate(${rotate}deg) scale(${scale})`;
+    this.transformSubject.next(this.transform);
   }
 }

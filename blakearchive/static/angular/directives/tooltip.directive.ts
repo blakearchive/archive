@@ -16,12 +16,38 @@ import { Directive, ElementRef, HostListener, Input, OnDestroy } from '@angular/
 export class TooltipDirective implements OnDestroy {
   @Input() tooltip = '';
   @Input('tooltip-placement') placement: 'top' | 'bottom' | 'left' | 'right' = 'top';
+  /** tooltip-trigger="click": a click shows the tooltip and the next click hides it, instead of the mouse passing over. */
+  @Input('tooltip-trigger') trigger = 'mouseenter';
 
   private tip: HTMLElement | null = null;
 
   constructor(private host: ElementRef<HTMLElement>) {}
 
   @HostListener('mouseenter')
+  onMouseEnter(): void {
+    if (this.trigger !== 'click') {
+      this.show();
+    }
+  }
+
+  @HostListener('mouseleave')
+  onMouseLeave(): void {
+    if (this.trigger !== 'click') {
+      this.hide();
+    }
+  }
+
+  @HostListener('click')
+  onClick(): void {
+    if (this.trigger === 'click') {
+      if (this.tip) {
+        this.hide();
+      } else {
+        this.show();
+      }
+    }
+  }
+
   show(): void {
     if (this.tip || !this.tooltip) {
       return;
@@ -65,7 +91,6 @@ export class TooltipDirective implements OnDestroy {
     this.tip = tip;
   }
 
-  @HostListener('mouseleave')
   hide(): void {
     this.tip?.remove();
     this.tip = null;
