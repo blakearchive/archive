@@ -17,13 +17,17 @@ import { MediumSearchComponent } from './medium-search.component';
  * shown are those the "Type" drop-down asks for.
  *
  * Each time the address changes (a search from the banner, the browser's Back
- * button) the words in it are searched for, with every filter reset.
+ * button) the words in it are searched for, with every filter reset, and the
+ * page is built afresh as the AngularJS route rebuilt its view: the rows slid
+ * back to their first work, the drop-downs closed.
  */
 @Component({
   selector: 'app-search',
   standalone: true,
   imports: [CommonModule, SearchResultsComponent, DateSearchComponent, FieldSearchComponent, MediumSearchComponent],
-  template: `<div class="navbar navbar-default" id="searchOptions">
+  // The page is built afresh for every address it arrives at: the ngFor over
+  // the one-item list [pageKey] replaces its content whenever pageKey changes.
+  template: `<ng-container *ngFor="let page of [pageKey]"><div class="navbar navbar-default" id="searchOptions">
     <div class="container-fluid">
         <div>
             <ul class="nav navbar-nav">
@@ -69,9 +73,12 @@ import { MediumSearchComponent } from './medium-search.component';
         </div>
 
     </div>
-</div>`
+</div></ng-container>`
 })
 export class SearchComponent implements OnInit, OnDestroy {
+  /** Changes with each address the page arrives at, so that the page is built afresh. */
+  pageKey = 0;
+
   private destroy$ = new Subject<void>();
 
   constructor(
@@ -86,6 +93,7 @@ export class SearchComponent implements OnInit, OnDestroy {
     this.route.queryParams
       .pipe(takeUntil(this.destroy$))
       .subscribe(params => {
+        this.pageKey++;
         const search = params['search'];
         if (search) {
           this.s.searchConfig.searchString = search;

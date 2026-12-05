@@ -43,6 +43,16 @@ export class DropdownDirective implements OnDestroy {
 
     this.isOpen = next;
     this.isOpenChange.emit(next);
+
+    // ui-bootstrap gave the toggle the focus when the menu opened (the
+    // browser scrolls a toggle that is out of view into view).
+    if (next) {
+      this.focusToggle();
+    }
+  }
+
+  private focusToggle(): void {
+    (this.element.nativeElement.querySelector('[dropdown-toggle]') as HTMLElement | null)?.focus();
   }
 
   @HostListener('document:click', ['$event'])
@@ -60,6 +70,9 @@ export class DropdownDirective implements OnDestroy {
 
   @HostListener('document:keydown.escape')
   onEscape(): void {
+    if (this.isOpen) {
+      this.focusToggle();
+    }
     this.toggle(false);
   }
 
