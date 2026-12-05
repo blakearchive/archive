@@ -1,0 +1,160 @@
+import { of } from 'rxjs';
+import { ApplicationStateService } from '../services/application-state.service';
+import { ReadingModeComponent, trueSize } from './reading-mode.component';
+
+describe('ReadingModeComponent', () => {
+  let appState: ApplicationStateService;
+  let bds: any;
+  let lightbox: any;
+  let reading: ReadingModeComponent;
+
+  const o1 = { desc_id: 'thel.b.illbk.01', bentley_id: 1, supplemental: null, object_group: 'A', physical_description: { objsize: { '#text': '15.4 x 11.0 cm.' } } };
+  const o2 = { desc_id: 'thel.b.illbk.02', bentley_id: 2, supplemental: null, object_group: 'A' };
+  const s1 = { desc_id: 'thel.b.illbk.02.s', bentley_id: 2, supplemental: 'thel.b.illbk.02', object_group: 'B' };
+
+  beforeEach(() => {
+    appState = new ApplicationStateService();
+    bds = {
+      copy: { bad_id: 'thel.b', archive_copy_id: 'B' },
+      work: {},
+      object: o1,
+      copyObjects: [o1, o2, s1],
+      workCopies: [],
+      changeObject: jest.fn(() => of(undefined)),
+      changeCopy: jest.fn(() => of(undefined)),
+      getCopy: jest.fn(() => of({ archive_copy_id: 'D', print_date_string: 'c. 1789' })),
+      getObjectsForCopy: jest.fn(() => of([
+        { desc_id: 'thel.d.illbk.05', bentley_id: 2 },
+        { desc_id: 'thel.d.illbk.01', bentley_id: 1 },
+        { desc_id: 'thel.d.illbk.09', bentley_id: 1 }
+      ]))
+    };
+    lightbox = { addToCart: jest.fn(() => of([])), listCartItems: jest.fn(() => of([{ url: 'x' }])) };
+    reading = new ReadingModeComponent(bds, appState, { getFullTitle: () => 'T', getCaptionFromReading: () => 'C' } as any, lightbox, { open: jest.fn() } as any, {} as any);
+    reading.ngOnInit();
+  });
+
+  afterEach(() => reading.ngOnDestroy());
+
+  it('starts with the transcriptions and resets the shared values', () => {
+    expect(reading.apparatus).toBe('transcriptions');
+    const state = appState.getCurrentState();
+    expect(state.activeapparatus).toBe('transcriptions');
+    expect(state.truesize).toBe(false);
+  });
+
+  it('leaves out supplemental views, and shows a letter\'s group only', () => {
+    expect(reading.mainObjects()).toEqual([o1, o2]);
+    // the same list while nothing changes (Angular checks it twice)
+    expect(reading.mainObjects()).toBe(reading.mainObjects());
+    expect(reading.groupObjects()).toEqual([o1, o2]);
+    bds.object = s1;
+    expect(reading.groupObjects()).toEqual([s1]);
+  });
+
+  it('shows what the bar chose, unless the object\'s own button chose something else', () => {
+    expect(reading.shows('transcriptions', 0)).toBe(true);
+    reading.showIndividualEditorsNotes(1);
+    expect(reading.shows('transcriptions', 1)).toBe(false);
+    expect(reading.shows('editorsnotes', 1)).toBe(true);
+    expect(reading.shows('transcriptions', 0)).toBe(true);
+
+    reading.showIllustrationDescriptions();
+    expect(reading.apparatusArray).toEqual([]);
+    expect(reading.shows('illustrationdescriptions', 1)).toBe(true);
+    expect(appState.getCurrentState().activeapparatus).toBe('illustrationdescriptions');
+
+    // the lightbox button sets nothing that hides the text
+    reading.apparatusArray[0] = 'lightbox';
+    expect(reading.shows('illustrationdescriptions', 0)).toBe(true);
+  });
+
+  it('shows the related objects of one object in place of its text', () => {
+    bds.getObjectsFromSameMatrix = jest.fn(() => of([]));
+    reading.showObjectsSameMatrix(0, o1);
+    expect(reading.apparatusArray).toEqual(['samematrix', '', '']);
+    expect(reading.shows('samematrix', 0)).toBe(true);
+    expect(reading.shows('transcriptions', 0)).toBe(false);
+    expect(reading.done1).toBe(true);
+    expect(reading.isBlank(reading.objectsSameMatrix)).toBe(true);
+    expect(reading.isBlank([o1])).toBe(false);
+    expect(reading.isBlank(undefined)).toBe(false);
+  });
+
+  it('compares with another copy object by object, by Bentley number', () => {
+    reading.showCompareWithFaster('thel.d');
+    expect(reading.apparatus).toBe('comparewith');
+    expect(reading.compareCopyId).toBe('D');
+    expect(reading.compareCopyObjects['thel.b.illbk.01'].desc_id).toBe('thel.d.illbk.01');
+    expect(reading.compareCopyObjects['thel.b.illbk.02'].desc_id).toBe('thel.d.illbk.05');
+    // the texts of both copies show once the object's own button is pressed
+    expect(reading.showsCompared('transcriptions', 0, o1)).toBe(false);
+    reading.showIndividualTranscriptions(0);
+    expect(reading.showsCompared('transcriptions', 0, o1)).toBe(true);
+    // a letter shows no text beside it while comparing
+    expect(reading.letterShows('transcriptions', 0)).toBe(false);
+  });
+
+  it('goes back to Gallery Mode on the object, or on the object of another copy', () => {
+    reading.changeObject(o2);
+    expect(bds.changeObject).toHaveBeenCalledWith(o2);
+    expect(appState.getCurrentState().persistentMode).toBe('gallery');
+    expect(appState.getCurrentState().view).toEqual({ mode: 'object', scope: 'image' });
+
+    reading.showEditorsNotes();
+    reading.changeCopy('thel.d', 'thel.d.illbk.01');
+    expect(bds.changeCopy).toHaveBeenCalledWith('thel.d', 'thel.d.illbk.01');
+    expect(reading.apparatus).toBe('transcriptions');
+    expect(appState.getCurrentState().descIdFromReadingCompare).toBe('thel.d.illbk.01');
+
+    // a related work has no copy to go to
+    bds.changeCopy.mockClear();
+    reading.changeCopy(undefined as any, undefined);
+    expect(bds.changeCopy).not.toHaveBeenCalled();
+  });
+
+  it('adds an object to the lightbox and updates the count', () => {
+    reading.addToLightBox(o1);
+    expect(lightbox.addToCart).toHaveBeenCalledWith({ url: '/images/undefined.300.jpg', title: 'T', caption: 'C' });
+    expect(appState.getCurrentState().cartItems).toEqual([{ url: 'x' }]);
+  });
+
+  it('builds image addresses only from known parts', () => {
+    expect(reading.src('/images/', 'a', '.100.jpg')).toBe('/images/a.100.jpg');
+    expect(reading.src('/images/', undefined, '.100.jpg')).toBeNull();
+  });
+
+  it('uses the 300 dpi images when the banner says so', () => {
+    expect(reading.dpi).toBe('100');
+    appState.updateState({ dpiValue: '300' });
+    expect(reading.dpi).toBe('300');
+  });
+
+  it('keeps a closed overlay on the screen for its transition', () => {
+    jest.useFakeTimers();
+    expect(reading.overlayDisplayed('compare', true)).toBe(true);
+    expect(reading.overlayDisplayed('compare', false)).toBe(true);
+    expect(reading.overlayDisplayed('compare', false)).toBe(true);
+    jest.advanceTimersByTime(500);
+    expect(reading.overlayDisplayed('compare', false)).toBe(false);
+    jest.useRealTimers();
+  });
+});
+
+describe('trueSize', () => {
+  it('turns the recorded size into pixels on the screen', () => {
+    const size = trueSize({ physical_description: { objsize: { '#text': '15.24 x 10.16 cm.' } } }, 100)!;
+    expect(Math.round(size.height)).toBe(600);
+    expect(Math.round(size.width)).toBe(400);
+  });
+
+  it('multiplies a size in millimetres by ten, as the AngularJS site did', () => {
+    const size = trueSize({ physical_description: { objsize: { '#text': '25.4 x 50.8 mm.' } } }, 100)!;
+    expect(Math.round(size.height)).toBe(10000);
+    expect(Math.round(size.width)).toBe(20000);
+  });
+
+  it('has nothing for an object without a size', () => {
+    expect(trueSize({}, 100)).toBeUndefined();
+  });
+});

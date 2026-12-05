@@ -1,16 +1,4 @@
 import { Injectable } from '@angular/core';
-import { BehaviorSubject } from 'rxjs';
-
-export interface ComparisonObject {
-  object_id: string;
-  [key: string]: any;
-}
-
-export interface ComparisonState {
-  main: any;
-  comparisonType: string;
-  comparisonObjects: any[];
-}
 
 /**
  * The objects chosen for the Compare view (AngularJS CompareObjectsFactory).
@@ -37,17 +25,11 @@ export class CompareObjectsService {
   comparisonType = '';
   comparisonObjects: any[] = [];
 
-  private stateSubject = new BehaviorSubject<ComparisonState>(this.snapshot());
-
-  /** The three fields above, sent again after every change made through a method. */
-  state$ = this.stateSubject.asObservable();
-
   setMainObject(obj: any): void {
     this.main = obj;
     if (!this.isComparisonObject(obj)) {
       this.comparisonObjects.unshift(obj);
     }
-    this.announce();
   }
 
   /** The main object, {} when none has been set. */
@@ -67,7 +49,6 @@ export class CompareObjectsService {
   addComparisonObject(obj: any): void {
     if (!this.isComparisonObject(obj)) {
       this.comparisonObjects.push(obj);
-      this.announce();
     }
   }
 
@@ -77,7 +58,6 @@ export class CompareObjectsService {
     if (this.main.object_id !== undefined) {
       this.comparisonObjects.unshift(this.main);
     }
-    this.announce();
   }
 
   removeComparisonObject(obj: any): void {
@@ -87,7 +67,6 @@ export class CompareObjectsService {
         break;
       }
     }
-    this.announce();
   }
 
   /** Empties the selection; the main object, if there is one, stays. */
@@ -97,7 +76,6 @@ export class CompareObjectsService {
     if (this.main.object_id !== undefined) {
       this.comparisonObjects.unshift(this.main);
     }
-    this.announce();
   }
 
   /**
@@ -124,7 +102,6 @@ export class CompareObjectsService {
       this.clearComparisonObjects();
     }
     this.comparisonType = type;
-    this.announce();
   }
 
   hasObjects(): boolean {
@@ -132,17 +109,5 @@ export class CompareObjectsService {
       return this.comparisonObjects.length > 0;
     }
     return false;
-  }
-
-  private snapshot(): ComparisonState {
-    return {
-      main: this.main,
-      comparisonType: this.comparisonType,
-      comparisonObjects: this.comparisonObjects
-    };
-  }
-
-  private announce(): void {
-    this.stateSubject.next(this.snapshot());
   }
 }
