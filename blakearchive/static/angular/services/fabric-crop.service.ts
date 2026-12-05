@@ -1,258 +1,150 @@
 import { Injectable } from '@angular/core';
 import { fabric } from 'fabric';
 
-export interface FabricCropOptions {
-  fabric?: any;
-  boundingBox?: DOMRect | null;
-}
-
-export interface FabricCropInstance {
-  fabric: any;
-  isCropMode: boolean;
-  cropObject: fabric.Object | null;
-  cropBoxIsDrawn: boolean;
-  cropBoxIsDrawing: boolean | Event;
-  cropBox: fabric.Rect | null;
-  mouseDown: any;
-  removeIcon: fabric.Image | null;
-  cropIcon: fabric.Image | null;
-  acceptIcon: fabric.Image | null;
-  cancelIcon: fabric.Image | null;
-  boundingBox: DOMRect | { top: number; left: number } | null;
-  
-  init(): void;
-  enterCropMode(): void;
-  exitCropMode(): void;
-  isAnIcon(obj: fabric.Object): boolean;
-  handleMouseDown(evt: any): void;
-  handleMouseMove(evt: any): void;
-  handleMouseUp(evt: any): void;
-}
-
+/**
+ * AngularJS FabricCrop (services/fabricCrop.js): an early attempt at cropping
+ * an image inside the lightbox's own canvas, by drawing a box over it. It was
+ * abandoned for the separate cropper window (CropperComponent); its own header
+ * said "not being used", its module was never loaded by the application, and
+ * nothing uses it here either. It is carried over as it was, unfinished parts
+ * included, so that the idea is not lost:
+ *
+ *   const crop = fabricCropService.create({ fabric: { canvas } });
+ *
+ * puts four icons on the canvas (crop, remove, accept, cancel) and, in crop
+ * mode, lets the visitor draw the crop box with the mouse. Only the crop icon
+ * does anything.
+ */
 @Injectable({
   providedIn: 'root'
 })
 export class FabricCropService {
-  private readonly spacing = 28;
+  create(options: any = {}): any {
+    const spacing = 28;
 
-  constructor() {}
-
-  /**
-   * Create a new FabricCrop instance
-   * This factory pattern matches the original AngularJS service structure
-   */
-  createFabricCrop(options: FabricCropOptions = {}): FabricCropInstance {
-    const instance: FabricCropInstance = {
-      fabric: options.fabric || {},
-      isCropMode: false,
-      cropObject: null,
-      cropBoxIsDrawn: false,
-      cropBoxIsDrawing: false,
-      cropBox: null,
-      mouseDown: null,
-      removeIcon: null,
-      cropIcon: null,
-      acceptIcon: null,
-      cancelIcon: null,
-      boundingBox: options.boundingBox || null,
-
-      init: () => this.init(instance),
-      enterCropMode: () => this.enterCropMode(instance),
-      exitCropMode: () => this.exitCropMode(instance),
-      isAnIcon: (obj: fabric.Object) => this.isAnIcon(obj),
-      handleMouseDown: (evt: any) => this.handleMouseDown(instance, evt),
-      handleMouseMove: (evt: any) => this.handleMouseMove(instance, evt),
-      handleMouseUp: (evt: any) => this.handleMouseUp(instance, evt)
+    const self: any = {
+      fabric: {},               // the object holding the canvas ({ canvas }): pass it in
+      isCropMode: false,        // are we in crop mode?
+      cropObject: null,         // the object currently being cropped
+      cropBoxIsDrawn: false,    // the crop box has been drawn?
+      cropBoxIsDrawing: false,  // the crop box is being drawn?
+      cropBox: null,            // fabric.Rect representing the cropping box
+      mouseDown: null,          // tracks the mouse during crop box sizing
+      removeIcon: null,         // icon for removing an image
+      cropIcon: null,           // icon to toggle crop mode
+      acceptIcon: null,         // icon to start the crop procedure
+      cancelIcon: null,         // icon to cancel the crop procedure
+      boundingBox: null,        // bounding box of the canvas: a DOMRect
+      ...options
     };
 
-    return instance;
-  }
+    /** Adds one of the control "buttons" to the canvas. */
+    const addIcon = (url: string, left: number, size: number | null, onMouseDown: () => void) => {
+      fabric.Image.fromURL(url, (oImg: any) => {
+        oImg.visible = true;
+        oImg.selectable = false;
+        if (size) {
+          oImg.width = size;
+          oImg.height = size;
+        }
+        oImg.left = left;
+        oImg.on('mousedown', onMouseDown);
+        self.fabric.canvas.add(oImg);
+      });
+    };
 
-  private init(instance: FabricCropInstance): void {
-    if (!instance.boundingBox) {
-      instance.boundingBox = {
-        top: 0,
-        left: 0
-      };
-    }
+    self.init = () => {
+      if (self.boundingBox == null) {
+        self.boundingBox = { top: 0, left: 0 };
+      }
 
-    // Create the cropbox and add it to the canvas
-    instance.cropBox = new fabric.Rect({
-      fill: 'transparent',
-      stroke: '#29f',
-      strokeWidth: 3,
-      selectable: true,
-      visible: false
-    });
-    instance.fabric.canvas.add(instance.cropBox);
+      // The crop box, hidden until the visitor starts to draw it.
+      self.cropBox = new fabric.Rect({
+        fill: 'transparent',
+        stroke: '#29f',
+        strokeWidth: 3,
+        selectable: true,
+        visible: false
+      });
+      self.fabric.canvas.add(self.cropBox);
 
-    // Setup icons to be used as control "buttons"
-    this.setupCropIcon(instance);
-    this.setupRemoveIcon(instance);
-    this.setupAcceptIcon(instance);
-    this.setupCancelIcon(instance);
-
-    console.log('fc canvas: ' + instance.fabric.canvas.toString());
-
-    // Setup event handlers
-    instance.fabric.canvas.on('mouse:down', instance.handleMouseDown);
-    instance.fabric.canvas.on('mouse:move', instance.handleMouseMove);
-    instance.fabric.canvas.on('mouse:up', instance.handleMouseUp);
-  }
-
-  private setupCropIcon(instance: FabricCropInstance): void {
-    fabric.Image.fromURL('/icon/crop-symbol.png', (oImg: fabric.Image) => {
-      oImg.visible = true;
-      oImg.selectable = false;
-      oImg.left = this.spacing * 2;
-
-      // Handle mouse click of the crop icon
-      oImg.on('mousedown', () => {
-        console.log('u clicked the crop button!');
-        if (!instance.isCropMode) {
-          instance.enterCropMode();
+      addIcon('/icon/crop-symbol.png', spacing * 2, null, () => {
+        if (!self.isCropMode) {
+          self.enterCropMode();
         } else {
-          instance.exitCropMode();
+          self.exitCropMode();
         }
       });
+      addIcon('/icon/dustbin.png', spacing * 3, null, () => console.log('yay! remove was clicked!'));
+      addIcon('/icon/273-checkmark.png', 0, 22, () => console.log('yay! accept was clicked!'));
+      addIcon('/icon/272-cross.png', spacing, 22, () => console.log('yay! cancel was clicked!'));
 
-      instance.fabric.canvas.add(oImg);
-      instance.cropIcon = oImg;
-    });
-  }
+      self.fabric.canvas.on('mouse:down', self.handleMouseDown);
+      self.fabric.canvas.on('mouse:move', self.handleMouseMove);
+      self.fabric.canvas.on('mouse:up', self.handleMouseUp);
+    };
 
-  private setupRemoveIcon(instance: FabricCropInstance): void {
-    fabric.Image.fromURL('/icon/dustbin.png', (oImg: fabric.Image) => {
-      oImg.visible = true;
-      oImg.selectable = false;
-      oImg.left = this.spacing * 3;
-      
-      oImg.on('mousedown', () => {
-        console.log('yay! remove was clicked!');
-        // TODO: Implement remove functionality
+    self.enterCropMode = () => {
+      self.isCropMode = true;
+      // The object to crop is the selected one ...
+      self.cropObject = self.fabric.canvas.getActiveObject();
+      // ... and while the box is drawn no image can be selected or moved.
+      self.fabric.canvas.forEachObject((o: any) => {
+        if (o instanceof fabric.Image && !self.isAnIcon(o)) {
+          o.selectable = false;
+        }
       });
+      self.fabric.canvas.deactivateAllWithDispatch();
+    };
 
-      instance.fabric.canvas.add(oImg);
-      instance.removeIcon = oImg;
-    });
-  }
-
-  private setupAcceptIcon(instance: FabricCropInstance): void {
-    fabric.Image.fromURL('/icon/273-checkmark.png', (oImg: fabric.Image) => {
-      oImg.visible = true;
-      oImg.width = 22;
-      oImg.height = 22;
-      oImg.left = 0;
-      oImg.selectable = false;
-      
-      oImg.on('mousedown', () => {
-        console.log('yay! accept was clicked!');
-        // TODO: Implement accept functionality
+    self.exitCropMode = () => {
+      // As in AngularJS this sets `cropMode`, not `isCropMode`: once entered,
+      // crop mode was never left.
+      self.cropMode = false;
+      self.fabric.canvas.forEachObject((o: any) => {
+        if (o instanceof fabric.Image && !self.isAnIcon(o)) {
+          o.selectable = true;
+        }
       });
+      self.fabric.canvas.setActiveObject(self.cropObject);
+      self.cropObject = null;
+    };
 
-      instance.fabric.canvas.add(oImg);
-      instance.acceptIcon = oImg;
-    });
-  }
+    // The control icons are images too; they are told apart from the
+    // visitor's images by the "icon" in their description.
+    self.isAnIcon = (o: any) => o.toString().match(/icon/g);
 
-  private setupCancelIcon(instance: FabricCropInstance): void {
-    fabric.Image.fromURL('/icon/272-cross.png', (oImg: fabric.Image) => {
-      oImg.visible = true;
-      oImg.width = 22;
-      oImg.height = 22;
-      oImg.selectable = false;
-      oImg.left = this.spacing;
-      
-      oImg.on('mousedown', () => {
-        console.log('yay! cancel was clicked!');
-        // TODO: Implement cancel functionality
-      });
+    self.handleMouseDown = (evt: any) => {
+      self.mouseDown = evt;
+      if (self.isCropMode && !self.cropBoxIsDrawn) {
+        self.cropBoxIsDrawing = evt.e;
 
-      instance.fabric.canvas.add(oImg);
-      instance.cancelIcon = oImg;
-    });
-  }
-
-  private enterCropMode(instance: FabricCropInstance): void {
-    instance.isCropMode = true;
-    
-    // Get reference to the object we want to crop
-    instance.cropObject = instance.fabric.canvas.getActiveObject();
-    console.log('crop object on entry: ' + instance.cropObject);
-    
-    // Make all fabric objects (if it isn't a control icon) non-selectable
-    instance.fabric.canvas.forEachObject((o: fabric.Object) => {
-      if (o instanceof fabric.Image && !this.isAnIcon(o)) {
-        o.selectable = false;
+        self.cropBox.left = evt.e.pageX - self.boundingBox.left;
+        self.cropBox.top = evt.e.pageY - self.boundingBox.top;
+        self.cropBox.visible = true;
+        self.cropBox.selectable = true;
+        self.cropBox.lockRotation = true;
+        self.fabric.canvas.bringToFront(self.cropBox);
+        self.fabric.canvas.setActiveObject(self.cropBox);
+        self.cropBoxIsDrawn = true;
       }
-    });
+    };
 
-    // Deselect everything
-    instance.fabric.canvas.deactivateAllWithDispatch();
-  }
-
-  private exitCropMode(instance: FabricCropInstance): void {
-    instance.isCropMode = false;
-    
-    instance.fabric.canvas.forEachObject((o: fabric.Object) => {
-      if (o instanceof fabric.Image && !this.isAnIcon(o)) {
-        o.selectable = true;
+    // While the mouse is down in crop mode the box follows it. Only dragging
+    // from the top left to the bottom right is supported.
+    self.handleMouseMove = (evt: any) => {
+      if (self.isCropMode && self.cropBoxIsDrawing) {
+        self.cropBox.width = evt.e.pageX - self.mouseDown.pageX;
+        self.cropBox.height = evt.e.pageY - self.mouseDown.pageY;
+        self.fabric.canvas.bringToFront(self.cropBox);
       }
-    });
-    
-    console.log('crop object on exit: ' + instance.cropObject);
-    
-    if (instance.cropObject) {
-      instance.fabric.canvas.setActiveObject(instance.cropObject);
-      instance.cropObject = null;
-    }
-  }
+    };
 
-  private isAnIcon(obj: fabric.Object): boolean {
-    // Check if the object is an icon by examining its source URL
-    // Icons have 'icon' in the URL path
-    const objString = obj.toString();
-    return /icon/.test(objString);
-  }
+    self.handleMouseUp = () => {
+      self.cropBoxIsDrawing = false;
+    };
 
-  private handleMouseDown(instance: FabricCropInstance, evt: any): void {
-    instance.mouseDown = evt;
-    
-    if (instance.isCropMode && !instance.cropBoxIsDrawn) {
-      instance.cropBoxIsDrawing = evt.e;
-
-      if (instance.cropBox && instance.boundingBox) {
-        instance.cropBox.left = evt.e.pageX - (instance.boundingBox.left || 0);
-        instance.cropBox.top = evt.e.pageY - (instance.boundingBox.top || 0);
-        instance.cropBox.visible = true;
-        instance.cropBox.selectable = true;
-        instance.cropBox.lockRotation = true;
-        
-        instance.fabric.canvas.bringToFront(instance.cropBox);
-        instance.fabric.canvas.setActiveObject(instance.cropBox);
-        instance.cropBoxIsDrawn = true;
-      }
-    }
-  }
-
-  private handleMouseMove(instance: FabricCropInstance, evt: any): void {
-    // If the mouse is down and it is in cropMode, resize the cropbox as the user is drawing it
-    // NOTE: this supports dragging lr,tb... find algorithm to support arbitrary dragging!
-    if (instance.isCropMode && instance.cropBoxIsDrawing && instance.mouseDown && instance.cropBox) {
-      instance.cropBox.width = evt.e.pageX - instance.mouseDown.pageX;
-      instance.cropBox.height = evt.e.pageY - instance.mouseDown.pageY;
-      instance.fabric.canvas.bringToFront(instance.cropBox);
-    }
-  }
-
-  private handleMouseUp(instance: FabricCropInstance, evt: any): void {
-    instance.cropBoxIsDrawing = false;
-  }
-
-  /**
-   * Helper method to get icon spacing
-   */
-  getIconSpacing(): number {
-    return this.spacing;
+    self.init();
+    return self;
   }
 }

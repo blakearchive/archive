@@ -61,6 +61,7 @@ import { OvpImageDirective } from './directives/ovp-image.directive';
   // back-to-top button, then the footer. The stylesheet positions each view
   // under the fixed banner itself, so there is no wrapper or offset here.
   template: `
+      <ng-container *ngIf="!bareShell; else bare">
       <app-blake-menu></app-blake-menu>
 
       <router-outlet></router-outlet>
@@ -133,11 +134,23 @@ import { OvpImageDirective } from './directives/ovp-image.directive';
       
       <!-- Global error display -->
       <app-error-display></app-error-display>
+      </ng-container>
+
+      <!-- The lightbox and cropper windows: the page alone (AngularJS html/lightbox.html) -->
+      <ng-template #bare>
+        <div class="container-fluid" style="padding:0px;margin:0px;"><router-outlet></router-outlet></div>
+      </ng-template>
   `
 })
 export class AppComponent implements OnInit, OnDestroy {
   title = 'Blake Archive';
   showmePage = false; // "Show me" pop-up windows have no footer
+  // The lightbox and its cropper open in windows of their own, which have no banner and no footer
+  bareShell = AppComponent.isBareShell(window.location.pathname);
+
+  private static isBareShell(path: string): boolean {
+    return /^\/(lightbox|cropper)(\/|$)/.test(path);
+  }
 
   private destroy$ = new Subject<void>();
   private lastPath: string | null = null;
@@ -168,6 +181,7 @@ export class AppComponent implements OnInit, OnDestroy {
           (path !== this.lastPath || (path === '/search' && url !== this.lastUrl));
         this.lastPath = path;
         this.lastUrl = url;
+        this.bareShell = AppComponent.isBareShell(path);
         if (newPage) {
           window.scrollTo(0, 0);
         }

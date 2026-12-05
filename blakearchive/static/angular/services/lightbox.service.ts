@@ -1,280 +1,178 @@
 import { Injectable } from '@angular/core';
-import { Observable, from, BehaviorSubject } from 'rxjs';
-import { CartStorageService, CartItem } from './cart-storage.service';
+import Dexie from 'dexie';
+import { Observable, from } from 'rxjs';
+import { CartItem, CartStorageService } from './cart-storage.service';
 
-export interface ImageToCrop {
+export type { CartItem } from './cart-storage.service';
+
+/** The image handed from the lightbox to the cropper, and the cropped one handed back. */
+export interface LightboxImage {
   id?: number;
+  /** An address of an image, or the image itself as a data: URL (a cropped one). */
   url: string;
-  title?: string;
+  /** "<title>: <caption>", shown at the foot of the lightbox when the mouse is over the image. */
   fullCaption?: string;
-  [key: string]: any;
 }
 
-export interface CroppedImage extends ImageToCrop {
-  croppedData?: string;
-  cropParameters?: {
-    x: number;
-    y: number;
-    width: number;
-    height: number;
-    scaleX?: number;
-    scaleY?: number;
-  };
-}
-
+/**
+ * The lightbox's storage (AngularJS lightbox_service). The images a visitor
+ * collects with "Add To Lightbox" are kept in the browser, in the IndexedDB
+ * database 'lightbox_db', so that the main window, the lightbox window and the
+ * cropper window (three separate pages) all see them, and so that they are
+ * still there on the next visit:
+ *
+ *   cartItems     the collected images: { id, url, title, caption }
+ *   imageToCrop   one row (id 1): the image the lightbox sends to the cropper
+ *   croppedImage  one row (id 1): what the cropper sends back
+ *
+ * The database name, the stores and their keys are those of the AngularJS
+ * application (ngDexieProvider configuration in index.js): do not change them,
+ * or visitors lose what they have saved.
+ *
+ * IndexedDB does not tell other windows about changes, so the windows signal
+ * each other through localStorage, which does (the 'storage' event):
+ * 'cart-item-added' when an image is added, 'image-cropped-indicator' when the
+ * cropper has stored its result. The lightbox window listens for both.
+ *
+ * Every method starts its work when it is called, subscribed to or not, and
+ * returns an Observable that emits once, when the work is done, and completes.
+ * A read waits for the writes requested before it, so
+ *   addToCart(item); listCartItems().subscribe(...)
+ * lists the new item.
+ */
 @Injectable({
   providedIn: 'root'
 })
 export class LightboxService {
-  private readonly STORAGE_KEYS = {
-    CART_ITEM_ADDED: 'cart-item-added',
-    IMAGE_TO_CROP: 'image-to-crop',
-    CROPPED_IMAGE: 'cropped-image'
-  };
+  private database: Dexie | null = null;
 
-  private imageToCropSubject = new BehaviorSubject<ImageToCrop | null>(null);
-  private croppedImageSubject = new BehaviorSubject<CroppedImage | null>(null);
+  /** Settles when the last requested write has finished, whether it worked or not. */
+  private writes: Promise<any> = Promise.resolve();
 
-  // Observables for reactive updates
-  imageToCrop$ = this.imageToCropSubject.asObservable();
-  croppedImage$ = this.croppedImageSubject.asObservable();
-
-  constructor(private cartStorageService: CartStorageService) {
-    this.loadPersistedImages();
-  }
+  constructor(private cartStorage: CartStorageService) {}
 
   /**
-   * Load persisted images from localStorage on service init
-   */
-  private loadPersistedImages(): void {
-    const imageToCrop = this.getImageToCropSync();
-    const croppedImage = this.getCroppedImageSync();
-    
-    if (imageToCrop) {
-      this.imageToCropSubject.next(imageToCrop);
-    }
-    if (croppedImage) {
-      this.croppedImageSubject.next(croppedImage);
-    }
-  }
-
-  /**
-   * Debug greeting (for compatibility with original service)
-   */
-  sayHi(): void {
-    console.log("==== LightboxService says: hi!!!!");
-  }
-
-  /**
-   * Add item to cart and signal the addition
+   * Adds an image to the lightbox and tells the lightbox window, if one is
+   * open, to show it. Emits the lightbox's contents, the new item included.
    */
   addToCart(cartItem: CartItem): Observable<CartItem[]> {
-    return new Observable(observer => {
-      this.cartStorageService.insert(cartItem).subscribe({
-        next: (items) => {
-          console.log("==just added this: " + JSON.stringify(cartItem));
-          
-          // Signal to other components that an item was added
-          localStorage.setItem(this.STORAGE_KEYS.CART_ITEM_ADDED, JSON.stringify(cartItem));
-          
-          observer.next(items);
-          observer.complete();
-        },
-        error: (error) => observer.error(error)
+    const added = this.write<number>(() => this.table('cartItems').put({ ...cartItem }))
+      .then(id => {
+        // The value only has to differ from the last one for the other
+        // windows to be told; the lightbox reads the item from the database.
+        window.localStorage.setItem('cart-item-added', String(id));
+        return this.readCartItems();
       });
-    });
+    return this.started(added);
   }
 
-  /**
-   * Get cart item by ID
-   */
-  getCartItem(id: string): Observable<CartItem | undefined> {
-    const item = this.cartStorageService.findById(id);
-    return from(Promise.resolve(item));
+  getCartItem(index: number): Observable<CartItem | undefined> {
+    return this.started(this.read(() => this.table('cartItems').get(index)));
   }
 
-  /**
-   * Clear all cart items
-   */
+  /** Empties the lightbox. Emits the (empty) list. */
   clearCart(): Observable<CartItem[]> {
-    return this.cartStorageService.clearCart();
+    return this.started(this.write(() => this.table('cartItems').clear()).then(() => [] as CartItem[]));
   }
 
-  /**
-   * List all cart items
-   */
+  /** The lightbox's contents, in the order they were added. */
   listCartItems(): Observable<CartItem[]> {
-    return this.cartStorageService.get();
+    return this.started(this.writes.then(() => this.readCartItems()));
+  }
+
+  setImageToCrop(imgToCrop: LightboxImage): Observable<void> {
+    imgToCrop.id = 1;
+    return this.started(this.write(() => this.table('imageToCrop').put({ ...imgToCrop })).then(() => undefined));
+  }
+
+  getImageToCrop(): Observable<LightboxImage | undefined> {
+    return this.started(this.read(() => this.table('imageToCrop').get(1)));
   }
 
   /**
-   * Set image to be cropped
+   * Stores the cropper's result. The cropper passes its own window, which is
+   * closed once the image is safely in the database.
    */
-  setImageToCrop(imgToCrop: ImageToCrop): void {
-    const imageWithId = { ...imgToCrop, id: 1 };
-    
-    try {
-      localStorage.setItem(this.STORAGE_KEYS.IMAGE_TO_CROP, JSON.stringify(imageWithId));
-      this.imageToCropSubject.next(imageWithId);
-    } catch (error) {
-      console.error('Error setting image to crop:', error);
+  setCroppedImage(cropped: LightboxImage, windw?: Window): Observable<void> {
+    cropped.id = 1;
+    const stored = this.write(() => this.table('croppedImage').put({ ...cropped })).then(
+      () => {
+        if (windw) {
+          windw.close();
+        }
+      },
+      () => {
+        alert('failed');
+      }
+    );
+    return this.started(stored);
+  }
+
+  getCroppedImage(): Observable<LightboxImage | undefined> {
+    return this.started(this.read<LightboxImage[]>(() => this.table('croppedImage').toArray()).then(data => data[0]));
+  }
+
+  /** The Dexie database itself. */
+  getDb(): Dexie {
+    if (!this.database) {
+      const db = new Dexie('lightbox_db');
+      db.version(1).stores({
+        cartItems: '++id,url,title,caption',
+        imageToCrop: 'id,url,fullCaption',
+        croppedImage: 'id,url,fullCaption'
+      });
+      this.database = db;
     }
+    return this.database;
+  }
+
+  /** One of the database's stores. */
+  protected table(storeName: string): any {
+    return this.getDb().table(storeName);
+  }
+
+  private readCartItems(): Promise<CartItem[]> {
+    return this.read<CartItem[]>(() => this.table('cartItems').toArray()).then(items => {
+      this.cartStorage.publish(items);
+      return items;
+    });
   }
 
   /**
-   * Get image to crop
+   * Runs a database request and returns its result as an ordinary Promise.
+   * Dexie has a Promise class of its own, which settles outside Angular's
+   * zone; whoever waits on the ordinary one is called inside it, so the page
+   * is updated afterwards.
    */
-  getImageToCrop(): Observable<ImageToCrop | null> {
-    return from(Promise.resolve(this.getImageToCropSync()));
-  }
-
-  /**
-   * Get image to crop synchronously
-   */
-  private getImageToCropSync(): ImageToCrop | null {
-    try {
-      const stored = localStorage.getItem(this.STORAGE_KEYS.IMAGE_TO_CROP);
-      return stored ? JSON.parse(stored) : null;
-    } catch (error) {
-      console.error('Error getting image to crop:', error);
-      return null;
-    }
-  }
-
-  /**
-   * Set cropped image with optional window close
-   */
-  setCroppedImage(cropped: CroppedImage, windowRef?: Window): Observable<boolean> {
-    return new Observable(observer => {
-      const croppedWithId = { ...cropped, id: 1 };
-      
+  private read<T>(request: () => any): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
       try {
-        localStorage.setItem(this.STORAGE_KEYS.CROPPED_IMAGE, JSON.stringify(croppedWithId));
-        this.croppedImageSubject.next(croppedWithId);
-        
-        if (windowRef) {
-          windowRef.close();
-        }
-        
-        observer.next(true);
-        observer.complete();
+        request().then(resolve, reject);
       } catch (error) {
-        console.error('Error setting cropped image:', error);
-        observer.error(error);
+        reject(error);
       }
     });
   }
 
   /**
-   * Get cropped image
+   * A request that changes the database. It is made at once (the database
+   * keeps requests in the order they were made, also between windows); the
+   * reads asked for after it wait until it has finished.
    */
-  getCroppedImage(): Observable<CroppedImage | null> {
-    return from(Promise.resolve(this.getCroppedImageSync()));
+  private write<T>(request: () => any): Promise<T> {
+    const done = this.read<T>(request);
+    const settled = done.catch(() => undefined);
+    this.writes = this.writes.then(() => settled);
+    return done;
   }
 
   /**
-   * Get cropped image synchronously
+   * The Observable for work that is already under way. A failure nobody has
+   * subscribed to is still reported in the console, as the AngularJS
+   * application's catch-all database error handler did.
    */
-  private getCroppedImageSync(): CroppedImage | null {
-    try {
-      const stored = localStorage.getItem(this.STORAGE_KEYS.CROPPED_IMAGE);
-      return stored ? JSON.parse(stored) : null;
-    } catch (error) {
-      console.error('Error getting cropped image:', error);
-      return null;
-    }
-  }
-
-  /**
-   * Clear image to crop
-   */
-  clearImageToCrop(): void {
-    localStorage.removeItem(this.STORAGE_KEYS.IMAGE_TO_CROP);
-    this.imageToCropSubject.next(null);
-  }
-
-  /**
-   * Clear cropped image
-   */
-  clearCroppedImage(): void {
-    localStorage.removeItem(this.STORAGE_KEYS.CROPPED_IMAGE);
-    this.croppedImageSubject.next(null);
-  }
-
-  /**
-   * Clear all lightbox data
-   */
-  clearAllData(): void {
-    this.clearImageToCrop();
-    this.clearCroppedImage();
-    localStorage.removeItem(this.STORAGE_KEYS.CART_ITEM_ADDED);
-  }
-
-  /**
-   * Get current image to crop (synchronous)
-   */
-  getCurrentImageToCrop(): ImageToCrop | null {
-    return this.imageToCropSubject.value;
-  }
-
-  /**
-   * Get current cropped image (synchronous)
-   */
-  getCurrentCroppedImage(): CroppedImage | null {
-    return this.croppedImageSubject.value;
-  }
-
-  /**
-   * Check if there's an image ready to crop
-   */
-  hasImageToCrop(): boolean {
-    return this.imageToCropSubject.value !== null;
-  }
-
-  /**
-   * Check if there's a cropped image available
-   */
-  hasCroppedImage(): boolean {
-    return this.croppedImageSubject.value !== null;
-  }
-
-  /**
-   * Listen for cart item additions (for cross-component communication)
-   */
-  onCartItemAdded(): Observable<CartItem | null> {
-    return new Observable(observer => {
-      const handleStorageChange = (event: StorageEvent) => {
-        if (event.key === this.STORAGE_KEYS.CART_ITEM_ADDED && event.newValue) {
-          try {
-            const cartItem = JSON.parse(event.newValue);
-            observer.next(cartItem);
-          } catch (error) {
-            console.error('Error parsing cart item from storage event:', error);
-            observer.next(null);
-          }
-        }
-      };
-
-      window.addEventListener('storage', handleStorageChange);
-
-      return () => {
-        window.removeEventListener('storage', handleStorageChange);
-      };
-    });
-  }
-
-  /**
-   * Get database reference (for compatibility with original ngDexie usage)
-   * Returns the cart storage service for now
-   */
-  getDb(): any {
-    return {
-      cartItems: {
-        clear: () => this.cartStorageService.clearCart(),
-        get: (id: string) => this.cartStorageService.findById(id),
-        put: (item: CartItem) => this.cartStorageService.insert(item),
-        toArray: () => this.cartStorageService.get()
-      }
-    };
+  private started<T>(work: Promise<T>): Observable<T> {
+    work.catch(error => console.log('db error err=' + error));
+    return from(work);
   }
 }

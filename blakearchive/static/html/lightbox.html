@@ -45,15 +45,13 @@
       <script src="https://oss.maxcdn.com/respond/1.4.2/respond.min.js"></script>
       <![endif]-->
 </head>
-<body ng-app="blake" resize scroll id="erdmanBody">
+<body id="erdmanBody">
 
-  <div ng-view class="container-fluid" style="padding:0px;margin:0px;"></div>
+  <!-- The Angular application. For /lightbox and /cropper/... it shows the page alone, without the banner and the footer. -->
+  <app-root></app-root>
 
 </body>
+<!-- Cropper.js, for the cropper window (CropperComponent uses window.Cropper). It is loaded before the application so that it is there when the image to crop has loaded. -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/0.8.1/cropper.js"></script>
 <script src="/static/build/bundle.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/cropper/2.3.4/cropper.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/dexie/1.4.2/dexie.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/dexie/1.4.2/dexie.js.map"></script>
-
-<!--<script src="/static/js/minified/output.min.js"></script>-->
 </html>

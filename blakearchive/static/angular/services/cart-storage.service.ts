@@ -1,216 +1,101 @@
 import { Injectable } from '@angular/core';
-import { Observable, BehaviorSubject, of } from 'rxjs';
+import { BehaviorSubject, Observable, of } from 'rxjs';
 
+/**
+ * One image a visitor has put in the lightbox ("Add To Lightbox"): the URL of
+ * the image and the two halves of its caption. `id` is given by the database
+ * (see LightboxService).
+ */
 export interface CartItem {
-  id?: string;
+  id?: number;
   url?: string;
   title?: string;
   caption?: string;
   [key: string]: any;
 }
 
+/**
+ * AngularJS CartStorageService (services/cartStorage.js): the first home of
+ * the lightbox's contents, a list kept in the browser's localStorage under
+ * 'cart-items-angularjs'. The lightbox moved to IndexedDB (LightboxService)
+ * and nothing in the application calls the methods below any more, in the
+ * AngularJS application either; they are kept as they were, with Observables
+ * where AngularJS returned promises.
+ *
+ * What is still in use here is `cartItems$`: the banner's lightbox counter
+ * shows the length of this list, and LightboxService publishes the contents of
+ * the database on it every time it reads them.
+ */
 @Injectable({
   providedIn: 'root'
 })
 export class CartStorageService {
   private readonly STORAGE_ID = 'cart-items-angularjs';
-  private cartItemsSubject = new BehaviorSubject<CartItem[]>([]);
-  
-  // Observable for reactive updates
-  cartItems$ = this.cartItemsSubject.asObservable();
 
-  constructor() {
-    // Load initial data from localStorage
-    this.loadFromStorage();
+  private cartItemsSubject = new BehaviorSubject<CartItem[]>([]);
+
+  /** The lightbox's contents as LightboxService last read them from the database. */
+  cartItems$: Observable<CartItem[]> = this.cartItemsSubject.asObservable();
+
+  /** Called by LightboxService with what it has just read from the database. */
+  publish(items: CartItem[]): void {
+    this.cartItemsSubject.next(items || []);
   }
 
-  /**
-   * Get cart items from localStorage
-   */
-  private getFromLocalStorage(): CartItem[] {
+  // The localStorage list (AngularJS 'localStorage' factory), not used any more.
+
+  cartItems: CartItem[] = this._getFromLocalStorage();
+
+  _getFromLocalStorage(): CartItem[] {
     try {
-      const data = localStorage.getItem(this.STORAGE_ID);
-      return data ? JSON.parse(data) : [];
+      return JSON.parse(localStorage.getItem(this.STORAGE_ID) || '[]');
     } catch (error) {
-      console.error('Error reading from localStorage:', error);
+      // No localStorage (private browsing in old browsers) or not JSON.
       return [];
     }
   }
 
-  /**
-   * Save cart items to localStorage
-   */
-  private saveToLocalStorage(cartItems: CartItem[]): void {
-    try {
-      localStorage.setItem(this.STORAGE_ID, JSON.stringify(cartItems));
-      this.cartItemsSubject.next([...cartItems]);
-    } catch (error) {
-      console.error('Error saving to localStorage:', error);
-    }
+  _saveToLocalStorage(cartItems: CartItem[]): void {
+    localStorage.setItem(this.STORAGE_ID, JSON.stringify(cartItems));
   }
 
-  /**
-   * Load cart items from storage
-   */
-  private loadFromStorage(): void {
-    const items = this.getFromLocalStorage();
-    this.cartItemsSubject.next(items);
-  }
-
-  /**
-   * Get all cart items (returns Observable)
-   */
-  get(): Observable<CartItem[]> {
-    const items = this.getFromLocalStorage();
-    this.cartItemsSubject.next(items);
-    return of([...items]);
-  }
-
-  /**
-   * Get all cart items synchronously
-   */
-  getSync(): CartItem[] {
-    return this.getFromLocalStorage();
-  }
-
-  /**
-   * Get current cart items from subject
-   */
-  getCurrentItems(): CartItem[] {
-    return this.cartItemsSubject.value;
-  }
-
-  /**
-   * Insert a new cart item
-   */
-  insert(cartItem: CartItem): Observable<CartItem[]> {
-    const currentItems = this.getFromLocalStorage();
-    
-    // Add unique ID if not provided
-    if (!cartItem.id) {
-      cartItem.id = Date.now().toString() + Math.random().toString(36).substr(2, 9);
-    }
-    
-    currentItems.push(cartItem);
-    this.saveToLocalStorage(currentItems);
-    
-    return of([...currentItems]);
-  }
-
-  /**
-   * Update cart item at specific index
-   */
-  put(cartItem: CartItem, index: number): Observable<CartItem[]> {
-    const currentItems = this.getFromLocalStorage();
-    
-    if (index >= 0 && index < currentItems.length) {
-      currentItems[index] = cartItem;
-      this.saveToLocalStorage(currentItems);
-    }
-    
-    return of([...currentItems]);
-  }
-
-  /**
-   * Delete a specific cart item
-   */
-  delete(cartItem: CartItem): Observable<CartItem[]> {
-    const currentItems = this.getFromLocalStorage();
-    const index = currentItems.findIndex(item => 
-      item.id ? item.id === cartItem.id : item === cartItem
-    );
-    
-    if (index > -1) {
-      currentItems.splice(index, 1);
-      this.saveToLocalStorage(currentItems);
-    }
-    
-    return of([...currentItems]);
-  }
-
-  /**
-   * Delete cart item by ID
-   */
-  deleteById(id: string): Observable<CartItem[]> {
-    const currentItems = this.getFromLocalStorage();
-    const index = currentItems.findIndex(item => item.id === id);
-    
-    if (index > -1) {
-      currentItems.splice(index, 1);
-      this.saveToLocalStorage(currentItems);
-    }
-    
-    return of([...currentItems]);
-  }
-
-  /**
-   * Delete cart item by index
-   */
-  deleteByIndex(index: number): Observable<CartItem[]> {
-    const currentItems = this.getFromLocalStorage();
-    
-    if (index >= 0 && index < currentItems.length) {
-      currentItems.splice(index, 1);
-      this.saveToLocalStorage(currentItems);
-    }
-    
-    return of([...currentItems]);
-  }
-
-  /**
-   * Clear all cart items
-   */
   clearCart(): Observable<CartItem[]> {
-    this.saveToLocalStorage([]);
-    return of([]);
+    this.cartItems = [];
+    this._saveToLocalStorage(this.cartItems);
+    return of(this.cartItems);
   }
 
-  /**
-   * Get count of cart items
-   */
+  delete(cartItem: CartItem): Observable<CartItem[]> {
+    this.cartItems.splice(this.cartItems.indexOf(cartItem), 1);
+    this._saveToLocalStorage(this.cartItems);
+    return of(this.cartItems);
+  }
+
+  get(): Observable<CartItem[]> {
+    this.reload();
+    return of(this.cartItems);
+  }
+
+  insert(cartItem: CartItem): Observable<CartItem[]> {
+    this.cartItems.push(cartItem);
+    this._saveToLocalStorage(this.cartItems);
+    return of(this.cartItems);
+  }
+
+  put(cartItem: CartItem, index: number): Observable<CartItem[]> {
+    this.cartItems[index] = cartItem;
+    this._saveToLocalStorage(this.cartItems);
+    return of(this.cartItems);
+  }
+
+  /** The number of items in the list. */
   count(): Observable<number> {
-    const items = this.getFromLocalStorage();
-    return of(items.length);
+    this.reload();
+    return of(this.cartItems.length);
   }
 
-  /**
-   * Get count of cart items synchronously
-   */
-  countSync(): number {
-    return this.getFromLocalStorage().length;
-  }
-
-  /**
-   * Check if item exists in cart
-   */
-  exists(cartItem: CartItem): boolean {
-    const currentItems = this.getFromLocalStorage();
-    return currentItems.some(item => 
-      item.id ? item.id === cartItem.id : 
-      item.url === cartItem.url || item.title === cartItem.title
-    );
-  }
-
-  /**
-   * Find cart item by ID
-   */
-  findById(id: string): CartItem | undefined {
-    const currentItems = this.getFromLocalStorage();
-    return currentItems.find(item => item.id === id);
-  }
-
-  /**
-   * Update cart item by ID
-   */
-  updateById(id: string, updates: Partial<CartItem>): Observable<CartItem[]> {
-    const currentItems = this.getFromLocalStorage();
-    const index = currentItems.findIndex(item => item.id === id);
-    
-    if (index > -1) {
-      currentItems[index] = { ...currentItems[index], ...updates };
-      this.saveToLocalStorage(currentItems);
-    }
-    
-    return of([...currentItems]);
+  /** Reads the stored list into the same array (angular.copy(source, destination)). */
+  private reload(): void {
+    this.cartItems.splice(0, this.cartItems.length, ...this._getFromLocalStorage());
   }
 }
