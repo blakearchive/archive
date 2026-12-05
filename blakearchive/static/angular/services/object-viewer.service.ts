@@ -35,7 +35,13 @@ export class ObjectViewerService {
     if (copy?.header?.userestrict) {
       header = copy.header.userestrict['#text'];
     } else {
-      header = object?.header?.userestrict?.['#text'];
+      // The copyright sign under the supplemental views passes no object. In a
+      // virtual group, whose copy has no notice, AngularJS failed here and no
+      // dialog appeared; one saying "undefined" would be no better.
+      if (!object?.header?.userestrict) {
+        return;
+      }
+      header = object.header.userestrict['#text'];
     }
 
     const template =

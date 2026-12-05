@@ -145,6 +145,12 @@ describe('ObjectViewerService', () => {
       service.userestrictOpen({}, { header: { userestrict: { '#text': 'Object notice' } } });
       expect(modal.openHtml.mock.calls[0][0]).toContain('<div>Object notice</div>');
     });
+
+    it('shows nothing when neither the copy nor an object has a notice (supplemental views of a virtual group)', () => {
+      service.userestrictOpen({ header: {} });
+      service.userestrictOpen({ header: {} }, { header: {} });
+      expect(modal.openHtml).not.toHaveBeenCalled();
+    });
   });
 
   it('toggleSupplemental switches the supplemental views on and off', () => {
