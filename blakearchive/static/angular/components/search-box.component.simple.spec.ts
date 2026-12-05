@@ -205,6 +205,22 @@ describe('SearchBoxComponent (Simple)', () => {
       });
       expect(component.searchString).toBe('second');
     });
+
+    it('should keep what is being typed when the service emits for another reason', () => {
+      component.ngOnInit();
+
+      mockSearchState$.next({ searchConfig: { searchString: 'tiger' } });
+      expect(component.searchString).toBe('tiger');
+
+      // The visitor clicks the field and starts a new search...
+      component.onSearchInputClick();
+      component.searchString = 'lamb';
+
+      // ...while results for the old one arrive (same search string in the service).
+      mockSearchState$.next({ searchConfig: { searchString: 'tiger' }, searching: false });
+
+      expect(component.searchString).toBe('lamb');
+    });
   });
 
   describe('Component Lifecycle', () => {

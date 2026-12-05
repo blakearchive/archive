@@ -2,8 +2,9 @@ import { Component, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
 import { ApplicationStateService } from '../services/application-state.service';
-import { Subject } from 'rxjs';
-import { takeUntil } from 'rxjs/operators';
+import { BlakeDataService } from '../services/blake-data.service';
+import { EMPTY, Subject } from 'rxjs';
+import { catchError, switchMap, takeUntil, tap } from 'rxjs/operators';
 
 @Component({
   selector: 'app-exhibit',
@@ -62,22 +63,37 @@ export class ExhibitComponent implements OnInit, OnDestroy {
 
   constructor(
     private route: ActivatedRoute,
-    private appState: ApplicationStateService
+    private appState: ApplicationStateService,
+    private blakeDataService: BlakeDataService
   ) {}
 
   ngOnInit(): void {
-    this.appState.updateState({
-      showWorkTitle: 'exhibit',
-      help: 'exhibit',
-      worksNavState: false,
-      showArticle: true,
-      zoom: false
-    });
-
     this.route.params
-      .pipe(takeUntil(this.destroy$))
-      .subscribe(params => {
-        this.exhibitId = params['exhibitId'];
+      .pipe(
+        tap(params => {
+          // Set on every arrival: Angular keeps this component when the
+          // visitor goes from one exhibition to another.
+          this.appState.updateState({
+            showWorkTitle: 'exhibit',
+            help: 'exhibit',
+            worksNavState: false,
+            showArticle: true,
+            zoom: false,
+            doneSettingExhibit: false
+          });
+          this.exhibitId = params['exhibitId'];
+        }),
+        // The banner shows the selected exhibition's title and date.
+        switchMap(params => this.blakeDataService.setSelectedExhibit(params['exhibitId']).pipe(
+          catchError(error => {
+            console.error('Error loading the exhibition:', error);
+            return EMPTY;
+          })
+        )),
+        takeUntil(this.destroy$)
+      )
+      .subscribe(() => {
+        this.appState.setDoneSettingExhibit(true);
       });
   }
 

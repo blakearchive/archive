@@ -192,13 +192,14 @@ export class SearchComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
-    // Set global state
-    this.setGlobalState();
-    
     // Subscribe to route parameter changes
     this.route.queryParams
       .pipe(takeUntil(this.destroy$))
       .subscribe(params => {
+        // Set on every search, not only the first: Angular keeps this
+        // component when a new search is run from the search page.
+        this.setGlobalState();
+
         if (params['search']) {
           this.handleSearchParam(params['search']);
         }
@@ -214,8 +215,9 @@ export class SearchComponent implements OnInit, OnDestroy {
    * Set global application state
    */
   private setGlobalState(): void {
-    // The search page has no title in the banner.
-    this.appState.updateState({ worksNavState: false, showWorkTitle: '' });
+    // The search page has no title in the banner. Its help is set here, not
+    // by the result lists, which are not on the page while a search is running.
+    this.appState.updateState({ worksNavState: false, showWorkTitle: '', help: 'search' });
   }
 
   /**

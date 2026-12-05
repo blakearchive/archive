@@ -2,7 +2,7 @@ import { Component, OnInit, OnDestroy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { Subject } from 'rxjs';
-import { takeUntil } from 'rxjs/operators';
+import { distinctUntilChanged, map, takeUntil } from 'rxjs/operators';
 import { SearchService } from '../services/search.service';
 import { TooltipDirective } from '../directives/tooltip.directive';
 import { ImageTagsComponent } from './image-tags.component';
@@ -37,13 +37,17 @@ export class SearchBoxComponent implements OnInit, OnDestroy {
   ) {}
 
   ngOnInit(): void {
-    // Subscribe to search service state to sync search string
+    // Show the search the service is running. Only a change of that search
+    // updates the field: the service also emits for results, filters and
+    // selections, and those must not overwrite what the visitor is typing.
     this.searchService.state$
-      .pipe(takeUntil(this.destroy$))
-      .subscribe(state => {
-        if (state.searchConfig.searchString !== this.searchString) {
-          this.searchString = state.searchConfig.searchString || '';
-        }
+      .pipe(
+        map(state => state.searchConfig.searchString || ''),
+        distinctUntilChanged(),
+        takeUntil(this.destroy$)
+      )
+      .subscribe(searchString => {
+        this.searchString = searchString;
       });
   }
 

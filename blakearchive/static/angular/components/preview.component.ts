@@ -2,8 +2,9 @@ import { Component, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
 import { ApplicationStateService } from '../services/application-state.service';
-import { Subject } from 'rxjs';
-import { takeUntil } from 'rxjs/operators';
+import { BlakeDataService } from '../services/blake-data.service';
+import { EMPTY, Subject } from 'rxjs';
+import { catchError, switchMap, takeUntil, tap } from 'rxjs/operators';
 
 @Component({
   selector: 'app-preview',
@@ -62,21 +63,35 @@ export class PreviewComponent implements OnInit, OnDestroy {
 
   constructor(
     private route: ActivatedRoute,
-    private appState: ApplicationStateService
+    private appState: ApplicationStateService,
+    private blakeDataService: BlakeDataService
   ) {}
 
   ngOnInit(): void {
-    this.appState.updateState({
-      showWorkTitle: 'work',
-      help: 'preview',
-      worksNavState: false,
-      zoom: false
-    });
-
     this.route.params
-      .pipe(takeUntil(this.destroy$))
-      .subscribe(params => {
-        this.previewId = params['previewId'];
+      .pipe(
+        tap(params => {
+          // Set on every arrival: Angular keeps this component when the
+          // visitor goes from one work in preview to another.
+          this.appState.updateState({
+            showWorkTitle: 'work',
+            help: 'preview',
+            worksNavState: false,
+            zoom: false
+          });
+          this.previewId = params['previewId'];
+        }),
+        // A work in preview is a work record: the banner shows its title and date.
+        switchMap(params => this.blakeDataService.getWork(params['previewId']).pipe(
+          catchError(error => {
+            console.error('Error loading the work in preview:', error);
+            return EMPTY;
+          })
+        )),
+        takeUntil(this.destroy$)
+      )
+      .subscribe(work => {
+        this.blakeDataService.blakeData.work = work;
       });
   }
 

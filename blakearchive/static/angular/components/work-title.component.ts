@@ -89,11 +89,11 @@ import { AllKnownRelatedItemsComponent } from './all-known-related-items.compone
 
 
         <span *ngIf="state.showWorkTitle == 'exhibit' && exhibit.exhibit?.exhibit_id != 'fakeblakesshort'" class="worktitle" style="padding: 19px;">
-            <span scrollToTop style="color:#eabd39;">Archive Exhibition: {{ getTitle() }} ({{ exhibit.exhibit?.composition_date_string }}) </span>
+            <span scrollToTop style="color:#eabd39;">Archive Exhibition: {{ getTitle() }}<span *ngIf="exhibit.exhibit?.composition_date_string"> ({{ exhibit.exhibit.composition_date_string }})</span> </span>
         </span>
 
         <span *ngIf="state.showWorkTitle == 'exhibit' && exhibit.exhibit?.exhibit_id == 'fakeblakesshort'" class="worktitle" style="padding: 19px;">
-            <span scrollToTop style="color:#eabd39;">Archive Exhibition: <a scrollToTop href="" (click)="showArticle($event)" style="color:#eabd39;font-weight:bold">{{ getTitle() }}</a> ({{ exhibit.exhibit?.composition_date_string }})</span>
+            <span scrollToTop style="color:#eabd39;">Archive Exhibition: <a scrollToTop href="" (click)="showArticle($event)" style="color:#eabd39;font-weight:bold">{{ getTitle() }}</a><span *ngIf="exhibit.exhibit?.composition_date_string"> ({{ exhibit.exhibit.composition_date_string }})</span></span>
         </span>
 
       <span *ngIf="state.showWorkTitle == 'home'" class="worktitle" style="padding: 19px;">

@@ -299,7 +299,7 @@ export class BlakeDataService {
     const url = `${this.directoryPrefix}/api/work/`;
     
     return this.http.get(url).pipe(
-      map((response: any) => this.createBlakeWork(response.results)),
+      map((response: any) => this.createBlakeWorks(response.results)),
       catchError(error => {
         console.error('XHR Failed for getWorks: multi', error);
         throw error;
@@ -663,6 +663,23 @@ export class BlakeDataService {
 
   private createBlakeWork(data: any): any {
     return data == null ? data : this.blakeWorkService.create(data);
+  }
+
+  /**
+   * Builds every work in a list. A work the model rejects (a medium it does
+   * not know) is left out rather than failing the whole list: the works menu
+   * is built from this, and the AngularJS menu skipped such a work too.
+   */
+  private createBlakeWorks(rows: any[]): any[] {
+    const works: any[] = [];
+    for (const row of rows || []) {
+      try {
+        works.push(this.blakeWorkService.create(row));
+      } catch (error) {
+        console.warn('Leaving out a work that could not be read:', row && row.bad_id, error);
+      }
+    }
+    return works;
   }
 
   private createBlakeFragmentPair(data: any): any {

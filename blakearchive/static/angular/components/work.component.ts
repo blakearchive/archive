@@ -86,13 +86,15 @@ export class WorkComponent implements OnInit, OnDestroy {
   ) {}
 
   ngOnInit(): void {
-    // Set global state
-    this.setGlobalState();
-    
     // Get work ID from route parameters
     this.route.params
       .pipe(takeUntil(this.destroy$))
       .subscribe(params => {
+        // Angular keeps this component when the visitor goes from one work to
+        // another, so the banner state is set on every arrival (the AngularJS
+        // controller ran again each time and closed the works menu).
+        this.setGlobalState();
+
         this.workId = params['workId'];
         if (this.workId) {
           this.loadWork(this.workId);
@@ -127,9 +129,14 @@ export class WorkComponent implements OnInit, OnDestroy {
       .pipe(takeUntil(this.destroy$))
       .subscribe({
         next: (workData) => {
+          // A slower answer for a work the visitor has already left is dropped.
+          if (workId !== this.workId) {
+            return;
+          }
+
           this.workData = workData;
           this.isLoading = false;
-          
+
           // The banner shows the selected work's title.
           this.blakeDataService.blakeData.work = workData;
 
@@ -139,7 +146,9 @@ export class WorkComponent implements OnInit, OnDestroy {
         },
         error: (error) => {
           console.error('Error loading work:', error);
-          this.isLoading = false;
+          if (workId === this.workId) {
+            this.isLoading = false;
+          }
         }
       });
   }

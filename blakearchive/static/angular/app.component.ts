@@ -1,9 +1,9 @@
 import { Component, OnDestroy, OnInit } from '@angular/core';
 import { Subject } from 'rxjs';
-import { takeUntil } from 'rxjs/operators';
+import { filter, takeUntil } from 'rxjs/operators';
 import { ApplicationStateService } from './services/application-state.service';
 import { CommonModule } from '@angular/common';
-import { RouterOutlet, RouterModule } from '@angular/router';
+import { NavigationEnd, Router, RouterOutlet, RouterModule } from '@angular/router';
 
 // Import all components that might be used in templates
 import { BlakeMenuComponent } from './components/blake-menu.component';
@@ -106,15 +106,13 @@ import { OvpImageDirective } from './directives/ovp-image.directive';
           
           <div class="row">
             <div class="col-sm-12 col-md-7 subscribe">
-              <form class="form-inline" role="form" action="https://lists.unc.edu/subscribe/subscribe.tml" method="POST">
+              <form class="form-inline" role="form" action="https://bbb0ebf6.sibforms.com/serve/MUIFAGdL_mCUq8QGExoy3qb0czZUQYfrQP2BKbyPiZUDOofUUjRwc7l0HyfoKQj-8mgeo607VTAH_OSgGyaZLlEfjbSiNb_UVlIFD43cU1WoY-3ZyyTe63oN_ysJxfBaiiIsWD3ldi1hUfeVyfvn5qjaHSARfGuBjEHPvBa_wbitZ3UgNs0ty5VxmfeeOFt031UBY9JyoeR2IsOdYQ==" method="POST">
                 <div class="form-group">
                   <div class="input-group">
                     <label class="sr-only" for="inputEmail">Subscribe</label>
-                    <input type="email" class="form-control" id="inputEmail" name="email" placeholder="Enter email address.">
-                    <input type="hidden" name="list" value="blake-update">
-                    <input type="hidden" name="confirm" value="one">
-                    <input type="hidden" name="showconfirm" value="T">
-                    <input type="hidden" name="url" value="https://www.blakearchive.org/">
+                    <input type="email" class="form-control" id="inputEmail" name="EMAIL" placeholder="Enter email address." required>
+                    <input type="hidden" name="locale" value="en">
+                    <input type="hidden" name="email_address_check" value="">
                   </div>
                 </div>
                 <button type="submit" class="btn btn-default">Subscribe</button>
@@ -142,13 +140,38 @@ export class AppComponent implements OnInit, OnDestroy {
   showmePage = false; // "Show me" pop-up windows have no footer
 
   private destroy$ = new Subject<void>();
+  private lastPath: string | null = null;
+  private lastUrl: string | null = null;
 
-  constructor(private appState: ApplicationStateService) {}
+  constructor(
+    private appState: ApplicationStateService,
+    private router: Router
+  ) {}
 
   ngOnInit(): void {
     this.appState.uiState$
       .pipe(takeUntil(this.destroy$))
       .subscribe(state => (this.showmePage = state.showmePage));
+
+    // A new page starts at its top (ng-view autoscroll in the AngularJS app).
+    // A change of query on the same page keeps its place, as it did there
+    // (a copy page moving between objects), except that a new search is a new page.
+    this.router.events
+      .pipe(
+        filter((event): event is NavigationEnd => event instanceof NavigationEnd),
+        takeUntil(this.destroy$)
+      )
+      .subscribe(event => {
+        const url = event.urlAfterRedirects;
+        const path = url.split(/[?#]/)[0];
+        const newPage = this.lastPath !== null &&
+          (path !== this.lastPath || (path === '/search' && url !== this.lastUrl));
+        this.lastPath = path;
+        this.lastUrl = url;
+        if (newPage) {
+          window.scrollTo(0, 0);
+        }
+      });
   }
 
   ngOnDestroy(): void {
