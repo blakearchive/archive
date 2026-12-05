@@ -64,6 +64,10 @@ export function changeContentTarget(expression: string | null): string | null {
   imports: [CommonModule, AffixDirective, ScrollToTopDirective, SafeHtmlPipe],
   // For <ng-include>, the element AngularJS left around the text of a page.
   schemas: [CUSTOM_ELEMENTS_SCHEMA],
+  // The page stands where AngularJS had <div ng-view>, a block.
+  host: { style: 'display: block' },
+  // The white space of the AngularJS template is kept.
+  preserveWhitespaces: true,
   template: `
 <div class="static-page-wrapper">
     <div class="sidebar-wrapper">

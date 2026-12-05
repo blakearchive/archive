@@ -59,6 +59,11 @@ export function worksInColumn(works: any[], columnKey: string): any[] {
   selector: 'app-home',
   standalone: true,
   imports: [CommonModule, ParallaxDirective],
+  // The page stands where AngularJS had <div ng-view>, a block: the caption
+  // under the images is placed differently inside an inline element.
+  host: { style: 'display: block' },
+  // The white space of the AngularJS template is kept between the inline elements.
+  preserveWhitespaces: true,
   template: `
 <div id="home" class="container-fluid main" style="max-height:80vh;" parallax>
 
