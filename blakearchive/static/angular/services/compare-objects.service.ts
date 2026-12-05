@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { BehaviorSubject, Observable } from 'rxjs';
+import { BehaviorSubject } from 'rxjs';
 
 export interface ComparisonObject {
   object_id: string;
@@ -7,221 +7,142 @@ export interface ComparisonObject {
 }
 
 export interface ComparisonState {
-  main: ComparisonObject | null;
+  main: any;
   comparisonType: string;
-  comparisonObjects: ComparisonObject[];
+  comparisonObjects: any[];
 }
 
+/**
+ * The objects chosen for the Compare view (AngularJS CompareObjectsFactory).
+ *
+ * On a copy page the tabs "Objects from the Same Matrix", "... Production
+ * Sequence", "... with a Similar Design" and "... with Matching Text" let the
+ * visitor tick objects; "Compare Selected Objects" then shows them side by
+ * side with the object the page is on.
+ *
+ * - main: the object the others are compared with ({} when there is none).
+ * - comparisonType: the tab the selection was made in ('matrix', 'sequence',
+ *   'motif', 'textmatch'), or '' when nothing is selected. A selection belongs
+ *   to one tab: ticking an object in another tab starts a new selection.
+ * - comparisonObjects: the selection, the main object first once it is set.
+ *
+ * The fields are plain properties, read directly by templates as they were in
+ * AngularJS. Change them through the methods.
+ */
 @Injectable({
   providedIn: 'root'
 })
 export class CompareObjectsService {
-  private stateSubject = new BehaviorSubject<ComparisonState>({
-    main: null,
-    comparisonType: '',
-    comparisonObjects: []
-  });
+  main: any = {};
+  comparisonType = '';
+  comparisonObjects: any[] = [];
 
-  // Observable for reactive updates
+  private stateSubject = new BehaviorSubject<ComparisonState>(this.snapshot());
+
+  /** The three fields above, sent again after every change made through a method. */
   state$ = this.stateSubject.asObservable();
 
-  constructor() {}
-
-  /**
-   * Get current state
-   */
-  private get currentState(): ComparisonState {
-    return this.stateSubject.value;
-  }
-
-  /**
-   * Update state and emit changes
-   */
-  private updateState(updates: Partial<ComparisonState>): void {
-    const newState = { ...this.currentState, ...updates };
-    this.stateSubject.next(newState);
-  }
-
-  /**
-   * Get current main object
-   */
-  get main(): ComparisonObject | null {
-    return this.currentState.main;
-  }
-
-  /**
-   * Get main object (alternative method name)
-   */
-  getMainObject(): ComparisonObject | null {
-    return this.currentState.main;
-  }
-
-  /**
-   * Get current comparison type
-   */
-  get comparisonType(): string {
-    return this.currentState.comparisonType;
-  }
-
-  /**
-   * Get current comparison objects
-   */
-  get comparisonObjects(): ComparisonObject[] {
-    return [...this.currentState.comparisonObjects];
-  }
-
-  /**
-   * Set the main object for comparison
-   */
-  setMainObject(obj: ComparisonObject): void {
-    const currentObjects = [...this.currentState.comparisonObjects];
-    
-    // Add to comparison objects if not already present
+  setMainObject(obj: any): void {
+    this.main = obj;
     if (!this.isComparisonObject(obj)) {
-      currentObjects.unshift(obj);
+      this.comparisonObjects.unshift(obj);
     }
-
-    this.updateState({
-      main: obj,
-      comparisonObjects: currentObjects
-    });
+    this.announce();
   }
 
-  /**
-   * Reset comparison objects and main object
-   */
+  /** The main object, {} when none has been set. */
+  getMainObject(): any {
+    return this.main;
+  }
+
   resetComparisonObjects(): void {
-    this.updateState({
-      main: null,
-      comparisonObjects: [],
-      comparisonType: ''
-    });
+    this.main = {};
+    this.clearComparisonObjects();
   }
 
-  /**
-   * Check if object is the main object
-   */
-  isMain(obj: ComparisonObject): boolean {
-    const main = this.currentState.main;
-    return main ? obj.object_id === main.object_id : false;
+  isMain(obj: any): boolean {
+    return obj.object_id == this.main.object_id;
   }
 
-  /**
-   * Add object to comparison list
-   */
-  addComparisonObject(obj: ComparisonObject): void {
+  addComparisonObject(obj: any): void {
     if (!this.isComparisonObject(obj)) {
-      const currentObjects = [...this.currentState.comparisonObjects];
-      currentObjects.push(obj);
-      this.updateState({ comparisonObjects: currentObjects });
+      this.comparisonObjects.push(obj);
+      this.announce();
     }
   }
 
-  /**
-   * Select all objects for comparison
-   */
-  selectAll(objects: ComparisonObject[]): void {
-    let newObjects = [...objects];
-    const main = this.currentState.main;
-    
-    if (main && main.object_id) {
-      newObjects.unshift(main);
+  /** Replaces the selection with copies of these objects (and the main object, first). */
+  selectAll(objects: any[]): void {
+    this.comparisonObjects = objects == null ? [] : JSON.parse(JSON.stringify(objects));
+    if (this.main.object_id !== undefined) {
+      this.comparisonObjects.unshift(this.main);
     }
-
-    this.updateState({ comparisonObjects: newObjects });
+    this.announce();
   }
 
-  /**
-   * Remove object from comparison list
-   */
-  removeComparisonObject(obj: ComparisonObject): void {
-    const currentObjects = this.currentState.comparisonObjects.filter(
-      item => item.object_id !== obj.object_id
-    );
-    
-    this.updateState({ comparisonObjects: currentObjects });
+  removeComparisonObject(obj: any): void {
+    for (let i = this.comparisonObjects.length; i--;) {
+      if (this.comparisonObjects[i].object_id == obj.object_id) {
+        this.comparisonObjects.splice(i, 1);
+        break;
+      }
+    }
+    this.announce();
   }
 
-  /**
-   * Clear all comparison objects but keep main if it exists
-   */
+  /** Empties the selection; the main object, if there is one, stays. */
   clearComparisonObjects(): void {
-    const main = this.currentState.main;
-    const newObjects: ComparisonObject[] = [];
-    
-    if (main && main.object_id) {
-      newObjects.push(main);
+    this.comparisonObjects = [];
+    this.comparisonType = '';
+    if (this.main.object_id !== undefined) {
+      this.comparisonObjects.unshift(this.main);
     }
-
-    this.updateState({
-      comparisonObjects: newObjects,
-      comparisonType: ''
-    });
+    this.announce();
   }
 
   /**
-   * Check if object is in comparison list
+   * Whether the object is selected. With a type, only when the selection was
+   * made in that tab.
    */
-  isComparisonObject(obj: ComparisonObject, type?: string): boolean {
-    // Check type compatibility if provided
-    if (type !== undefined && type !== this.currentState.comparisonType) {
-      return false;
+  isComparisonObject(obj: any, type?: string): boolean {
+    if (type !== undefined) {
+      if (type != this.comparisonType) {
+        return false;
+      }
     }
-
-    return this.currentState.comparisonObjects.some(
-      item => item.object_id === obj.object_id
-    );
+    for (let i = this.comparisonObjects.length; i--;) {
+      if (this.comparisonObjects[i].object_id == obj.object_id) {
+        return true;
+      }
+    }
+    return false;
   }
 
-  /**
-   * Check and set comparison type, clearing objects if type changes
-   */
+  /** Called before selecting in a tab: a selection made in another tab is dropped. */
   checkCompareType(type: string): void {
-    const currentType = this.currentState.comparisonType;
-    
-    if (currentType !== type && currentType !== '') {
+    if (this.comparisonType != type && this.comparisonType != '') {
       this.clearComparisonObjects();
     }
-    
-    this.updateState({ comparisonType: type });
+    this.comparisonType = type;
+    this.announce();
   }
 
-  /**
-   * Check if there are any comparison objects
-   */
   hasObjects(): boolean {
-    return this.currentState.comparisonObjects.length > 0;
-  }
-
-  /**
-   * Get count of comparison objects
-   */
-  getCount(): number {
-    return this.currentState.comparisonObjects.length;
-  }
-
-  /**
-   * Get comparison objects excluding main object
-   */
-  getComparisonObjectsOnly(): ComparisonObject[] {
-    const main = this.currentState.main;
-    if (!main) {
-      return this.comparisonObjects;
+    if (this.comparisonObjects !== undefined) {
+      return this.comparisonObjects.length > 0;
     }
-
-    return this.currentState.comparisonObjects.filter(
-      obj => obj.object_id !== main.object_id
-    );
+    return false;
   }
 
-  /**
-   * Toggle object in comparison list
-   */
-  toggleComparisonObject(obj: ComparisonObject): void {
-    if (this.isComparisonObject(obj)) {
-      this.removeComparisonObject(obj);
-    } else {
-      this.addComparisonObject(obj);
-    }
+  private snapshot(): ComparisonState {
+    return {
+      main: this.main,
+      comparisonType: this.comparisonType,
+      comparisonObjects: this.comparisonObjects
+    };
+  }
+
+  private announce(): void {
+    this.stateSubject.next(this.snapshot());
   }
 }

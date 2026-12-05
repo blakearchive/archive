@@ -15,7 +15,8 @@ import { Directive, ElementRef, HostListener, Input, OnDestroy } from '@angular/
 })
 export class TooltipDirective implements OnDestroy {
   @Input() tooltip = '';
-  @Input('tooltip-placement') placement: 'top' | 'bottom' | 'left' | 'right' = 'top';
+  /** 'top' | 'bottom' | 'left' | 'right', optionally with an alignment: 'top-right', 'bottom-left' ... */
+  @Input('tooltip-placement') placement = 'top';
 
   private tip: HTMLElement | null = null;
 
@@ -46,26 +47,31 @@ export class TooltipDirective implements OnDestroy {
     tip.style.display = 'block';
     host.insertAdjacentElement('afterend', tip);
 
-    // Placed twice, as ui-bootstrap did: in a narrow container (the single
-    // button of the cropper window) the tooltip is still squeezed at the
-    // origin, and only has its real size once it has been moved out.
-    for (let pass = 0; pass < 2; pass++) {
-      const { offsetTop: top, offsetLeft: left, offsetWidth: width, offsetHeight: height } = host;
+    const { offsetTop: top, offsetLeft: left, offsetWidth: width, offsetHeight: height } = host;
+    // As ui-bootstrap placed it: the side, then where along that side
+    // ('top-right' is above the host, starting at its right edge).
+    const [side, align = 'center'] = this.placement.split('-');
+
+    const place = (): void => {
       const tipWidth = tip.offsetWidth;
       const tipHeight = tip.offsetHeight;
-      const centredTop = top + height / 2 - tipHeight / 2;
-      const centredLeft = left + width / 2 - tipWidth / 2;
+      const across: { [align: string]: number } = { center: left + width / 2 - tipWidth / 2, left, right: left + width };
+      const down: { [align: string]: number } = { center: top + height / 2 - tipHeight / 2, top, bottom: top + height };
 
-      const position = {
-        top: { top: top - tipHeight, left: centredLeft },
-        bottom: { top: top + height, left: centredLeft },
-        left: { top: centredTop, left: left - tipWidth },
-        right: { top: centredTop, left: left + width }
-      }[this.placement];
+      const position = ({
+        bottom: { top: top + height, left: across[align] },
+        left: { top: down[align], left: left - tipWidth },
+        right: { top: down[align], left: left + width }
+      } as { [side: string]: { top: number; left: number } })[side] || { top: top - tipHeight, left: across[align] };
 
       tip.style.top = `${position.top}px`;
       tip.style.left = `${position.left}px`;
-    }
+    };
+
+    place();
+    // Again, as ui-bootstrap did: where it now stands the tooltip may have a
+    // different size (text wrapped by the edge of its container).
+    place();
     tip.classList.add('in');
     this.tip = tip;
   }

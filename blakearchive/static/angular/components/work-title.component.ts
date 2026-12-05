@@ -8,6 +8,7 @@ import { BlakeDataService } from '../services/blake-data.service';
 import { ScrollToTopDirective } from '../directives/scroll-to-top.directive';
 import { AllKnownCopiesComponent } from './all-known-copies.component';
 import { AllKnownRelatedItemsComponent } from './all-known-related-items.component';
+import { CopyInformationComponent } from './copy-information.component';
 import { WorkCopiesComponent } from './work-copies.component';
 
 /**
@@ -19,7 +20,7 @@ import { WorkCopiesComponent } from './work-copies.component';
 @Component({
   selector: 'app-work-title',
   standalone: true,
-  imports: [CommonModule, RouterModule, ScrollToTopDirective, AllKnownCopiesComponent, AllKnownRelatedItemsComponent, WorkCopiesComponent],
+  imports: [CommonModule, RouterModule, ScrollToTopDirective, AllKnownCopiesComponent, AllKnownRelatedItemsComponent, CopyInformationComponent, WorkCopiesComponent],
   template: `
     <div id="Overlay" class="overlay" *ngIf="state.showOverlay">
 
@@ -71,7 +72,7 @@ import { WorkCopiesComponent } from './work-copies.component';
           <div class="container">
             <div class="tab-content">
               <div role="tabpanel" class="fadeinout tab-pane active in">
-              <!-- The copy's details (<copy-information>) have not been ported yet. -->
+              <app-copy-information *ngIf="copy.virtual == false" [copy]="copy"></app-copy-information>
               </div>
             </div>
           </div>

@@ -1,118 +1,73 @@
-import { Component, Input, OnInit } from '@angular/core';
+import { Component } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { BlakeDataService } from '../services/blake-data.service';
 
+/**
+ * The last tab of a copy page, "Electronic Edition Information": the header of
+ * the copy's XML file (who edited it, when it was published and revised) and
+ * links to the XML itself (AngularJS <electronic-edition-info-tab>).
+ *
+ * A virtual group is put together from objects edited separately, so it
+ * links to the XML of each object, or of each letter / each Shakespeare water
+ * colour, instead.
+ */
 @Component({
   selector: 'app-electronic-edition-info-tab',
   standalone: true,
   imports: [CommonModule],
+  // Spaces between elements count where the stylesheet lays them out inline.
+  preserveWhitespaces: true,
   template: `
     <!-- Electronic Edition Info-->
     <div role="tabpanel" class="fadeinout tab-pane active in" id="ee-info">
         <header class="page-header">
-            <!--<p class="subhead">Electronic Edition Information</p>-->
         </header>
         <div class="row">
             <div class="col-xs-12">
-                <div [innerHTML]="getCopyHeaderHtml()"></div>
+                <div [innerHTML]="copy.header_html"></div>
             </div>
         </div>
 
         <!-- regular copies -->
-        <div class="row" *ngIf="!isVirtualWork()">
+        <div class="row" *ngIf="!work.virtual">
             <div class="col-xs-12 text-center">
-                <p>
-                    <a [href]="getXmlUrl()" target="_blank">View XML</a> 
-                    <small>(may not work in all browsers)</small>
-                </p>
+                <p><a href="/bad/{{ copy.bad_id }}.xml" target="_blank">View XML</a> <small>(may not work in all browsers)</small></p>
             </div>
         </div>
 
-        <!-- virtual works (not letters/shakespeare) -->
-        <div class="row" *ngIf="isVirtualWork() && !isLettersOrShakespeare()">
+        <!-- virtual works -->
+        <div class="row" *ngIf="work.virtual && work.bad_id != 'letters' && work.bad_id != 'shakespearewc'">
             <div class="col-xs-12">
                 <h4>Included Objects</h4>
-                <div class="well" *ngFor="let obj of getFilteredCopyObjects(); trackBy: trackByIndex">
+                <ng-container *ngFor="let obj of copyObjects">
+                <div class="well" *ngIf="obj.supplemental == null">
                     <h4>{{ obj.full_object_id }}</h4>
                     <p><strong>Title:</strong> {{ obj.title }}</p>
-                    <p>
-                        <a [href]="getObjectXmlUrl(obj)" target="_blank">View XML</a> 
-                        <small>(may not work in all browsers)</small>
-                    </p>
+                    <p><a href="/bad/{{ obj.copy_bad_id }}.xml" target="_blank">View XML</a> <small>(may not work in all browsers)</small></p>
                 </div>
+                </ng-container>
             </div>
         </div>
 
-        <!-- letters/shakespeare -->
-        <div class="row" *ngIf="isVirtualWork() && isLettersOrShakespeare()">
+        <!-- letters -->
+        <div class="row" *ngIf="work.virtual && work.bad_id == 'letters' || work.virtual && work.bad_id == 'shakespearewc'">
             <div class="col-xs-12">
                 <h4>Included Objects</h4>
-                <div class="well" *ngFor="let obj of getWorkCopies(); trackBy: trackByIndex">
+                <div class="well" *ngFor="let obj of workCopies">
                     <h4>{{ obj.object_group }}</h4>
-                    <p>
-                        <a [href]="getObjectXmlUrl(obj)" target="_blank">View XML</a> 
-                        <small>(may not work in all browsers)</small>
-                    </p>
+                    <p><a href="/bad/{{ obj.copy_bad_id }}.xml" target="_blank">View XML</a> <small>(may not work in all browsers)</small></p>
                 </div>
             </div>
         </div>
     </div>
   `
 })
-export class ElectronicEditionInfoTabComponent implements OnInit {
-  @Input() copyId: string | null = null;
-  @Input() objectId: string | null = null;
+export class ElectronicEditionInfoTabComponent {
+  constructor(private bds: BlakeDataService) {}
 
-  constructor(private blakeDataService: BlakeDataService) {}
-
-  ngOnInit(): void {
-    // Component initialization
-  }
-
-  getCurrentCopy(): any {
-    return this.blakeDataService.blakeData.copy;
-  }
-
-  getCurrentWork(): any {
-    return this.blakeDataService.blakeData.work;
-  }
-
-  getCopyObjects(): any[] {
-    return this.blakeDataService.blakeData.copyObjects || [];
-  }
-
-  getWorkCopies(): any[] {
-    return this.blakeDataService.blakeData.workCopies || [];
-  }
-
-  getCopyHeaderHtml(): string {
-    return this.getCurrentCopy()?.header_html || '';
-  }
-
-  isVirtualWork(): boolean {
-    return this.getCurrentWork()?.virtual || false;
-  }
-
-  isLettersOrShakespeare(): boolean {
-    const workBadId = this.getCurrentWork()?.bad_id;
-    return workBadId === 'letters' || workBadId === 'shakespearewc';
-  }
-
-  getFilteredCopyObjects(): any[] {
-    return this.getCopyObjects().filter(obj => !obj.supplemental);
-  }
-
-  getXmlUrl(): string {
-    const copyBadId = this.getCurrentCopy()?.bad_id;
-    return copyBadId ? `/bad/${copyBadId}.xml` : '';
-  }
-
-  getObjectXmlUrl(obj: any): string {
-    const copyBadId = obj.copy_bad_id;
-    return copyBadId ? `/bad/${copyBadId}.xml` : '';
-  }
-
-  trackByIndex(index: number, item: any): number {
-    return index;
-  }
+  get work(): any { return this.bds.work || {}; }
+  get copy(): any { return this.bds.copy || {}; }
+  get copyObjects(): any[] { return this.bds.copyObjects || []; }
+  /** For the letters and the Shakespeare water colours: one entry for each item. */
+  get workCopies(): any[] { return this.bds.workCopies || []; }
 }

@@ -1,201 +1,145 @@
-import { Component, Input, OnInit } from '@angular/core';
+import { Component } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { ApplicationStateService } from '../services/application-state.service';
 import { BlakeDataService } from '../services/blake-data.service';
 import { CompareObjectsService } from '../services/compare-objects.service';
-import { ApplicationStateService } from '../services/application-state.service';
+import { ScrollToTopDirective } from '../directives/scroll-to-top.directive';
 import { HandprintBlockComponent } from './handprint-block.component';
 
+/**
+ * The first tab of a copy page, "Objects in Copy" (or "in Group", "in
+ * Letter", ...): a thumbnail of every object of the copy; clicking one shows
+ * it at the top of the page (AngularJS <objects-in-copy-tab>).
+ *
+ * The letters and the Shakespeare water colours are single "copies" holding
+ * many separate items, so there the tab lists only the objects of the item
+ * the selected object belongs to (the pages of one letter).
+ */
 @Component({
-  selector: 'app-objects-in-copy',
+  selector: 'app-objects-in-copy-tab',
   standalone: true,
-  imports: [CommonModule, HandprintBlockComponent],
+  imports: [CommonModule, HandprintBlockComponent, ScrollToTopDirective],
+  // Spaces between elements count where the stylesheet lays them out inline.
+  preserveWhitespaces: true,
   template: `
     <!-- OBJECTS IN COPY -->
     <div role="tabpanel" class="fadeinout tab-pane active in" id="objects-in-copy">
         <header class="page-header">
-            <!--<p class="subhead">Objects In {{ getCopyOrGroup() }}</p>-->
         </header>
-        <p *ngIf="shouldShowDateNote()" class="text-center">
-            <em>Dates are the probable dates of {{ getWorkProbable() }}.</em>
-        </p>
+        <p *ngIf="work.virtual && copy.bad_id != 'letters' && copy.bad_id != 'shakespearewc'" class="text-center"><em>Dates are the probable dates of {{ work.probable }}.</em></p>
         <br>
         <div class="row">
             <!-- for letters and other multi object groups -->
-            <ng-container *ngIf="isLettersOrShakespeare()">
-            <div 
-                *ngFor="let obj of getFilteredObjectsForGroup(); trackBy: trackByIndex" 
-                class="col-sm-6 col-md-3">
-                <handprint-block 
-                    [scrollToTop]="true"
-                    [action]="getChangeObjectAction(obj)"
-                    [image]="obj.dbi + '.100.jpg'"
-                    [footer]="obj.title + '<br>' + obj.full_object_id">
+            <ng-container *ngIf="copy.bad_id == 'letters' || copy.bad_id == 'shakespearewc'">
+              <div *ngFor="let obj of objectsInGroup(); trackBy: trackByIndex" class="col-sm-6 col-md-3">
+                <handprint-block scrollToTop
+                                 (action)="changeObject(obj)"
+                                 image="{{ obj.dbi }}.100.jpg"
+                                 footer="{{ obj.title }}<br>{{ obj.full_object_id }}">
                 </handprint-block>
-            </div>
+              </div>
             </ng-container>
 
             <!-- for everything else -->
-            <ng-container *ngIf="!isLettersOrShakespeare()">
-            <div 
-                *ngFor="let obj of getFilteredObjectsRegular(); trackBy: trackByIndex" 
-                class="col-sm-6 col-md-3">
-                <ng-container *ngIf="getWorkProbable() === 'printing'">
-                    <!-- No title printing objects -->
-                    <handprint-block 
-                        *ngIf="!obj.title"
-                        [scrollToTop]="true"
-                        [action]="getChangeObjectAction(obj)"
-                        [image]="obj.dbi + '.100.jpg'"
-                        [footer]="obj.full_object_id">
-                    </handprint-block>
-                    <!-- With title printing objects (non-virtual) -->
-                    <handprint-block 
-                        *ngIf="obj.title && !isWorkVirtual()"
-                        [scrollToTop]="true"
-                        [action]="getChangeObjectAction(obj)"
-                        [image]="obj.dbi + '.100.jpg'"
-                        [footer]="obj.title + '<br>' + obj.full_object_id">
-                    </handprint-block>
-                    <!-- With title printing objects (virtual) -->
-                    <handprint-block 
-                        *ngIf="obj.title && isWorkVirtual()"
-                        [scrollToTop]="true"
-                        [action]="getChangeObjectAction(obj)"
-                        [image]="obj.dbi + '.100.jpg'"
-                        [footer]="obj.title + '<br>' + obj.full_object_id">
-                    </handprint-block>
-                </ng-container>
-                <ng-container *ngIf="getWorkProbable() !== 'printing'">
-                    <!-- No title non-printing objects -->
-                    <handprint-block 
-                        *ngIf="!obj.title"
-                        [scrollToTop]="true"
-                        [action]="getChangeObjectAction(obj)"
-                        [image]="obj.dbi + '.100.jpg'"
-                        [footer]="obj.full_object_id">
-                    </handprint-block>
-                    <!-- With title non-printing objects (non-virtual) -->
-                    <handprint-block 
-                        *ngIf="obj.title && !isWorkVirtual()"
-                        [scrollToTop]="true"
-                        [action]="getChangeObjectAction(obj)"
-                        [image]="obj.dbi + '.100.jpg'"
-                        [footer]="obj.title + '<br>' + obj.full_object_id">
-                    </handprint-block>
-                    <!-- With title non-printing objects (virtual) -->
-                    <handprint-block 
-                        *ngIf="obj.title && isWorkVirtual()"
-                        [scrollToTop]="true"
-                        [action]="getChangeObjectAction(obj)"
-                        [image]="obj.dbi + '.100.jpg'"
-                        [footer]="getVirtualObjectFooter(obj)">
-                    </handprint-block>
-                </ng-container>
-            </div>
+            <ng-container *ngIf="copy.bad_id != 'letters' && copy.bad_id != 'shakespearewc'">
+              <div *ngFor="let obj of objectsNotSupplemental(); trackBy: trackByIndex" class="col-sm-6 col-md-3">
+                    <span *ngIf="work.probable == 'printing'">
+                        <handprint-block scrollToTop *ngIf="!obj.title"
+                                         (action)="changeObject(obj)"
+                                         image="{{ obj.dbi }}.100.jpg"
+                                         footer="{{ obj.full_object_id }}">
+                        </handprint-block>
+                        <handprint-block scrollToTop *ngIf="obj.title && !work.virtual"
+                                         (action)="changeObject(obj)"
+                                         image="{{ obj.dbi }}.100.jpg"
+                                         footer="{{ obj.title }}<br>{{ obj.full_object_id }}">
+                        </handprint-block>
+                        <handprint-block scrollToTop *ngIf="obj.title && work.virtual"
+                                         (action)="changeObject(obj)"
+                                         image="{{ obj.dbi }}.100.jpg"
+                                         footer="{{ obj.title }}<br>{{ obj.full_object_id }}">
+                        </handprint-block>
+                    </span>
+                    <span *ngIf="work.probable != 'printing'">
+                        <handprint-block scrollToTop *ngIf="!obj.title"
+                                         (action)="changeObject(obj)"
+                                         image="{{ obj.dbi }}.100.jpg"
+                                         footer="{{ obj.full_object_id }}">
+                        </handprint-block>
+                        <handprint-block scrollToTop *ngIf="obj.title && !work.virtual"
+                                         (action)="changeObject(obj)"
+                                         image="{{ obj.dbi }}.100.jpg"
+                                         footer="{{ obj.title }}<br>{{ obj.full_object_id }}">
+                        </handprint-block>
+                        <!-- An object of a virtual group: with its date and collection -->
+                        <handprint-block scrollToTop *ngIf="obj.title && work.virtual"
+                                         (action)="changeObject(obj)"
+                                         image="{{ obj.dbi }}.100.jpg"
+                                         footer="{{ obj.title }}<br>{{ obj.full_object_id }}, {{ obj.source?.objdescid?.compdate?.['#text'] }}, {{ obj.source?.repository?.institution?.['#text'] }}">
+                        </handprint-block>
+                    </span>
+              </div>
             </ng-container>
         </div>
     </div>
   `
 })
-export class ObjectsInCopyComponent implements OnInit {
-  @Input() copyId: string | null = null;
-
+export class ObjectsInCopyTabComponent {
   constructor(
-    private blakeDataService: BlakeDataService,
-    private compareObjectsService: CompareObjectsService,
+    private bds: BlakeDataService,
+    private cof: CompareObjectsService,
     private appState: ApplicationStateService
   ) {}
 
-  ngOnInit(): void {
-    // Component initialization
+  get work(): any { return this.bds.work || {}; }
+  get copy(): any { return this.bds.copy || {}; }
+  get object(): any { return this.bds.object || {}; }
+
+  /** Letters, Shakespeare water colours: the objects of the selected object's item. */
+  objectsInGroup(): any[] {
+    const group = this.object.object_group;
+    const objects = this.bds.copyObjects || [];
+    // With no group to go by, every object is listed.
+    if (group === undefined) {
+      return objects;
+    }
+    return objects.filter((obj: any) => obj.object_group === group);
   }
 
+  /** The copy's objects without the supplemental views of an object (its verso, a detail). */
+  objectsNotSupplemental(): any[] {
+    return (this.bds.copyObjects || []).filter((obj: any) => obj.supplemental == null);
+  }
+
+  /** Shows the clicked object; if the page was comparing objects, the comparison ends. */
   changeObject(object: any): void {
-    const viewState = this.appState.getCurrentState().view;
-    
-    if (viewState.mode === 'compare') {
-      // Reset comparison mode
-      this.compareObjectsService.resetComparisonObjects();
-      this.appState.setViewMode('object');
-      this.appState.setViewScope('image');
+    if (this.appState.getCurrentState().view.mode == 'compare') {
+      this.cof.resetComparisonObjects();
+      this.appState.updateState({ view: { mode: 'object', scope: 'image' } });
     }
 
-    this.blakeDataService.changeObject(object);
+    this.bds.changeObject(object);
   }
 
-  getCopyOrGroup(): string {
-    const copy = this.blakeDataService.blakeData.copy;
-    const work = this.blakeDataService.blakeData.work;
-    
-    if (!copy) return '';
-
-    if (work?.medium === 'exhibit') {
-      return 'Exhibit';
-    }
-    
-    if (work?.virtual) {
-      if (work.bad_id === 'letters') {
-        return 'Letter';
-      } else {
-        return 'Group';
+  getCopyOrGroup(): string | undefined {
+    if (this.bds.copy !== undefined) {
+      if (this.work.medium == 'exhibit') {
+        return 'Exhibit';
       }
-    } else {
-      return 'Copy';
+      if (this.work.virtual) {
+        if (this.work.bad_id == 'letters') {
+          return 'Letter';
+        } else {
+          return 'Group';
+        }
+      } else {
+        return 'Copy';
+      }
     }
+    return undefined;
   }
 
-  shouldShowDateNote(): boolean {
-    const work = this.blakeDataService.blakeData.work;
-    const copy = this.blakeDataService.blakeData.copy;
-    
-    return work?.virtual && 
-           copy?.bad_id !== 'letters' && 
-           copy?.bad_id !== 'shakespearewc';
-  }
-
-  isLettersOrShakespeare(): boolean {
-    const copy = this.blakeDataService.blakeData.copy;
-    return copy?.bad_id === 'letters' || copy?.bad_id === 'shakespearewc';
-  }
-
-  isWorkVirtual(): boolean {
-    return this.blakeDataService.blakeData.work?.virtual || false;
-  }
-
-  getWorkProbable(): string {
-    return this.blakeDataService.blakeData.work?.probable || '';
-  }
-
-  getFilteredObjectsForGroup(): any[] {
-    const copyObjects = this.blakeDataService.blakeData.copyObjects || [];
-    const currentObject = this.blakeDataService.blakeData.object;
-    
-    if (!currentObject?.object_group) return [];
-    
-    return copyObjects.filter(obj => 
-      obj.object_group === currentObject.object_group
-    );
-  }
-
-  getFilteredObjectsRegular(): any[] {
-    const copyObjects = this.blakeDataService.blakeData.copyObjects || [];
-    return copyObjects.filter(obj => !obj.supplemental);
-  }
-
-  getVirtualObjectFooter(obj: any): string {
-    const title = obj.title || '';
-    const fullObjectId = obj.full_object_id || '';
-    const compdate = obj.source?.objdescid?.compdate?.['#text'] || '';
-    const institution = obj.source?.repository?.institution?.['#text'] || '';
-    
-    return `${title}<br>${fullObjectId}, ${compdate}, ${institution}`;
-  }
-
-  getChangeObjectAction(obj: any): () => void {
-    return () => this.changeObject(obj);
-  }
-
-  trackByIndex(index: number, item: any): number {
+  trackByIndex(index: number): number {
     return index;
   }
 }
