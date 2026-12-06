@@ -103,6 +103,19 @@ describe('BlakeMenuComponent for the keyboard', () => {
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
   });
 
+  it('the works menu is the "Table of Contents" navigation while open; the bar that also holds G/R/? and search is no landmark', () => {
+    const { fixture, $ } = render();
+    const bar = $('nav.navbar-fixed-top > nav.navbar');
+    expect(bar.getAttribute('role')).toBe('none');
+    expect(bar.hasAttribute('aria-label')).toBe(false);
+    expect($('app-nav-menu').hasAttribute('role')).toBe(false);
+    $('button.collapse-archive').click();
+    fixture.detectChanges();
+    expect($('app-nav-menu').getAttribute('role')).toBe('navigation');
+    expect($('app-nav-menu').getAttribute('aria-label')).toBe('Table of Contents');
+    expect($('app-nav-menu').contains($('app-search-box'))).toBe(false);
+  });
+
   function key(target: HTMLElement, k: string, shiftKey = false): KeyboardEvent {
     const event = new KeyboardEvent('keydown', { key: k, shiftKey, bubbles: true, cancelable: true });
     target.dispatchEvent(event);
@@ -186,9 +199,11 @@ describe('BlakeMenuComponent for the keyboard', () => {
     expect(lightbox.clearCart).toHaveBeenCalledTimes(2);
   });
 
-  it('names the two navigation landmarks', () => {
-    const { $ } = render();
+  it('names the navigation landmarks: "Site", and "Table of Contents" (the open works menu)', () => {
+    const { fixture, $ } = render();
     expect($('nav.navbar-fixed-top').getAttribute('aria-label')).toBe('Site');
-    expect($('nav.navbar-fixed-top > nav.navbar').getAttribute('aria-label')).toBe('Table of Contents');
+    $('button.collapse-archive').click();
+    fixture.detectChanges();
+    expect($('nav.navbar-fixed-top app-nav-menu').getAttribute('aria-label')).toBe('Table of Contents');
   });
 });

@@ -83,10 +83,15 @@ import { WorkTitleComponent } from './work-title.component';
            search box), so that Tab from the Table of Contents button reaches
            its headings next (DAO 3A). At 768px and wider G/R/? and the search
            form are absolutely placed and do not move; below 768px they now sit
-           under the menu bar (decision D4, allowed by the site's owner). -->
-      <nav class="navbar navbar-default" role="navigation" aria-label="Table of Contents" [class.hidden]="state.showmePage">
+           under the menu bar (decision D4, allowed by the site's owner).
+           Landmarks: this <nav> also holds G/R/? and the search form, so it is
+           not a landmark of its own (role="none"; they belong to the banner's
+           "Site" navigation); the works menu is the "Table of Contents"
+           navigation while it is open (closed, it is hidden, D5). -->
+
+      <nav class="navbar navbar-default" role="none" [class.hidden]="state.showmePage">
         <div class="container-fluid">
-          <app-nav-menu></app-nav-menu>
+          <app-nav-menu [attr.role]="state.worksNavState ? 'navigation' : null" [attr.aria-label]="state.worksNavState ? 'Table of Contents' : null"></app-nav-menu>
           <app-view-sub-menu [class.hidden]="state.showmePage"></app-view-sub-menu>
           <app-search-box></app-search-box>
         </div>
