@@ -1,4 +1,4 @@
-import { Subject } from 'rxjs';
+import { Subject, defer } from 'rxjs';
 import { BlakeDataService } from './blake-data.service';
 import { GenericService } from './generic.service';
 import { BlakeObjectService } from './blake-object.service';
@@ -11,13 +11,18 @@ import { BlakeExhibitCaptionService } from './blake-exhibit-caption.service';
 import { BlakePreviewService } from './blake-preview.service';
 import { BlakePreviewImageService } from './blake-preview-image.service';
 
-/** An HttpClient whose answers the test gives, in the order it chooses. */
+/**
+ * An HttpClient whose answers the test gives, in the order it chooses. As with
+ * the real one, a request goes out when its observable is subscribed to.
+ */
 class FakeHttp {
   requests: { url: string; params?: string; pending: Subject<any> }[] = [];
   get(url: string, options?: any) {
-    const pending = new Subject<any>();
-    this.requests.push({ url, params: options?.params?.toString(), pending });
-    return pending.asObservable();
+    return defer(() => {
+      const pending = new Subject<any>();
+      this.requests.push({ url, params: options?.params?.toString(), pending });
+      return pending.asObservable();
+    });
   }
   answer(url: string, body: any) {
     const request = this.requests.find(r => r.url === url && !(r as any).done);
@@ -127,6 +132,75 @@ describe('BlakeDataService', () => {
     bds.getObjectsForCopy('x').subscribe(v => seen.push(v));
     http.fail('/api/copy/x/objects');
     expect(seen).toEqual([[]]);
+    log.mockRestore();
+  });
+
+  function answerSameX(id: string, fail: string[] = []) {
+    sameX.forEach(x => {
+      const url = '/api/object/' + id + '/' + x;
+      if (fail.includes(x)) {
+        http.fail(url);
+      } else {
+        http.answer(url, x == 'textually_referenced_materials' ? { objects: [], copies: [], works: [] } : { results: [] });
+      }
+    });
+  }
+
+  it('does not select an object whose related lists cannot all be loaded (as in AngularJS)', () => {
+    const log = jest.spyOn(console, 'error').mockImplementation(() => {});
+    bds.setSelectedCopy('thel.b');
+    answerCopy();
+    answerSameX('thel.b.illbk.01', ['objects_with_same_motif']);
+    expect(bds.object).toEqual({});
+    expect(events).toEqual([]);
+    const first = bds.copyObjects[0];
+    // The lists before the failed one are set; the others keep {}.
+    expect(first.matrix).toEqual([]);
+    expect(first.sequence).toEqual([]);
+    expect(first.motif).toEqual({});
+    expect(first.textmatch).toEqual({});
+    log.mockRestore();
+  });
+
+  it('selects the object without its text references when only those fail', () => {
+    const log = jest.spyOn(console, 'error').mockImplementation(() => {});
+    bds.setSelectedCopy('thel.b');
+    answerCopy();
+    answerSameX('thel.b.illbk.01', ['textually_referenced_materials']);
+    expect(bds.object.desc_id).toBe('thel.b.illbk.01');
+    expect(bds.object.text_ref).toBeUndefined();
+    log.mockRestore();
+  });
+
+  it('changeCopy still moves to the copy when its object cannot be shown', () => {
+    const log = jest.spyOn(console, 'error').mockImplementation(() => {});
+    bds.object = { desc_id: 'songsie.b.illbk.01' };
+    bds.changeCopy('thel.b');
+    answerCopy();
+    answerSameX('thel.b.illbk.01', ['objects_from_same_matrix']);
+    expect(router.navigate).toHaveBeenCalledWith(['/copy', 'thel.b'], { queryParams: {} });
+    log.mockRestore();
+  });
+
+  it('fails for a virtual work without its copy, as AngularJS did', () => {
+    const log = jest.spyOn(console, 'error').mockImplementation(() => {});
+    let error: any;
+    bds.setSelectedWork('letters').subscribe({ error: e => (error = e) });
+    http.answer('/api/work/letters', { bad_id: 'letters', medium: 'ltr', title: 'Letters' });
+    http.answer('/api/work/letters/copies', { results: [] });
+    expect(error).toBeDefined();
+    expect(bds.work.bad_id).toBe('letters');
+    log.mockRestore();
+  });
+
+  it('selects undefined for an exhibition that cannot be loaded, and is done', () => {
+    const log = jest.spyOn(console, 'error').mockImplementation(() => {});
+    let done = false;
+    bds.exhibit = { exhibit: { title: 'before' } };
+    bds.setSelectedExhibit('nothing').subscribe({ complete: () => (done = true) });
+    http.fail('/api/exhibit/nothing');
+    expect(bds.exhibit).toBeUndefined();
+    expect(done).toBe(true);
     log.mockRestore();
   });
 
