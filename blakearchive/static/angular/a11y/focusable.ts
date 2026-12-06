@@ -2,6 +2,8 @@
  * Small helpers shared by the accessibility pieces (angular/a11y).
  */
 
+import { isVirtualPress } from './input-modality';
+
 /** Elements the browser lets the keyboard reach without a tabindex attribute. */
 const NATIVE_FOCUSABLE =
   'a[href], area[href], button, input:not([type=hidden]), select, textarea, iframe, summary, ' +
@@ -139,6 +141,12 @@ export function matchesFocusVisible(el: Element): boolean {
  *
  * shouldSuppress() is asked at each press (for example: "not if the element
  * has an href by now"). tabindex() gives the value to put back.
+ *
+ * A press made by an assistive technology (a screen reader's "click",
+ * isVirtualPress) is left alone: Chrome has already focused the element
+ * (OnNativeClickAction focuses it before the press), and taking its tabindex
+ * away would take that focus too; Firefox focuses it on this mousedown, as a
+ * keyboard user's Tab would have.
  * Returns a function that removes the listener.
  */
 export function preventMouseFocus(
@@ -148,7 +156,7 @@ export function preventMouseFocus(
 ): () => void {
   let timer: any = null;
   const onDown = (event: Event) => {
-    if (!shouldSuppress() || !el.hasAttribute('tabindex')) {
+    if (isVirtualPress(event) || !shouldSuppress() || !el.hasAttribute('tabindex')) {
       return;
     }
     // A press on a focusable descendant (a link inside) is left alone: the
