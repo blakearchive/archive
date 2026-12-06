@@ -86,7 +86,7 @@ const LETTER_APPARATUS = ['transcriptions', 'illustrationdescriptions', 'editors
   // For <ng-include>, the element AngularJS left around the essay of "illum".
   schemas: [CUSTOM_ELEMENTS_SCHEMA],
   template: `
-<div id="OverlayCopyInfo" class="overlay" [animateShow]="state.showOverlayCompareCopyInfo == true" style="top:52px" [a11yDialog]="state.showOverlayCompareCopyInfo == true" a11yDialogLabelledby="a11y-overlay-copy-info-title" a11yDialogPointerFocus="stay" [a11yDialogInert]="[]" (a11yDialogDismiss)="setShowOverlayCompareCopyInfo(false)">
+<div id="OverlayCopyInfo" class="overlay" [animateShow]="state.showOverlayCompareCopyInfo == true" style="top:52px" [a11yDialog]="state.showOverlayCompareCopyInfo == true" a11yDialogLabelledby="a11y-overlay-copy-info-title" a11yDialogPointerFocus="stay" [a11yDialogInert]="overlayInert" (a11yDialogDismiss)="setShowOverlayCompareCopyInfo(false)">
     <a style="text-decoration: none" href="" class="closebtnleft" a11yPressable (click)="setShowOverlayCompareCopyInfo(false)" role="button" aria-label="Close copy information">&times;</a>
     <header class="page-header">
         <p class="subhead">COPY INFORMATION</p>
@@ -105,7 +105,7 @@ const LETTER_APPARATUS = ['transcriptions', 'illustrationdescriptions', 'editors
     </div>
 </div>
 
-<div id="OverlayCopyInfo2" class="overlay" [animateShow]="showOverlayRelatedCopyInfoFlag == true" style="top:52px" [a11yDialog]="showOverlayRelatedCopyInfoFlag == true" a11yDialogLabelledby="a11y-overlay-copy-info2-title" a11yDialogPointerFocus="stay" [a11yDialogInert]="[]" (a11yDialogDismiss)="showOverlayRelatedCopyInfoFlag = false">
+<div id="OverlayCopyInfo2" class="overlay" [animateShow]="showOverlayRelatedCopyInfoFlag == true" style="top:52px" [a11yDialog]="showOverlayRelatedCopyInfoFlag == true" a11yDialogLabelledby="a11y-overlay-copy-info2-title" a11yDialogPointerFocus="stay" [a11yDialogInert]="overlayInert" (a11yDialogDismiss)="showOverlayRelatedCopyInfoFlag = false">
     <a style="text-decoration: none" href="" class="closebtnleft" a11yPressable (click)="showOverlayRelatedCopyInfoFlag = false" role="button" aria-label="Close copy information">&times;</a>
     <header class="page-header">
         <p class="subhead">COPY INFORMATION</p>
@@ -425,6 +425,18 @@ export class ReadingModeComponent implements OnInit, DoCheck, OnDestroy {
 
   /** Whether the pointer is over an image (kept as the AngularJS controller kept it; nothing reads it). */
   hover = false;
+
+  /**
+   * Made inert while a copy-information overlay is open (it says aria-modal="true"): what the overlay (fixed,
+   * from 52 px down to the bottom of the window, z-index 100000) covers, so nothing a mouse can reach
+   * becomes unclickable; the banner above it stays. The overlays sit in #main-content, which therefore
+   * cannot be inert itself: the parts of Reading Mode after the two overlays (the strip and the bar under
+   * it; the overlays come first in the template, and #OverlayCopyInfo2 is the only element with that id)
+   * are listed. Opened with the mouse, the overlays leave focus on the yellow link
+   * (a11yDialogPointerFocus="stay": its :focus underline shows through the overlay, as on the AngularJS
+   * site) and nothing is inert until Tab is pressed.
+   */
+  readonly overlayInert = ['#OverlayCopyInfo2 ~ *', 'footer', '.back-top'];
 
   /** The essay shown beside the objects of the copy "illum". */
   illumHtml: string | null = null;

@@ -126,6 +126,28 @@ describe('ReadingModeComponent (rendered, keyboard and screen readers)', () => {
     }
   });
 
+  it('a copy-information overlay opened from the keyboard makes the rest of Reading Mode inert (aria-modal is true)', () => {
+    jest.useFakeTimers();
+    try {
+      resetInputModalityForTests();
+      const { fixture, $$ } = render();
+      const component = fixture.componentInstance as any;
+      simulateInputForTests('key');
+      component.showOverlayRelatedCopyInfoFlag = true;
+      fixture.detectChanges();
+      jest.advanceTimersByTime(200);
+      expect($$('#OverlayCopyInfo2')[0].getAttribute('aria-modal')).toBe('true');
+      expect($$('#compare')[0].hasAttribute('inert')).toBe(true);
+      expect($$('#OverlayCopyInfo2')[0].hasAttribute('inert')).toBe(false);
+      component.showOverlayRelatedCopyInfoFlag = false;
+      fixture.detectChanges();
+      expect($$('#compare')[0].hasAttribute('inert')).toBe(false);
+    } finally {
+      jest.useRealTimers();
+      resetInputModalityForTests();
+    }
+  });
+
   it('the close buttons of the copy-information overlays work with Space (role button promises it)', () => {
     const { fixture, $$ } = render();
     const component = fixture.componentInstance as any;
