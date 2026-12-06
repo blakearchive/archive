@@ -92,7 +92,9 @@ const initialState: ApplicationState = {
   dpiValue: '100',
   doneSettingCopy: false,
   doneSettingExhibit: false,
-  help: 'copy',
+  // No page has said yet which help it has (AngularJS: undefined until a page
+  // set it), so on a page that never sets it the "?" button opens nothing.
+  help: '',
   cartItems: []
 };
 

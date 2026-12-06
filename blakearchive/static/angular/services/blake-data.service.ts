@@ -461,9 +461,11 @@ export class BlakeDataService {
   setSelectedWork(workId: string): Observable<void> {
     const request = ++this.workRequest;
 
+    // A request that fails gives undefined, as in AngularJS, and that is what
+    // becomes the selected work: the work shown before does not stay.
     return this.start(combineLatest([
-      this.getWork(workId),
-      this.getCopiesForWork(workId)
+      this.getWork(workId).pipe(catchError(() => of(undefined))),
+      this.getCopiesForWork(workId).pipe(catchError(() => of(undefined)))
     ]).pipe(
       switchMap(([work, copies]) => {
         if (request !== this.workRequest) {
@@ -472,6 +474,10 @@ export class BlakeDataService {
 
         this.blakeData.work = work;
         this.blakeData.workCopies = copies;
+
+        if (!work) {
+          return throwError(() => new Error('Work not found: ' + workId));
+        }
 
         return this.setRelatedWorkObjectLinks().pipe(
           switchMap(() => {
@@ -573,11 +579,19 @@ export class BlakeDataService {
     ));
   }
 
+  /**
+   * Loads the copy, its objects and its work, then starts selecting the object
+   * (descId, or the copy's first object). As in AngularJS, it is done as soon
+   * as the copy is in place, without waiting for the object: the copy page
+   * marks the copy as loaded (doneSettingCopy) before the object arrives, so
+   * the object's 'viewSubMenu::readingMode' announcement finds it loaded.
+   */
   setSelectedCopy(copyId: string, descId?: string | null): Observable<void> {
-    return this.start(this.selectCopy(copyId, descId, true));
+    return this.start(this.selectCopy(copyId, descId, true, false));
   }
 
-  private selectCopy(copyId: string, descId: string | null | undefined, updateUrl: boolean): Observable<void> {
+  private selectCopy(copyId: string, descId: string | null | undefined, updateUrl: boolean,
+                     waitForObject: boolean): Observable<void> {
     const request = ++this.copyRequest;
     const workBadMatch = copyId.indexOf('.');
     const workId = workBadMatch > 0 ? copyId.substring(0, workBadMatch) : copyId;
@@ -616,11 +630,17 @@ export class BlakeDataService {
           ? this.getObject(descId).pipe(catchError(() => of(null)))
           : of(this.blakeData.copyObjects?.[0]);
 
-        return selectedObject$.pipe(
+        const selection = selectedObject$.pipe(
           switchMap(object =>
             request === this.copyRequest && object ? this.selectObject(object, updateUrl) : of(void 0)
           )
         );
+
+        if (waitForObject) {
+          return selection;
+        }
+        this.start(selection);
+        return of(void 0);
       }),
       map(() => void 0)
     );
@@ -749,7 +769,8 @@ export class BlakeDataService {
   changeCopy(copyId: string, descId?: string): Observable<void> {
     this.blakeData.fragment_pairs = [];
 
-    return this.start(this.selectCopy(copyId, descId, false).pipe(
+    // The address is changed once the object is chosen, so it names that object.
+    return this.start(this.selectCopy(copyId, descId, false, true).pipe(
       tap(() => {
         const selected = this.blakeData.object;
         const queryParams: any = {};
@@ -773,20 +794,6 @@ export class BlakeDataService {
     const loaded = this.copyLoadedByChangeCopy === copyId;
     this.copyLoadedByChangeCopy = null;
     return loaded;
-  }
-
-  /**
-   * Get the currently selected object
-   */
-  getCurrentObject(): any {
-    return this.blakeData.object || null;
-  }
-
-  /**
-   * Get the currently selected copy
-   */
-  getCurrentCopy(): any {
-    return this.blakeData.copy || null;
   }
 
   setSelectedExhibit(exhibitId: string): Observable<void> {

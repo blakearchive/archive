@@ -58,11 +58,14 @@ export class BlakeWorkService {
       medium_pretty: '',
       probable: '',
       menuTitle: config.title,
-      // Keep the date string the API sends ("c. 1828"); fall back to the bare
-      // year only when there is none. Overwriting it lost the "c." in the menu.
-      composition_date_string: config['composition_date_string'] || config.composition_date || '',
       virtual: false
     };
+
+    // Keep the date string the API sends ("c. 1828"); fall back to the bare
+    // year only when there is none and there is a year.
+    if (!work.composition_date_string && work.composition_date) {
+      work.composition_date_string = work.composition_date;
+    }
 
     // Set medium and probable phrase based on medium type
     switch (work.medium) {
@@ -216,31 +219,5 @@ export class BlakeWorkService {
         v.link = false;
       }
     });
-  }
-
-  /**
-   * Get medium display name
-   */
-  getMediumDisplayName(medium: string): string {
-    const work = { medium } as BlakeWorkConfig;
-    try {
-      const processedWork = this.createWork(work);
-      return processedWork.medium_pretty;
-    } catch {
-      return 'Unknown Medium';
-    }
-  }
-
-  /**
-   * Check if a work is virtual
-   */
-  isVirtual(badId: string): boolean {
-    const virtualWorkIds = [
-      'biblicalwc', 'biblicaltemperas', 'pid', 'pencil1', '1780swc',
-      'letters', '1780smonowash', 'shakespearewc', 'gravepd', 'gravewc',
-      'gravewd', 'cpd', 'allegropenseroso', 'miltons'
-    ];
-    
-    return virtualWorkIds.includes(badId);
   }
 }
