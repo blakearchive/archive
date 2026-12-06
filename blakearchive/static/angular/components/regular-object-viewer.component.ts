@@ -37,7 +37,7 @@ const MOVE_BUFFER_RADIUS = 10;
 <div class="item col-xs-12 col-md-8 col-md-offset-2 active" [ngClass]="{hidden: state.supplemental && bds.object?.supplemental_objects?.length}" (touchstart)="swipeStart($event)" (touchmove)="swipeMove($event)" (touchend)="swipeEnd($event)" (touchcancel)="swipeCancel()">
     <div class="flex" auto-height adjust="270" breakpoint="992">
         <a href="/images/{{ bds.object?.dbi }}.{{state.dpiValue}}.jpg" target="_blank" class="object-img-container" [ngClass]="{hidden: state.view.scope == 'text'}" ovp-image>
-            <img [attr.src]="imageSrc()" magnify-image>
+            <img [attr.src]="imageSrc()" magnify-image magnify-keyboard>
         </a>
         <div to-top-on-broadcast="change::selectedObject" class="reading-copy" [ngClass]="{hidden: state.view.scope == 'image'}">
             <div class="reading-copy-inner">
