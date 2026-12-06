@@ -29,10 +29,10 @@ import { FocusRestoreService } from '../a11y/focus-restore.service';
   standalone: true,
   imports: [CommonModule, DropdownDirective, DropdownToggleDirective, ScrollToElementDirective, HandprintBlockComponent, SlideBoxComponent, PreviewBoxComponent, PressableDirective],
   template: `<span dropdown class="dropdown" *ngIf="results?.length > 0">
-    <!-- The row's heading for screen readers: the visible <h3> is inside the button, whose content is not a heading. -->
+    <!-- The row's heading for screen readers: the visible <h3> is inside the button, whose content is not a heading (role="none" on it, so that browsers that expose it anyway do not list the row twice). -->
     <h2 class="sr-only">{{ label }} ({{ results.length }})</h2>
     <button class="dropdown-toggle" dropdown-toggle [attr.data-a11y-key]="'row-' + type">
-        <span><h3 style="color:white">{{ label }} ({{ results.length}})<span class="caret"></span></h3></span>&nbsp;
+        <span><h3 role="none" style="color:white">{{ label }} ({{ results.length}})<span class="caret"></span></h3></span>&nbsp;
     </button>
         <ul class="dropdown-menu" style="z-index: 10000;">
             <li *ngFor="let work of results; let i = index">

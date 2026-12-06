@@ -144,6 +144,8 @@ describe('search rows and preview box for the keyboard', () => {
     expect(heading()!.classList.contains('a11y-focus-target')).toBe(true);
     // C12: the row has a heading for screen readers.
     expect((f.nativeElement.querySelector('h2.sr-only') as HTMLElement).textContent!.trim()).toBe('Title (' + RESULTS.length + ')');
+    // Only once: the visible <h3> inside the row's button is role="none".
+    expect((f.nativeElement.querySelector('button.dropdown-toggle h3') as HTMLElement).getAttribute('role')).toBe('none');
     // C8: the box is a region named by that heading.
     const box = f.nativeElement.querySelector('.copy-container') as HTMLElement;
     expect(box.getAttribute('role')).toBe('region');
