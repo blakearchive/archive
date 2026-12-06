@@ -19,7 +19,7 @@ import { BlakeDataService } from '../services/blake-data.service';
   preserveWhitespaces: true,
   template: `
     <!-- Electronic Edition Info-->
-    <div role="tabpanel" class="fadeinout tab-pane active in" id="ee-info">
+    <div role="tabpanel" class="fadeinout tab-pane active in" id="ee-info" aria-labelledby="a11y-tab-ee-info">
         <header class="page-header">
         </header>
         <div class="row">

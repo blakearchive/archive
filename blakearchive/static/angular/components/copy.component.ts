@@ -42,7 +42,7 @@ import { ReadingModeComponent } from './reading-mode.component';
             </div>
         </div>
     </div>
-    <div id="archive-tabs" role="tabpanel" *ngIf="state.persistentMode != 'reading'">
+    <div id="archive-tabs" *ngIf="state.persistentMode != 'reading'">
         <app-copy-tabs></app-copy-tabs>
     </div>
   </ng-container>`

@@ -23,7 +23,7 @@ import { HandprintBlockComponent } from './handprint-block.component';
   preserveWhitespaces: true,
   template: `
     <!-- OBJECTS IN COPY -->
-    <div role="tabpanel" class="fadeinout tab-pane active in" id="objects-in-copy">
+    <div role="tabpanel" class="fadeinout tab-pane active in" id="objects-in-copy" aria-labelledby="a11y-tab-objects-in-copy">
         <header class="page-header">
         </header>
         <p *ngIf="work.virtual && copy.bad_id != 'letters' && copy.bad_id != 'shakespearewc'" class="text-center"><em>Dates are the probable dates of {{ work.probable }}.</em></p>

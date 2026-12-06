@@ -9,6 +9,7 @@ import { ElectronicEditionInfoTabComponent } from './electronic-edition-info-tab
 import { ObjectsFromSameComponent } from './objects-from-same.component';
 import { ObjectsInCopyTabComponent } from './objects-in-copy.component';
 import { TextualReferenceTabComponent } from './textual-reference-tab.component';
+import { PressableDirective } from '../a11y/pressable.directive';
 
 /**
  * Shows or hides a tab's panel, keeping it in the page: AngularJS ng-show as
@@ -108,7 +109,8 @@ export class TabShownDirective implements OnChanges, OnDestroy {
     ObjectsFromSameComponent,
     TextualReferenceTabComponent,
     CopyInformationComponent,
-    ElectronicEditionInfoTabComponent
+    ElectronicEditionInfoTabComponent,
+    PressableDirective
   ],
   // The stylesheet lays some of this out inline (the tabs, the buttons, a link
   // next to its note), where the spaces between elements count: keep them.
@@ -118,33 +120,33 @@ export class TabShownDirective implements OnChanges, OnDestroy {
         <div class="container">
             <ul class="nav nav-tabs objects" role="tablist">
                 <li role="presentation" [ngClass]="{active: selectedTab == '#objects-in-copy'}">
-                    <a href="" (click)="showTab('#objects-in-copy')" role="tab">Objects in {{ getCopyOrGroup() }}</a>
+                    <a href="" (click)="showTab('#objects-in-copy')" role="tab" a11yPressable id="a11y-tab-objects-in-copy" aria-controls="objects-in-copy" [attr.aria-selected]="selectedTab == '#objects-in-copy'">Objects in {{ getCopyOrGroup() }}</a>
                 </li>
                 <li role="presentation" *ngIf="object.matrix?.length > 0" [ngClass]="{active: selectedTab == '#objects-from-same-matrix'}">
-                    <a href="" (click)="showTab('#objects-from-same-matrix')" role="tab">Objects from the Same Matrix</a>
+                    <a href="" (click)="showTab('#objects-from-same-matrix')" role="tab" a11yPressable id="a11y-tab-objects-from-same-matrix" aria-controls="objects-from-same-matrix" [attr.aria-selected]="selectedTab == '#objects-from-same-matrix'">Objects from the Same Matrix</a>
                 </li>
                 <li role="presentation" *ngIf="object.sequence?.length > 0" [ngClass]="{active: selectedTab == '#objects-from-same-production-sequence'}">
-                    <a href="" (click)="showTab('#objects-from-same-production-sequence')" role="tab">Objects from the Same Production Sequence</a>
+                    <a href="" (click)="showTab('#objects-from-same-production-sequence')" role="tab" a11yPressable id="a11y-tab-objects-from-same-production-sequence" aria-controls="objects-from-same-production-sequence" [attr.aria-selected]="selectedTab == '#objects-from-same-production-sequence'">Objects from the Same Production Sequence</a>
                 </li>
                 <li role="presentation" *ngIf="object.motif?.length > 0" [ngClass]="{active: selectedTab == '#objects-with-same-motif'}">
-                    <a href="" (click)="showTab('#objects-with-same-motif')" role="tab">Objects with a Similar Design</a>
+                    <a href="" (click)="showTab('#objects-with-same-motif')" role="tab" a11yPressable id="a11y-tab-objects-with-same-motif" aria-controls="objects-with-same-motif" [attr.aria-selected]="selectedTab == '#objects-with-same-motif'">Objects with a Similar Design</a>
                 </li>
 
                 <li role="presentation" *ngIf="object.textmatch?.length > 0" [ngClass]="{active: selectedTab == '#objects-with-text-matches'}">
-                    <a href="" (click)="showTab('#objects-with-text-matches')" role="tab">Objects with Matching Text (Excluding Copies)</a>
+                    <a href="" (click)="showTab('#objects-with-text-matches')" role="tab" a11yPressable id="a11y-tab-objects-with-text-matches" aria-controls="objects-with-text-matches" [attr.aria-selected]="selectedTab == '#objects-with-text-matches'">Objects with Matching Text (Excluding Copies)</a>
                 </li>
 
 
                 <li role="presentation"
                     *ngIf="object.text_ref?.objects?.length > 0 || object.text_ref?.copies?.length > 0 || object.text_ref?.works?.length > 0"
                     [ngClass]="{active: selectedTab == '#text-reference'}">
-                    <a href="" (click)="showTab('#text-reference')" role="tab">Related Texts or Images</a>
+                    <a href="" (click)="showTab('#text-reference')" role="tab" a11yPressable id="a11y-tab-text-reference" aria-controls="text-reference" [attr.aria-selected]="selectedTab == '#text-reference'">Related Texts or Images</a>
                 </li>
                 <li *ngIf="work.medium != 'exhibit'" role="presentation" [ngClass]="{active: selectedTab == '#copy-info'}">
-                    <a href="" (click)="showTab('#copy-info')" role="tab">{{ getCopyOrWork() }} Information</a>
+                    <a href="" (click)="showTab('#copy-info')" role="tab" a11yPressable id="a11y-tab-copy-info" aria-controls="copy-info" [attr.aria-selected]="selectedTab == '#copy-info'">{{ getCopyOrWork() }} Information</a>
                 </li>
                 <li *ngIf="work.medium != 'exhibit'" role="presentation" [ngClass]="{active: selectedTab == '#ee-info'}">
-                    <a href="" (click)="showTab('#ee-info')" role="tab">Electronic Edition Information</a>
+                    <a href="" (click)="showTab('#ee-info')" role="tab" a11yPressable id="a11y-tab-ee-info" aria-controls="ee-info" [attr.aria-selected]="selectedTab == '#ee-info'">Electronic Edition Information</a>
                 </li>
 
             </ul>
@@ -156,21 +158,21 @@ export class TabShownDirective implements OnChanges, OnDestroy {
                 <app-objects-in-copy-tab [tabShown]="selectedTab == '#objects-in-copy'"></app-objects-in-copy-tab>
 
                 <!-- SAME MATRIX -->
-                <div role="tabpanel" class="fadeinout tab-pane active in" [tabShown]="selectedTab == '#objects-from-same-matrix'" id="objects-from-same-matrix">
+                <div role="tabpanel" class="fadeinout tab-pane active in" [tabShown]="selectedTab == '#objects-from-same-matrix'" id="objects-from-same-matrix" aria-labelledby="a11y-tab-objects-from-same-matrix">
                     <header class="page-header">
                     </header>
                     <app-objects-from-same type="matrix"></app-objects-from-same>
                 </div>
 
                 <!-- SAME SEQUENCE -->
-                <div role="tabpanel" class="fadeinout tab-pane active in" [tabShown]="selectedTab == '#objects-from-same-production-sequence'" id="objects-from-same-production-sequence">
+                <div role="tabpanel" class="fadeinout tab-pane active in" [tabShown]="selectedTab == '#objects-from-same-production-sequence'" id="objects-from-same-production-sequence" aria-labelledby="a11y-tab-objects-from-same-production-sequence">
                     <header class="page-header">
                     </header>
                     <app-objects-from-same type="sequence"></app-objects-from-same>
                 </div>
 
                 <!-- SAME MOTIF -->
-                <div role="tabpanel" class="fadeinout tab-pane active in" [tabShown]="selectedTab == '#objects-with-same-motif'" id="objects-with-same-motif">
+                <div role="tabpanel" class="fadeinout tab-pane active in" [tabShown]="selectedTab == '#objects-with-same-motif'" id="objects-with-same-motif" aria-labelledby="a11y-tab-objects-with-same-motif">
                     <header class="page-header">
                     </header>
                     <app-objects-from-same type="motif"></app-objects-from-same>
@@ -179,7 +181,7 @@ export class TabShownDirective implements OnChanges, OnDestroy {
                 <app-textual-reference-tab [tabShown]="selectedTab == '#text-reference'"></app-textual-reference-tab>
 
                 <!-- TEXT MATCHES -->
-                <div role="tabpanel" class="fadeinout tab-pane active in" [tabShown]="selectedTab == '#objects-with-text-matches'" id="objects-with-text-matches">
+                <div role="tabpanel" class="fadeinout tab-pane active in" [tabShown]="selectedTab == '#objects-with-text-matches'" id="objects-with-text-matches" aria-labelledby="a11y-tab-objects-with-text-matches">
                     <header class="page-header">
                     </header>
                     <app-objects-from-same type="textmatch"></app-objects-from-same>
@@ -187,7 +189,7 @@ export class TabShownDirective implements OnChanges, OnDestroy {
 
 
                 <!-- COPY INFO -->
-                <div role="tabpanel" class="fadeinout tab-pane active in" [tabShown]="selectedTab == '#copy-info'" id="copy-info">
+                <div role="tabpanel" class="fadeinout tab-pane active in" [tabShown]="selectedTab == '#copy-info'" id="copy-info" aria-labelledby="a11y-tab-copy-info">
                     <header class="page-header">
                     </header>
                     <app-copy-information [copy]="bds.copy" [object]="bds.object"></app-copy-information>
