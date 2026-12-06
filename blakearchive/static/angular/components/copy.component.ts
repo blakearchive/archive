@@ -1,4 +1,4 @@
-import { Component, OnInit, OnDestroy } from '@angular/core';
+import { AfterViewChecked, Component, ElementRef, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Subject } from 'rxjs';
@@ -47,7 +47,7 @@ import { ReadingModeComponent } from './reading-mode.component';
     </div>
   </ng-container>`
 })
-export class CopyComponent implements OnInit, OnDestroy {
+export class CopyComponent implements OnInit, AfterViewChecked, OnDestroy {
   state: ApplicationState;
   copyId: string | null = null;
 
@@ -64,18 +64,85 @@ export class CopyComponent implements OnInit, OnDestroy {
   private loadedCopyId: string | null = null;
   private destroy$ = new Subject<void>();
 
+  /** 992 px and wider: the tray is drawn beside the viewer (see placeTray). */
+  private wideQuery: MediaQueryList | null =
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia('(min-width: 992px)') : null;
+  private onWidthChange = () => this.placeTray();
+
   constructor(
     private route: ActivatedRoute,
     private router: Router,
     public bds: BlakeDataService,
     public cof: CompareObjectsService,
     private imageManipulation: ImageManipulationService,
-    private appState: ApplicationStateService
+    private appState: ApplicationStateService,
+    private host: ElementRef<HTMLElement>
   ) {
     this.state = this.appState.getCurrentState();
   }
 
+  ngAfterViewChecked(): void {
+    this.placeTray();
+  }
+
+  /**
+   * Decision D7: the information tray's place in the DOM (and so in the Tab
+   * order), with the same pixels as before.
+   *
+   * The template puts <app-info-tray> first in #object-container. Its toggle
+   * is drawn on the row of the image tools (at 992 px and wider) or above the
+   * image (narrower), so Tab reached it before the image.
+   *
+   * - Narrower than 992 px: after #object-view, with class a11y-tray-after on
+   *   #object-container; css/a11y.css (section 5) then draws it first again
+   *   (flex, order -1). Measured pixel-identical at 800 and 600 px.
+   * - 992 px and wider: inside #object-view, just before the image tools, so
+   *   the order is image, previous / next, tray toggle, tools, as on screen.
+   *   #object-view gives its content another colour and text-align, which
+   *   would reach the open tray's text: the tray is given the values of
+   *   #object-container, where it was. Measured pixel-identical at 1400 and
+   *   1024 px, tray closed and open.
+   *
+   * Moving the element keeps the component and what it shows (open sections);
+   * focus inside it is put back after the move.
+   */
+  private placeTray(): void {
+    const container = this.host.nativeElement.querySelector<HTMLElement>('#object-container');
+    const view = container?.querySelector<HTMLElement>(':scope > #object-view');
+    const tray = container?.querySelector<HTMLElement>(':scope > app-info-tray, :scope > #object-view > app-info-tray');
+    if (!container || !view || !tray) {
+      return;
+    }
+    const wide = this.wideQuery ? this.wideQuery.matches : true;
+    const tools = view.querySelector<HTMLElement>(':scope > app-object-edit-buttons');
+    const parent = wide ? view : container;
+    const before = wide ? tools : view.nextSibling;
+    const inPlace = tray.parentNode === parent && (wide ? (tools ? tray.nextElementSibling === tools : true) : tray.previousElementSibling === view);
+    if (!inPlace) {
+      const focused = document.activeElement instanceof HTMLElement && tray.contains(document.activeElement) ? document.activeElement : null;
+      parent.insertBefore(tray, before);
+      if (focused && document.activeElement !== focused) {
+        focused.focus({ preventScroll: true });
+      }
+    }
+    if (wide) {
+      container.classList.remove('a11y-tray-after');
+      if (!inPlace || !tray.style.color) {
+        const inherited = getComputedStyle(container);
+        tray.style.color = inherited.color;
+        tray.style.textAlign = inherited.textAlign;
+      }
+    } else {
+      container.classList.add('a11y-tray-after');
+      tray.style.removeProperty('color');
+      tray.style.removeProperty('text-align');
+    }
+  }
+
   ngOnInit(): void {
+    // Crossing 992 px moves the tray (placeTray) without waiting for Angular.
+    this.wideQuery?.addEventListener?.('change', this.onWidthChange);
+
     this.appState.state$
       .pipe(takeUntil(this.destroy$))
       .subscribe(state => (this.state = state));
@@ -132,6 +199,7 @@ export class CopyComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.wideQuery?.removeEventListener?.('change', this.onWidthChange);
     this.destroy$.next();
     this.destroy$.complete();
   }
