@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { Subject } from 'rxjs';
@@ -7,6 +7,8 @@ import { ApplicationState, ApplicationStateService } from '../services/applicati
 import { CartStorageService } from '../services/cart-storage.service';
 import { LightboxService } from '../services/lightbox.service';
 import { TooltipDirective } from '../directives/tooltip.directive';
+import { PressableDirective } from '../a11y/pressable.directive';
+import { AnnouncerService } from '../a11y/announcer.service';
 import { DpiComponent } from './dpi.component';
 import { NavMenuComponent } from './nav-menu.component';
 import { SearchBoxComponent } from './search-box.component';
@@ -29,6 +31,7 @@ import { WorkTitleComponent } from './work-title.component';
     CommonModule,
     RouterModule,
     TooltipDirective,
+    PressableDirective,
     DpiComponent,
     NavMenuComponent,
     SearchBoxComponent,
@@ -46,9 +49,9 @@ import { WorkTitleComponent } from './work-title.component';
                (DAO 3A). It is absolutely placed (override.css), so it is drawn
                where it was. -->
           <div class="lightbox hidden-xs" [class.hidden]="state.showmePage">
-            <a tooltip="Open Lightbox" tooltip-placement="bottom" class="lb-amount black-tooltip-arrow" target="_lightbox" href="/lightbox">
+            <a tooltip="Open Lightbox" tooltip-placement="bottom" class="lb-amount black-tooltip-arrow" target="_lightbox" href="/lightbox" [attr.aria-label]="'Open Lightbox, ' + cartCount + (cartCount == 1 ? ' item' : ' items') + ' (opens in a new window)'">
               <span>{{ cartCount }}</span></a>
-            <a tooltip="Clear Lightbox" tooltip-placement="bottom" class="black-tooltip-arrow" id="clear-cart-link" (click)="clearCart()">X</a>
+            <a tooltip="Clear Lightbox" tooltip-placement="bottom" class="black-tooltip-arrow" id="clear-cart-link" a11yPressable aria-label="Clear Lightbox" (click)="clearCart()">X</a>
           </div>
           <span *ngIf="state.persistentMode == 'gallery' && !state.showmePage" class="gr-display">GALLERY MODE</span>
           <span *ngIf="state.persistentMode == 'reading' && !state.showmePage" class="gr-display">READING MODE</span>
@@ -97,6 +100,7 @@ export class BlakeMenuComponent implements OnInit, OnDestroy {
   cartCount = 0;
 
   private destroy$ = new Subject<void>();
+  private announcer = inject(AnnouncerService);
 
   constructor(
     private appState: ApplicationStateService,
@@ -136,6 +140,10 @@ export class BlakeMenuComponent implements OnInit, OnDestroy {
   }
 
   clearCart(): void {
-    this.lightbox.clearCart().subscribe(() => this.lightbox.listCartItems().subscribe());
+    this.lightbox.clearCart().subscribe(() => {
+      this.lightbox.listCartItems().subscribe();
+      // Screen readers hear that it worked (the count beside it changes silently).
+      this.announcer.announce('Lightbox cleared');
+    });
   }
 }

@@ -9,6 +9,7 @@ import { PressableDirective } from '../a11y/pressable.directive';
 import { ApplicationStateService } from '../services/application-state.service';
 import { CartStorageService } from '../services/cart-storage.service';
 import { LightboxService } from '../services/lightbox.service';
+import { AnnouncerService } from '../a11y/announcer.service';
 
 /**
  * The banner for keyboard and screen-reader users (plan unit A): the order of
@@ -100,6 +101,35 @@ describe('BlakeMenuComponent for the keyboard', () => {
     toggle.click();
     fixture.detectChanges();
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('names the lightbox link with its count and says it opens a new window', () => {
+    const { fixture, $ } = render();
+    const link = $('a.lb-amount');
+    expect(link.getAttribute('aria-label')).toBe('Open Lightbox, 0 items (opens in a new window)');
+    cartItems$.next([{}]);
+    fixture.detectChanges();
+    expect(link.getAttribute('aria-label')).toBe('Open Lightbox, 1 item (opens in a new window)');
+    cartItems$.next([{}, {}, {}]);
+    fixture.detectChanges();
+    expect(link.getAttribute('aria-label')).toBe('Open Lightbox, 3 items (opens in a new window)');
+    expect(link.textContent!.trim()).toBe('3');
+  });
+
+  it('Clear is a named button reached by Tab, and Enter or Space clears the lightbox and says so', () => {
+    const { $ } = render();
+    const announce = jest.spyOn(TestBed.inject(AnnouncerService), 'announce').mockImplementation(() => {});
+    const clear = $('#clear-cart-link');
+    expect(clear.getAttribute('role')).toBe('button');
+    expect(clear.getAttribute('tabindex')).toBe('0');
+    expect(clear.getAttribute('aria-label')).toBe('Clear Lightbox');
+    expect(clear.textContent).toBe('X');
+    clear.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    expect(lightbox.clearCart).toHaveBeenCalledTimes(1);
+    expect(announce).toHaveBeenCalledWith('Lightbox cleared');
+    clear.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }));
+    clear.dispatchEvent(new KeyboardEvent('keyup', { key: ' ', bubbles: true, cancelable: true }));
+    expect(lightbox.clearCart).toHaveBeenCalledTimes(2);
   });
 
   it('names the two navigation landmarks', () => {
