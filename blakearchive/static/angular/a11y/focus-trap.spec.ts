@@ -171,6 +171,8 @@ describe('trapFocus', () => {
     expect(sentinels.length).toBe(2);
     expect(dialog.firstElementChild).toBe(sentinels[0]);
     expect(dialog.lastElementChild).toBe(sentinels[1]);
+    // Focusable, so not aria-hidden (axe aria-hidden-focus); empty and without a role.
+    expect(Array.from(sentinels).map(s => [s.hasAttribute('aria-hidden'), s.hasAttribute('role'), s.textContent])).toEqual([[false, false, ''], [false, false, '']]);
     expect(focusableIn(dialog).filter(el => !el.hasAttribute('data-a11y-sentinel')).map(el => el.id)).toEqual(['first', 'last']);
     (sentinels[1] as HTMLElement).focus();
     expect(document.activeElement!.id).toBe('first');

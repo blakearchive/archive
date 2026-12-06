@@ -189,7 +189,10 @@ function initialTarget(container: HTMLElement, initial: TrapOptions['initialFocu
 function makeSentinel(onFocus: () => void): HTMLElement {
   const sentinel = document.createElement('span');
   sentinel.setAttribute('tabindex', '0');
-  sentinel.setAttribute('aria-hidden', 'true');
+  // No aria-hidden: a focusable element inside aria-hidden is an error to
+  // automated checkers (axe aria-hidden-focus). It is empty and has no role,
+  // so screen readers have nothing to read in it, and focus that reaches it
+  // moves on at once.
   sentinel.setAttribute('data-a11y-sentinel', '');
   // Takes no room and is never drawn (the .sr-only pattern, written out so it
   // does not depend on the stylesheet).
