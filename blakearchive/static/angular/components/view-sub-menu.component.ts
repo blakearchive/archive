@@ -1,7 +1,7 @@
 import { Component, OnDestroy, OnInit } from '@angular/core';
-import { Router } from '@angular/router';
+import { NavigationEnd, Router } from '@angular/router';
 import { Subject } from 'rxjs';
-import { takeUntil } from 'rxjs/operators';
+import { filter, takeUntil } from 'rxjs/operators';
 import { ApplicationStateService } from '../services/application-state.service';
 import { CompareObjectsService } from '../services/compare-objects.service';
 import { StaticModalService } from '../services/static-modal.service';
@@ -31,6 +31,9 @@ import { TooltipDirective } from '../directives/tooltip.directive';
 export class ViewSubMenuComponent implements OnInit, OnDestroy {
   persistentMode: 'gallery' | 'reading' = 'gallery';
 
+  /** The object taken over from Compare, standing in for the address's descId until the address changes. */
+  private descIdFromCompare: string | null = null;
+
   private destroy$ = new Subject<void>();
 
   constructor(
@@ -46,6 +49,11 @@ export class ViewSubMenuComponent implements OnInit, OnDestroy {
     this.appState.uiState$
       .pipe(takeUntil(this.destroy$))
       .subscribe(state => (this.persistentMode = state.persistentMode));
+
+    // ngRoute set $routeParams afresh on every change of address.
+    this.router.events
+      .pipe(filter(event => event instanceof NavigationEnd), takeUntil(this.destroy$))
+      .subscribe(() => (this.descIdFromCompare = null));
   }
 
   ngOnDestroy(): void {
@@ -74,11 +82,14 @@ export class ViewSubMenuComponent implements OnInit, OnDestroy {
           const target = fromCompare ? '#' + String(fromCompare).replace(/\./g, '-') : '';
           this.appState.emitEvent('viewSubMenu::readingMode', { target });
           this.appState.updateState({ persistentMode: 'reading', [key]: undefined });
+          // AngularJS also wrote the object into $routeParams.descId, so the
+          // next R opened there again until the address changed.
+          this.descIdFromCompare = fromCompare;
           return;
         }
       }
 
-      const descId = this.router.parseUrl(this.router.url).queryParams['descId'];
+      const descId = this.descIdFromCompare ?? this.router.parseUrl(this.router.url).queryParams['descId'];
       const target = descId ? '#' + String(descId).replace(/\./g, '-') : '';
       this.appState.emitEvent('viewSubMenu::readingMode', { target });
       this.appState.setPersistentMode('reading');
