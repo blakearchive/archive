@@ -384,7 +384,7 @@ const LETTER_APPARATUS = ['transcriptions', 'illustrationdescriptions', 'editors
     </button>
     <ul class="dropdown-menu" style="border-radius:0px;top:inherit;bottom:100%;margin:2px 0 2px">
         <ng-container *ngFor="let copy of bds.workCopies; trackBy: trackByIndex"><li *ngIf="copy.archive_copy_id != bds.copy?.archive_copy_id">
-            <a (click)="showCompareWithFaster(copy.bad_id)" a11yPressable [attr.aria-label]="'Compare with copy ' + copy.archive_copy_id + ' (Printed ' + copy.print_date_string + ')'">{{copy.archive_copy_id}} (Printed {{copy.print_date_string}})</a>
+            <a (click)="showCompareWithFaster(copy.bad_id)" a11yPressable [attr.aria-label]="'Compare with ' + copyName(copy.archive_copy_id, copy.print_date_string)">{{copy.archive_copy_id}} (Printed {{copy.print_date_string}})</a>
         </li></ng-container>
     </ul>
     </span>
@@ -457,6 +457,9 @@ export class ReadingModeComponent implements OnInit, DoCheck, OnDestroy {
 
   /** Counts the copies chosen in "Compare with": only the answer for the last one is announced. */
   private compareRequest = 0;
+
+  /** The spoken name of a copy in the "Compare with" list (no "Printed null" when no date is recorded). */
+  readonly copyName = copyName;
 
   private groupCache: { source: any; length: number; group: any; result: any[] } | null = null;
   private mainCache: { source: any; length: number; result: any[] } | null = null;
@@ -997,12 +1000,21 @@ export class ReadingModeComponent implements OnInit, DoCheck, OnDestroy {
 }
 
 /**
+ * A copy as "Compare with" names it to screen readers: "copy C (Printed 1789, 1794)", or "copy 5" when no
+ * print date is recorded (the list shows "5 (Printed )" there; "Printed null" is not read out).
+ */
+export function copyName(copyId: string | null | undefined, printDate: string | null | undefined): string {
+  const date = (printDate || '').trim();
+  return 'copy ' + (copyId || '').trim() + (date ? ' (Printed ' + date + ')' : '');
+}
+
+/**
  * What a screen reader is told after a copy was chosen in "Compare with" from the keyboard: the copy (as
  * the button under the strip names it) and what changed on the page. matched: how many of the total objects
  * drawn now have an object of that copy beside them; null when its objects did not arrive.
  */
 export function compareAnnouncement(copyId: string, printDate: string, matched: number | null, total: number): string {
-  const copy = 'copy ' + (copyId || '').trim() + (printDate ? ' (Printed ' + printDate + ')' : '');
+  const copy = copyName(copyId, printDate);
   let shown: string;
   if (matched === null) {
     shown = 'its objects could not be loaded, so nothing is shown beside the objects of this copy';

@@ -96,6 +96,14 @@ describe('ReadingModeComponent (rendered, keyboard and screen readers)', () => {
     expect(items[0].getAttribute('aria-label')).toBe('Compare with copy D (Printed 1789)');
   });
 
+  it('a copy with no print date is named without "Printed null"; the text shown is as before', () => {
+    bds.workCopies.push({ bad_id: 'thel.e', archive_copy_id: '5', print_date_string: null }, { bad_id: 'thel.f', archive_copy_id: '6', print_date_string: '' });
+    const { $$ } = render();
+    const items = Array.from($$('ul.dropdown-menu')[0].querySelectorAll('a')) as HTMLElement[];
+    expect(items.map(a => a.getAttribute('aria-label'))).toEqual(['Compare with copy D (Printed 1789)', 'Compare with copy 5', 'Compare with copy 6']);
+    expect(items.map(a => a.textContent)).toEqual(['D (Printed 1789)', '5 (Printed )', '6 (Printed )']);
+  });
+
   it('the copy-information overlays are dialogs named by their headings, with a named close button', () => {
     const { $$ } = render();
     for (const id of ['OverlayCopyInfo', 'OverlayCopyInfo2']) {
