@@ -9,13 +9,14 @@ describe('ObjectsFromSameComponent', () => {
   let bds: any;
   let matrix: ObjectsFromSameComponent;
   let sequence: ObjectsFromSameComponent;
+  let announcer: { announce: jest.Mock };
 
   const m1 = { object_id: 11, desc_id: 'm1' };
   const m2 = { object_id: 12, desc_id: 'm2' };
   const s1 = { object_id: 21, desc_id: 's1' };
 
   const make = (type: string): ObjectsFromSameComponent => {
-    const component = new ObjectsFromSameComponent(bds, cof, appState);
+    const component = new ObjectsFromSameComponent(bds, cof, appState, announcer as any);
     component.type = type;
     return component;
   };
@@ -27,6 +28,7 @@ describe('ObjectsFromSameComponent', () => {
 
   beforeEach(() => {
     cof = new CompareObjectsService();
+    announcer = { announce: jest.fn() };
     appState = new ApplicationStateService();
     bds = {
       object: { desc_id: 'selected', matrix: [m1, m2], sequence: [s1], textmatch: [m1, m2] },
@@ -157,5 +159,63 @@ describe('ObjectsFromSameComponent', () => {
       matrix.selectOne(m1);
       expect(bds.getFragmentPair).not.toHaveBeenCalled();
     });
+  });
+
+  describe('keyboard and screen readers (B8)', () => {
+    it('says how many objects are ticked after each change', () => {
+      matrix.selectOne(m1);
+      expect(announcer.announce.mock.calls[announcer.announce.mock.calls.length - 1][0]).toBe('1 object selected for comparison');
+      matrix.selectAll();
+      expect(announcer.announce.mock.calls[announcer.announce.mock.calls.length - 1][0]).toBe('2 objects selected for comparison');
+      matrix.selectAll();
+      expect(announcer.announce.mock.calls[announcer.announce.mock.calls.length - 1][0]).toBe('0 objects selected for comparison');
+    });
+
+    it('names each corner by the object it ticks', () => {
+      expect(matrix.selectLabel({ copy_title: 'The Book of Thel', title: 'THEL', full_object_id: 'Object 2' }))
+        .toBe('Select The Book of Thel, THEL, Object 2 for comparison');
+      expect(matrix.selectLabel({ full_object_id: 'Object 2' })).toBe('Select Object 2 for comparison');
+      expect(matrix.selectLabel({})).toBe('Select object for comparison');
+    });
+  });
+});
+
+describe('ObjectsFromSameComponent (rendered, keyboard)', () => {
+  it('the corner is a checkbox in the tab order and Select All a toggle button; Space ticks', async () => {
+    const { TestBed } = await import('@angular/core/testing');
+    const { BlakeDataService } = await import('../services/blake-data.service');
+    const { provideHttpClient } = await import('@angular/common/http');
+    const { provideHttpClientTesting } = await import('@angular/common/http/testing');
+    const o1 = { object_id: 11, desc_id: 'm1', dbi: 'm1', copy_title: 'Thel C', full_object_id: 'Object 1', copy_bad_id: 'thel.c' };
+    const o2 = { object_id: 12, desc_id: 'm2', dbi: 'm2', copy_title: 'Thel D', full_object_id: 'Object 1', copy_bad_id: 'thel.d' };
+    const bds = { object: { desc_id: 'sel', matrix: [o1, o2] }, fragment_pairs: [] };
+    await TestBed.configureTestingModule({
+      imports: [ObjectsFromSameComponent],
+      providers: [provideHttpClient(), provideHttpClientTesting(), { provide: BlakeDataService, useValue: bds }]
+    }).compileComponents();
+    TestBed.inject(CompareObjectsService).resetComparisonObjects();
+    const fixture = TestBed.createComponent(ObjectsFromSameComponent);
+    fixture.componentInstance.type = 'matrix';
+    document.body.appendChild(fixture.nativeElement);
+    fixture.detectChanges();
+    const corners = Array.from(fixture.nativeElement.querySelectorAll('span.selected')) as HTMLElement[];
+    expect(corners.length).toBe(2);
+    expect(corners[0].getAttribute('role')).toBe('checkbox');
+    expect(corners[0].getAttribute('tabindex')).toBe('0');
+    expect(corners[0].getAttribute('aria-checked')).toBe('false');
+    expect(corners[0].getAttribute('aria-label')).toBe('Select Thel C, Object 1 for comparison');
+    corners[0].dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }));
+    corners[0].dispatchEvent(new KeyboardEvent('keyup', { key: ' ', bubbles: true, cancelable: true }));
+    fixture.detectChanges();
+    expect(corners[0].getAttribute('aria-checked')).toBe('true');
+    const all = fixture.nativeElement.querySelector('a.select-all-objects') as HTMLElement;
+    expect(all.getAttribute('role')).toBe('button');
+    expect(all.getAttribute('tabindex')).toBe('0');
+    expect(all.getAttribute('aria-pressed')).toBe('false');
+    all.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    fixture.detectChanges();
+    expect(all.getAttribute('aria-pressed')).toBe('true');
+    expect(all.textContent).toBe('Clear All Objects');
+    fixture.destroy();
   });
 });
