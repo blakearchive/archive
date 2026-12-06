@@ -11,6 +11,7 @@ import { EditorNotesComponent } from './editor-notes.component';
 import { ClientPpiModalService, getClientPpi } from './client-ppi.component';
 import { trueSize } from './reading-mode.component';
 import { PressableDirective } from '../a11y/pressable.directive';
+import { ovpTitle } from '../services/banner-title';
 
 /**
  * The pop-up windows a copy page opens for one object (AngularJS
@@ -180,30 +181,10 @@ export class ShowmeComponent implements OnInit, OnDestroy {
   }
 
   /** The heading: the group of a letter, the title of a virtual group, or the work and copy ("The Book of Thel Copy B"). */
+  // The words come from services/banner-title.ts, which the window title
+  // (a11y/page-title.ts) reads too.
   getOvpTitle(): string | undefined {
-    const bds = this.bds;
-    if (bds.copy === undefined || bds.copy === null) {
-      return undefined;
-    }
-
-    if (bds.work?.virtual == true) {
-      if (bds.copy.bad_id == 'letters' || bds.copy.bad_id == 'shakespearewc') {
-        return bds.object?.object_group;
-      }
-      return bds.work.title;
-    }
-
-    let copyPhrase = bds.copy.archive_copy_id == null ? '' : ' Copy ' + bds.copy.archive_copy_id;
-
-    if (bds.copy.header) {
-      let title: string = bds.copy.header.filedesc.titlestmt.title['@reg'];
-      if (title.match(/.*, The/)) {
-        title = 'The ' + title.match(/(.*), The/)![1];
-      }
-      copyPhrase = title + copyPhrase;
-    }
-
-    return copyPhrase;
+    return ovpTitle(this.bds);
   }
 
   /** The objects Previous and Next move through: the copy's, or those of the selected object's letter. */

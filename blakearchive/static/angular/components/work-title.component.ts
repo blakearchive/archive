@@ -12,6 +12,7 @@ import { WorkCopiesComponent } from './work-copies.component';
 import { AnimateIfDirective, AnimateShowDirective } from '../directives/animate.directive';
 import { DialogDirective } from '../a11y/dialog.directive';
 import { PressableDirective } from '../a11y/pressable.directive';
+import { bannerCopyPhrase, bannerDate, bannerTitle } from '../services/banner-title';
 
 /**
  * The title in the banner (AngularJS <work-title>): the latest-publication
@@ -180,71 +181,20 @@ export class WorkTitleComponent implements OnInit, OnDestroy {
     this.destroy$.complete();
   }
 
+  // The words come from services/banner-title.ts, which the window title
+  // (a11y/page-title.ts) reads too.
   getTitle(): string {
-    const showWorkTitle = this.state.showWorkTitle;
-    const work = this.work;
-    const copy = this.copy;
-    const object = this.object;
-
-    if (showWorkTitle === 'home' || showWorkTitle === 'work') {
-      return work.title || '';
-    }
-
-    if (showWorkTitle === 'exhibit' && this.state.doneSettingExhibit) {
-      return this.exhibit.exhibit?.title || '';
-    }
-
-    // Copy pages.
-    // Letters are titled by their correspondent: "... from William Hayley" -> "From William Hayley".
-    if (work.bad_id === 'letters' && object.object_group) {
-      const group: string = object.object_group;
-      const part = group.match(/\s(from.*)/) || group.match(/\s(to.*)/);
-      return part ? part[1].charAt(0).toUpperCase() + part[1].slice(1) : group;
-    }
-
-    if ((work.bad_id === 'shakespearewc' || work.bad_id === 'bb49') && object.object_group) {
-      this.title = object.object_group;
-      return this.title;
-    }
-
-    // Virtual groups
-    if (work.virtual) {
-      return work.title || '';
-    }
-
-    // Until the copy has loaded, the title worked out last is shown.
-    if (copy.header && this.state.doneSettingCopy) {
-      this.title = copy.header.filedesc?.titlestmt?.title?.['@reg'] || '';
-    }
-    const filedUnderThe = this.title.match(/(.*), The/);
-    if (filedUnderThe) {
-      this.title = 'The ' + filedUnderThe[1];
-    }
-    return this.title.trim();
+    const result = bannerTitle(this.state, this, this.title);
+    this.title = result.kept;
+    return result.title;
   }
 
   getCompOrPrintDateString(): string {
-    if (this.work.probable === 'printing') {
-      return 'Printed ' + (this.copy.print_date_string || '');
-    }
-    return 'Composed ' + (this.work.composition_date_string || '');
+    return bannerDate(this);
   }
 
   getCopyPhrase(): string {
-    const work = this.work;
-    const copy = this.copy;
-
-    if (work.virtual) {
-      return '';
-    }
-    if (copy.archive_set_id != null) {
-      return copy.archive_set_id;
-    }
-    if (copy.archive_copy_id == null) {
-      return '';
-    }
-    // Receipts (bb134) are numbered rather than lettered.
-    return work.bad_id === 'bb134' ? '#' + copy.archive_copy_id : 'Copy ' + copy.archive_copy_id;
+    return bannerCopyPhrase(this);
   }
 
   setOverlay(open: boolean, event: Event): void {
