@@ -58,6 +58,12 @@ describe('InfoTrayComponent (keyboard and screen readers)', () => {
     expect($('#object-detail-tray-inner').hasAttribute('inert')).toBe(true);
   });
 
+  it('the tray is a region named "Information tray" (B9)', () => {
+    const { $ } = render();
+    expect($('#object-detail-tray').getAttribute('role')).toBe('region');
+    expect($('#object-detail-tray').getAttribute('aria-label')).toBe('Information tray');
+  });
+
   it('Enter on the toggle opens the tray: expanded, and no longer inert', () => {
     const { fixture, host, $ } = render();
     key($('.tray-toggle'), 'keydown', 'Enter');

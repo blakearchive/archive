@@ -8,6 +8,7 @@ import { TooltipDirective } from '../directives/tooltip.directive';
 import { HandprintBlockComponent } from './handprint-block.component';
 import { PressableDirective } from '../a11y/pressable.directive';
 import { AnnouncerService } from '../a11y/announcer.service';
+import { FocusRestoreService } from '../a11y/focus-restore.service';
 import { objectLabel } from '../services/object-viewer.service';
 
 /**
@@ -108,7 +109,8 @@ export class ObjectsFromSameComponent implements DoCheck {
     public bds: BlakeDataService,
     public cof: CompareObjectsService,
     private appState: ApplicationStateService,
-    private announcer: AnnouncerService
+    private announcer: AnnouncerService,
+    private focusRestore: FocusRestoreService
   ) {
     this.lastComparisonType = this.cof.comparisonType;
   }
@@ -215,7 +217,11 @@ export class ObjectsFromSameComponent implements DoCheck {
     });
   }
 
-  /** Switches the copy page to the Compare view. */
+  /**
+   * Switches the copy page to the Compare view. From the keyboard, focus goes
+   * to the comparison (D15): the link stays far down the page while the page
+   * scrolls to the top. Not after a mouse click (nothing changes there).
+   */
   activateCompare(): void {
     this.appState.updateState({
       worksNavState: false,
@@ -224,6 +230,11 @@ export class ObjectsFromSameComponent implements DoCheck {
         scope: this.type == 'textmatch' ? 'both' : 'image'
       }
     });
+    if (this.focusRestore.keyboardInitiated()) {
+      this.focusRestore.afterRender(() =>
+        // The scroll to the top (scrollToTop) is already under way: focus must not scroll.
+        this.focusRestore.focus(document.querySelector<HTMLElement>('app-object-comparison #compare'), { preventScroll: true }));
+    }
   }
 
   trackByIndex(index: number): number {

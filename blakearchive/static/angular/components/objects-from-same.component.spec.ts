@@ -10,13 +10,14 @@ describe('ObjectsFromSameComponent', () => {
   let matrix: ObjectsFromSameComponent;
   let sequence: ObjectsFromSameComponent;
   let announcer: { announce: jest.Mock };
+  let focusRestore: { keyboardInitiated: jest.Mock; afterRender: jest.Mock; focus: jest.Mock };
 
   const m1 = { object_id: 11, desc_id: 'm1' };
   const m2 = { object_id: 12, desc_id: 'm2' };
   const s1 = { object_id: 21, desc_id: 's1' };
 
   const make = (type: string): ObjectsFromSameComponent => {
-    const component = new ObjectsFromSameComponent(bds, cof, appState, announcer as any);
+    const component = new ObjectsFromSameComponent(bds, cof, appState, announcer as any, focusRestore as any);
     component.type = type;
     return component;
   };
@@ -29,6 +30,7 @@ describe('ObjectsFromSameComponent', () => {
   beforeEach(() => {
     cof = new CompareObjectsService();
     announcer = { announce: jest.fn() };
+    focusRestore = { keyboardInitiated: jest.fn(() => false), afterRender: jest.fn((fn: () => void) => fn()), focus: jest.fn() };
     appState = new ApplicationStateService();
     bds = {
       object: { desc_id: 'selected', matrix: [m1, m2], sequence: [s1], textmatch: [m1, m2] },
@@ -176,6 +178,22 @@ describe('ObjectsFromSameComponent', () => {
         .toBe('Select The Book of Thel, THEL, Object 2 for comparison');
       expect(matrix.selectLabel({ full_object_id: 'Object 2' })).toBe('Select Object 2 for comparison');
       expect(matrix.selectLabel({})).toBe('Select object for comparison');
+    });
+
+    it('Compare Selected Objects from the keyboard puts focus on the comparison, without scrolling (B9)', () => {
+      const region = document.createElement('app-object-comparison');
+      region.innerHTML = '<div id="compare"></div>';
+      document.body.appendChild(region);
+      focusRestore.keyboardInitiated.mockReturnValue(true);
+      matrix.activateCompare();
+      expect(focusRestore.focus).toHaveBeenCalledWith(region.firstElementChild, { preventScroll: true });
+      region.remove();
+    });
+
+    it('Compare Selected Objects with the mouse leaves focus alone', () => {
+      matrix.activateCompare();
+      expect(focusRestore.focus).not.toHaveBeenCalled();
+      expect(appState.getCurrentState().view.mode).toBe('compare');
     });
   });
 });

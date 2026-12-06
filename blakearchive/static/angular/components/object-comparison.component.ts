@@ -36,7 +36,7 @@ declare const require: any;
   imports: [CommonModule, AutoHeightDirective, MagnifyImageDirective, OvpImageDirective, TextTranscriptionComponent],
   template: `
 <!-- compare -->
-<div id="compare" class="scrollbar">
+<div id="compare" class="scrollbar" role="region" aria-label="Compare objects">
     <div class="featured-object">
         <div #sortable class="compare-inner" ng-sortable="{ group: 'o', animation: 150 }">
             <div class="item" *ngFor="let o of cof.comparisonObjects" [ngClass]="{active:cof.isMain(o)}" (click)="click(o)" (dblclick)="doubleClick(o)">

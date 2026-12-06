@@ -22,7 +22,7 @@ import { PressableDirective } from '../a11y/pressable.directive';
   imports: [CommonModule, AutoHeightDirective, HandprintBlockComponent, PressableDirective],
   preserveWhitespaces: true,
   template: `<!-- supplemental image viewer -->
-<div class="item col-xs-12 col-md-8 col-md-offset-2 active" id="suppImages" [ngClass]="{hidden: !state.supplemental || !bds.object?.supplemental_objects?.length}">
+<div class="item col-xs-12 col-md-8 col-md-offset-2 active" id="suppImages" role="region" aria-label="Supplemental views" [ngClass]="{hidden: !state.supplemental || !bds.object?.supplemental_objects?.length}">
     <div class="flexsupp" auto-height adjust="270" breakpoint="992">
         <!-- original image for supplemental view-->
         <ng-container *ngIf="bds.object?.supplemental"><handprint-block *ngFor="let obj of originals()"

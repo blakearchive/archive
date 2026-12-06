@@ -168,7 +168,7 @@ export class AccordionElementDirective {}
     PressableDirective
   ],
   preserveWhitespaces: true,
-  template: `<div id="object-detail-tray" [style.min-height]="trayHeight">
+  template: `<div id="object-detail-tray" [style.min-height]="trayHeight" role="region" aria-label="Information tray">
     <div tooltip-placement="right" tooltip="Diplomatic Transcription, Illustration Description, Editors' Notes" class="tray-toggle" (click)="toggle.emit()" a11yPressable aria-label="Information tray" [attr.aria-expanded]="isOpen" aria-controls="object-detail-tray-inner">Open/Close Tray</div>
     <div id="object-detail-tray-inner" to-top-on-broadcast="change::selectedObject" target=".panel-body" [attr.inert]="isOpen ? null : ''">
 
