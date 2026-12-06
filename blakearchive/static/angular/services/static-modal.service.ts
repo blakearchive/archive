@@ -98,6 +98,9 @@ export class StaticModalService {
     // application, so they are inserted as written. (Going through Angular's
     // sanitizer would strip the video player embedded in the help pages.)
     content.innerHTML = html;
+    // The help pages embed YouTube players without a title: name the frames
+    // (WCAG 4.1.2) without touching the files.
+    content.querySelectorAll('iframe:not([title])').forEach(frame => frame.setAttribute('title', 'Video (YouTube player)'));
 
     dialog.appendChild(content);
     modal.appendChild(dialog);

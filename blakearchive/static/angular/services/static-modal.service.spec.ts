@@ -118,6 +118,12 @@ describe('StaticModalService', () => {
       expect(root.hasAttribute('inert')).toBe(true);
     });
 
+    it('names embedded frames that have no title', () => {
+      service.openHtml('<iframe src="about:blank"></iframe><iframe src="about:blank" title="Own"></iframe>');
+      const frames = Array.from(document.querySelectorAll('.modal iframe'));
+      expect(frames.map(f => f.getAttribute('title'))).toEqual(['Video (YouTube player)', 'Own']);
+    });
+
     it('names content added right after openHtml() (as ClientPpiModalService does)', () => {
       service.openHtml('<app-client-ppi></app-client-ppi>');
       document.querySelector('.modal app-client-ppi')!.innerHTML = '<h4 class="modal-title">Client PPI</h4>';
