@@ -287,6 +287,18 @@ export class StaticpageComponent implements OnInit, OnDestroy {
     }
     this.subSelection = subSelection;
 
+    // For the window title (a11y/page-title.ts): the page and sub-page shown
+    // for this address, by the names of the banner and the side menu.
+    const entry = meta?.[page];
+    this.appState.updateState({
+      staticPageShown: {
+        page,
+        p: this.route.snapshot.queryParamMap.get('p'),
+        title: entry?.title || '',
+        subTitle: entry?.subSections?.[subSelection] || ''
+      }
+    });
+
     return samePage && !fromChangeContent && this.router.getCurrentNavigation()?.trigger === 'imperative';
   }
 

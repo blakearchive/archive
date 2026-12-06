@@ -27,6 +27,7 @@ import { ShowMeDirective } from './directives/show-me.directive';
 import { ToTopButtonDirective } from './directives/to-top-button.directive';
 import { OvpImageDirective } from './directives/ovp-image.directive';
 import { RouteFocusService } from './a11y/route-focus.service';
+import { PageTitleService } from './a11y/page-title.service';
 import { makeFocusTarget } from './a11y/focusable';
 import { installInputModality, lastInputWasPointer } from './a11y/input-modality';
 
@@ -184,7 +185,8 @@ export class AppComponent implements OnInit, OnDestroy {
     private router: Router,
     private windowSize: WindowSizeService,
     private zone: NgZone,
-    @Optional() private routeFocus?: RouteFocusService
+    @Optional() private routeFocus?: RouteFocusService,
+    @Optional() private pageTitle?: PageTitleService
   ) {}
 
   /**
@@ -236,6 +238,7 @@ export class AppComponent implements OnInit, OnDestroy {
         const newPage = this.lastPath !== null && !samePage &&
           (path !== this.lastPath || (url !== this.lastUrl && !AppComponent.keepsPageOnSearch(path)));
         const hashChanged = this.lastPath !== null && url === this.lastUrl && hash !== this.lastHash;
+        const first = this.lastPath === null;
         this.lastPath = path;
         this.lastUrl = url;
         this.lastHash = hash;
@@ -245,6 +248,9 @@ export class AppComponent implements OnInit, OnDestroy {
           // and not after a mouse click (RouteFocusService decides).
           this.routeFocus?.pageChanged({ popstate: fromHistory, first: false });
         }
+        // The window title (D21), after the focus move above, so that its
+        // announcement comes after it (PageTitleService).
+        this.pageTitle?.navigated(event.urlAfterRedirects, { first });
         if (newPage && !fromHistory) {
           window.scrollTo(0, 0);
         } else if (hashChanged) {

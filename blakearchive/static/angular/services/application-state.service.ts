@@ -68,6 +68,8 @@ export interface ApplicationState {
   alerts?: any[];
   items?: any[];
   selectedExhibit?: any;
+  // Static pages: the page and sub-page shown, for the window title (a11y/page-title.ts).
+  staticPageShown?: { page: string; p: string | null; title: string; subTitle: string } | null;
 
   // Anything else a page needs to share.
   [key: string]: any;

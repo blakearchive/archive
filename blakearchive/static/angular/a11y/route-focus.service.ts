@@ -1,5 +1,4 @@
 import { Injectable } from '@angular/core';
-import { AnnouncerService } from './announcer.service';
 import { afterRender, isShown, makeFocusTarget } from './focusable';
 import { installInputModality, lastInputWasPointer, msSinceLastKey } from './input-modality';
 
@@ -26,7 +25,8 @@ import { installInputModality, lastInputWasPointer, msSinceLastKey } from './inp
 export class RouteFocusService {
   private cancel: (() => void) | null = null;
 
-  constructor(private announcer: AnnouncerService) {
+  // The window title and its announcement: PageTitleService (page-title.service.ts).
+  constructor() {
     // From the start of the page: the key or click that starts the first
     // navigation must already be seen.
     installInputModality();
@@ -80,12 +80,5 @@ export class RouteFocusService {
       main.focus();
     }
     return document.activeElement === main;
-  }
-
-  /** Sets the window title ("<title> | The William Blake Archive") and announces it. Optional for pages. */
-  setPageTitle(title: string): void {
-    const full = title ? `${title} | The William Blake Archive` : 'The William Blake Archive';
-    document.title = full;
-    this.announcer.announce(full);
   }
 }

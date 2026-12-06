@@ -196,7 +196,13 @@ describe('StaticpageComponent', () => {
     arrive('comment', null);
 
     expect(lastTitle()).toBe('Contact the Archive');
-    expect(appState.updateState).toHaveBeenCalledTimes(2);
+    // The banner state, once per page.
+    expect(appState.updateState.mock.calls.filter((call: any[]) => 'showWorkTitle' in call[0]).length).toBe(2);
+    // What the window title reads (a11y/page-title.ts): the page and sub-page shown, for this address.
+    expect(appState.updateState.mock.calls.filter((call: any[]) => 'staticPageShown' in call[0]).map((call: any[]) => call[0].staticPageShown)).toEqual([
+      { page: 'update', p: 'all-updates', title: "What's New?", subTitle: 'All Updates' },
+      { page: 'comment', p: null, title: 'Contact the Archive', subTitle: '' }
+    ]);
     expect(component.navigationKeys).toEqual([]);
     expect(component.subSelection).toBe('comment');
     expect(component.content).toBe('<p>comment</p>');

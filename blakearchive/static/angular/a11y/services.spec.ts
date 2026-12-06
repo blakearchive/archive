@@ -157,7 +157,7 @@ describe('RouteFocusService', () => {
     jest.useFakeTimers();
     resetInputModalityForTests();
     document.body.innerHTML = '<a href="/x" id="link">x</a><main id="main-content" tabindex="-1" class="a11y-focus-target"></main>';
-    service = new RouteFocusService(new AnnouncerService());
+    service = new RouteFocusService();
     document.getElementById('link')!.focus();
   });
 
@@ -226,17 +226,9 @@ describe('RouteFocusService', () => {
       // eslint-disable-next-line @typescript-eslint/no-var-requires
       const modality = require('./input-modality');
       const { RouteFocusService: FreshRouteFocus } = require('./route-focus.service');
-      const { AnnouncerService: FreshAnnouncer } = require('./announcer.service');
       expect(modality.isInputModalityInstalled()).toBe(false);
-      new FreshRouteFocus(new FreshAnnouncer());
+      new FreshRouteFocus();
       expect(modality.isInputModalityInstalled()).toBe(true);
     });
-  });
-
-  it('setPageTitle() sets the window title and announces it', () => {
-    service.setPageTitle('The Book of Thel');
-    expect(document.title).toBe('The Book of Thel | The William Blake Archive');
-    jest.advanceTimersByTime(100);
-    expect(document.getElementById('a11y-announcer')!.textContent).toBe('The Book of Thel | The William Blake Archive');
   });
 });

@@ -7,6 +7,7 @@ import { AppComponent } from './app.component';
 import { ApplicationStateService } from './services/application-state.service';
 import { WindowSizeService } from './services/window-size.service';
 import { resetInputModalityForTests, simulateInputForTests } from './a11y/input-modality';
+import { PageTitleService } from './a11y/page-title.service';
 
 /**
  * Where the page is scrolled after a change of address (AngularJS ng-view
@@ -134,6 +135,27 @@ describe('AppComponent accessibility: skip link, main landmark, focus on a new p
     expect(routeFocus.pageChanged).toHaveBeenCalledTimes(1);
   });
 
+  it('tells PageTitleService about every navigation (the first one flagged), after RouteFocusService', () => {
+    app.ngOnDestroy();
+    const order: string[] = [];
+    const pageTitle = { navigated: jest.fn((url: string, info: { first: boolean }) => order.push('title ' + url + (info.first ? ' (first)' : ''))) };
+    routeFocus.pageChanged.mockImplementation(() => order.push('focus'));
+    const router: any = { events, getCurrentNavigation: () => ({ extras: {} }), navigate: jest.fn(() => Promise.resolve(true)) };
+    const appState: any = { uiState$: new BehaviorSubject({ showmePage: false }), emitEvent: jest.fn() };
+    const zone: any = { run: (fn: () => void) => fn() } as NgZone;
+    app = new AppComponent(appState, router, { measure: () => ({ height: 900, width: 1400 }) } as any, zone, routeFocus as any, pageTitle as any);
+    app.ngOnInit();
+    go('/work/thel');
+    go('/copy/thel.b');
+    go('/copy/thel.b?descId=2');
+    expect(pageTitle.navigated.mock.calls).toEqual([
+      ['/work/thel', { first: true }],
+      ['/copy/thel.b', { first: false }],
+      ['/copy/thel.b?descId=2', { first: false }]
+    ]);
+    expect(order).toEqual(['title /work/thel (first)', 'focus', 'title /copy/thel.b', 'title /copy/thel.b?descId=2']);
+  });
+
   it('the skip link focuses <main> without changing the address', () => {
     const event = new MouseEvent('click', { cancelable: true });
     app.skipToMain(event);
@@ -173,7 +195,8 @@ describe('AppComponent template: skip link and <main>', () => {
       providers: [
         provideRouter([]),
         { provide: ApplicationStateService, useValue: { uiState$: new BehaviorSubject({ showmePage: false }), emitEvent: jest.fn() } },
-        { provide: WindowSizeService, useValue: { measure: () => ({ height: 900, width: 1400 }) } }
+        { provide: WindowSizeService, useValue: { measure: () => ({ height: 900, width: 1400 }) } },
+        { provide: PageTitleService, useValue: { navigated: jest.fn() } }
       ]
     });
     TestBed.overrideComponent(AppComponent, { set: { imports: [CommonModule, RouterOutlet], schemas: [CUSTOM_ELEMENTS_SCHEMA] } });
