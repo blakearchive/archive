@@ -1,4 +1,7 @@
-import { Directive, ElementRef, EventEmitter, HostBinding, HostListener, Input, OnDestroy, Output } from '@angular/core';
+import { Directive, ElementRef, EventEmitter, HostBinding, HostListener, Input, OnDestroy, Optional, Output } from '@angular/core';
+import { NavigationEnd, Router } from '@angular/router';
+import { Subscription } from 'rxjs';
+import { filter } from 'rxjs/operators';
 
 /**
  * Bootstrap 3 drop-down menus, as the AngularJS app had them from ui-bootstrap:
@@ -26,7 +29,15 @@ export class DropdownDirective implements OnDestroy {
 
   @Output() isOpenChange = new EventEmitter<boolean>();
 
-  constructor(private element: ElementRef<HTMLElement>) {}
+  private navigation?: Subscription;
+
+  constructor(private element: ElementRef<HTMLElement>, @Optional() router?: Router) {
+    // ui-bootstrap also closed the menu whenever the address changed
+    // ($locationChangeSuccess), Back and Forward included.
+    this.navigation = router?.events
+      .pipe(filter(event => event instanceof NavigationEnd))
+      .subscribe(() => this.toggle(false));
+  }
 
   toggle(open?: boolean): void {
     const next = open === undefined ? !this.isOpen : open;
@@ -77,6 +88,7 @@ export class DropdownDirective implements OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.navigation?.unsubscribe();
     if (DropdownDirective.openDropdown === this) {
       DropdownDirective.openDropdown = null;
     }

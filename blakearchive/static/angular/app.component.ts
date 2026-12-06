@@ -109,8 +109,8 @@ import { OvpImageDirective } from './directives/ovp-image.directive';
                   <div class="input-group">
                     <label class="sr-only" for="inputEmail">Subscribe</label>
                     <input type="email" class="form-control" id="inputEmail" name="EMAIL" placeholder="Enter email address." required>
-                    <input type="hidden" name="locale" value="en">
-                    <input type="hidden" name="email_address_check" value="">
+                    <input type="hidden" name="locale" value="en" autocomplete="off">
+                    <input type="hidden" name="email_address_check" value="" autocomplete="off">
                   </div>
                 </div>
                 <button type="submit" class="btn btn-default">Subscribe</button><p style="color:rgba(233,188,71,1)"> to The William Blake Archive Newsletter.</p>

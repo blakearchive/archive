@@ -1,7 +1,7 @@
 import { Component, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { Subject, forkJoin, of } from 'rxjs';
-import { catchError, takeUntil } from 'rxjs/operators';
+import { Subject, forkJoin } from 'rxjs';
+import { takeUntil } from 'rxjs/operators';
 import { BlakeDataService } from '../services/blake-data.service';
 import { DropdownDirective, DropdownToggleDirective } from '../directives/dropdown.directive';
 
@@ -249,19 +249,17 @@ export class NavMenuComponent implements OnInit, OnDestroy {
       return;
     }
 
+    // Without the works or the exhibitions the lists stay empty, as in AngularJS.
     forkJoin({
       works: this.blakeData.getWorks(),
-      // A server without the exhibitions endpoint must not cost the whole menu.
-      exhibits: this.blakeData.getExhibits().pipe(catchError(() => of(null)))
+      exhibits: this.blakeData.getExhibits()
     })
       .pipe(takeUntil(this.destroy$))
       .subscribe({
         next: ({ works, exhibits }) => {
           const entries = this.entriesFrom(works, exhibits);
           this.build(entries);
-          if (exhibits) {
-            this.writeCache(entries);
-          }
+          this.writeCache(entries);
         },
         error: error => console.error('Could not load the works menu', error)
       });
@@ -289,7 +287,7 @@ export class NavMenuComponent implements OnInit, OnDestroy {
   }
 
   /** One list of menu entries from the works and the exhibitions. */
-  private entriesFrom(works: any[], exhibits: any[] | null): MenuWork[] {
+  private entriesFrom(works: any[], exhibits: any[]): MenuWork[] {
     const entry = (work: any): MenuWork => ({
       bad_id: work.bad_id,
       menuTitle: work.menuTitle,
@@ -298,12 +296,6 @@ export class NavMenuComponent implements OnInit, OnDestroy {
       composition_date_string: work.composition_date_string,
       composition_date_value: work.composition_date_value
     });
-
-    if (!exhibits) {
-      // No exhibitions endpoint: list the exhibitions from their work records,
-      // which is where the menu took them from before the endpoint existed.
-      return works.filter(work => work.bad_id !== HIDDEN_EXHIBIT).map(entry);
-    }
 
     return [
       ...works.filter(work => work.medium !== 'exhibit').map(entry),

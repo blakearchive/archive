@@ -1,3 +1,5 @@
+import { NavigationEnd } from '@angular/router';
+import { Subject, of } from 'rxjs';
 import { ViewSubMenuComponent } from './view-sub-menu.component';
 
 describe('ViewSubMenuComponent', () => {
@@ -8,13 +10,14 @@ describe('ViewSubMenuComponent', () => {
       updateState: jest.fn((patch: any) => Object.assign(current, patch)),
       setViewMode: jest.fn(), setViewScope: jest.fn(),
       setPersistentMode: jest.fn((mode: string) => (current.persistentMode = mode)),
-      emitEvent: jest.fn()
+      emitEvent: jest.fn(),
+      uiState$: of(current)
     };
-    const router: any = { url, parseUrl: (u: string) => ({ queryParams: Object.fromEntries(new URLSearchParams(u.split('?')[1] || '')) }) };
+    const router: any = { url, events: new Subject<any>(), parseUrl: (u: string) => ({ queryParams: Object.fromEntries(new URLSearchParams(u.split('?')[1] || '')) }) };
     const modal: any = { open: jest.fn() };
     const cof: any = { resetComparisonObjects: jest.fn() };
     const component = new ViewSubMenuComponent(appState, cof, modal, router);
-    return { component, appState, current, modal, cof };
+    return { component, appState, current, modal, cof, router };
   };
 
   it('opens Reading Mode at the object in the address', () => {
@@ -38,8 +41,24 @@ describe('ViewSubMenuComponent', () => {
     expect(appState.emitEvent.mock.calls.slice(-1)[0]).toEqual(['viewSubMenu::readingMode', { target: '#thel-b-illbk-05' }]);
     expect(current.descIdFromReadingCompare).toBeUndefined();
 
+    // As $routeParams.descId in AngularJS, the object stays the one to open
+    // at until the address changes.
+    component.changeView('read', 'both');
+    expect(appState.emitEvent.mock.calls.slice(-1)[0]).toEqual(['viewSubMenu::readingMode', { target: '#thel-b-illbk-05' }]);
+  });
+
+  it('goes back to the object in the address once the address has changed', () => {
+    const { component, appState, router } = create({ descIDFromCompare: 'thel.a.illbk.02' });
+    component.ngOnInit();
+
+    component.changeView('read', 'both');
+    component.changeView('read', 'both');
+    expect(appState.emitEvent.mock.calls.slice(-1)[0]).toEqual(['viewSubMenu::readingMode', { target: '#thel-a-illbk-02' }]);
+
+    router.events.next(new NavigationEnd(1, '/copy/songsie.b?descId=songsie.b.illbk.03', '/copy/songsie.b?descId=songsie.b.illbk.03'));
     component.changeView('read', 'both');
     expect(appState.emitEvent.mock.calls.slice(-1)[0]).toEqual(['viewSubMenu::readingMode', { target: '#songsie-b-illbk-03' }]);
+    component.ngOnDestroy();
   });
 
   it('returns to Gallery Mode and clears the comparison', () => {

@@ -80,10 +80,13 @@ import { HandprintBlockComponent } from './handprint-block.component';
         </ng-container>
       </ng-container>
 
-      <!-- For Virtual Groups, except letters and shakespearewc -->
+      <!-- For Virtual Groups, except letters and shakespearewc. AngularJS
+           filter:{supplemental:null} keeps only the entries whose supplemental
+           is null, not those without one (such as the group's copy, listed
+           for a moment before its objects arrive). -->
       <ng-container *ngIf="work.virtual == true && work.bad_id != 'letters' && work.bad_id != 'shakespearewc'">
         <ng-container *ngFor="let obj of workCopies">
-          <div class="col-sm-6 col-md-3" *ngIf="obj.supplemental == null">
+          <div class="col-sm-6 col-md-3" *ngIf="obj.supplemental === null">
             <handprint-block
                 link="/copy/{{ work.bad_id }}?descId={{ obj.desc_id }}"
                 (action)="bds.changeObject(obj)"
@@ -94,25 +97,26 @@ import { HandprintBlockComponent } from './handprint-block.component';
         </ng-container>
       </ng-container>
 
-      <!-- For Letters -->
+      <!-- For Letters. The group's copy record, listed for a moment before
+           its objects arrive, has no image: none is asked for. -->
       <ng-container *ngIf="work.bad_id == 'letters'">
         <div class="col-sm-6 col-md-3" *ngFor="let obj of workCopies">
           <handprint-block
               link="/copy/{{ work.bad_id }}?descId={{ obj.desc_id }}"
               (action)="bds.changeObject(obj)"
-              image="{{ obj.dbi }}.100.jpg"
+              [image]="thumbnail(obj)"
               footer="{{ obj.object_group }}">
           </handprint-block>
         </div>
       </ng-container>
 
-      <!-- For shakespearewc -->
+      <!-- For shakespearewc (as for the letters, no image for the copy record) -->
       <ng-container *ngIf="work.bad_id == 'shakespearewc'">
         <div class="col-sm-6 col-md-3" *ngFor="let obj of workCopies">
           <handprint-block
               link="/copy/{{ work.bad_id }}?descId={{ obj.desc_id }}"
               (action)="bds.changeObject(obj)"
-              image="{{ obj.dbi }}.100.jpg"
+              [image]="thumbnail(obj)"
               footer="{{ obj.object_group }}<br>(Butlin {{ obj.butnumber }}), {{ compDate(obj) }}, {{ provenance(obj) }}">
           </handprint-block>
         </div>
@@ -126,6 +130,11 @@ export class WorkCopiesComponent {
 
   get work(): any { return this.bds.work || {}; }
   get workCopies(): any[] { return this.bds.workCopies || []; }
+
+  /** The thumbnail of an object of a virtual group; nothing for an entry without an image. */
+  thumbnail(obj: any): string {
+    return obj?.dbi ? obj.dbi + '.100.jpg' : '';
+  }
 
   printDate(copy: any): string {
     return copy?.source?.objinfo?.printdate?.['#text'] || '';
