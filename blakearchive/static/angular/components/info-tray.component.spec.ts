@@ -174,6 +174,40 @@ describe('InfoTrayComponent (keyboard and screen readers)', () => {
     open.mockRestore();
   });
 
+  it('opening or closing the tray or a section makes the tray the scroll anchor for 1 s (a11y-anchor-tray), not longer', () => {
+    jest.useFakeTimers();
+    try {
+      const { fixture, $ } = render();
+      const container = document.createElement('div');
+      container.id = 'object-container';
+      document.body.appendChild(container);
+      container.appendChild(fixture.nativeElement);
+      expect(container.classList.contains('a11y-anchor-tray')).toBe(false);
+      $('.tray-toggle').click();
+      fixture.detectChanges();
+      expect(container.classList.contains('a11y-anchor-tray')).toBe(true);
+      jest.advanceTimersByTime(900);
+      // A section toggled meanwhile starts the second again.
+      $('#a11y-tray-heading-desc').click();
+      fixture.detectChanges();
+      jest.advanceTimersByTime(900);
+      expect(container.classList.contains('a11y-anchor-tray')).toBe(true);
+      jest.advanceTimersByTime(100);
+      expect(container.classList.contains('a11y-anchor-tray')).toBe(false);
+      // The New Window link toggles its section too.
+      jest.spyOn(window, 'open').mockImplementation(() => null);
+      $('#editors-notes a.new-window').click();
+      expect(container.classList.contains('a11y-anchor-tray')).toBe(true);
+      (window.open as jest.Mock).mockRestore();
+      // Leaving the page takes the class away at once.
+      fixture.destroy();
+      expect(container.classList.contains('a11y-anchor-tray')).toBe(false);
+      container.remove();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('a mouse press on a New Window link focuses its heading\'s button, as the press did while the link was inside it', () => {
     const { $ } = render();
     const link = $('#editors-notes a.new-window');

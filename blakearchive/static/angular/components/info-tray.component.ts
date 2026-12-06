@@ -172,7 +172,7 @@ export class AccordionElementDirective {}
   ],
   preserveWhitespaces: true,
   template: `<div id="object-detail-tray" [style.min-height]="trayHeight" role="region" aria-label="Information tray">
-    <div tooltip-placement="right" tooltip="Diplomatic Transcription, Illustration Description, Editors' Notes" class="tray-toggle" (click)="toggle.emit()" a11yPressable aria-label="Information tray" [attr.aria-expanded]="isOpen" aria-controls="object-detail-tray-inner">Open/Close Tray</div>
+    <div tooltip-placement="right" tooltip="Diplomatic Transcription, Illustration Description, Editors' Notes" class="tray-toggle" (click)="anchorInTray(); toggle.emit()" a11yPressable aria-label="Information tray" [attr.aria-expanded]="isOpen" aria-controls="object-detail-tray-inner">Open/Close Tray</div>
     <div id="object-detail-tray-inner" to-top-on-broadcast="change::selectedObject" target=".panel-body" [attr.inert]="isOpen ? null : ''">
 
         <accordion close-others="true" id="object-detail-tray-accordion"><div class="panel-group">
@@ -316,6 +316,50 @@ export class InfoTrayComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this.destroy$.next();
     this.destroy$.complete();
+    this.releaseAnchor();
+  }
+
+  /** How long the tray is the scroll anchor after a toggle: the sliding of a section (0.35 s, at most 0.5 s) and more. */
+  static readonly ANCHOR_MS = 1000;
+  private anchorContainer: HTMLElement | null = null;
+  private anchorTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /**
+   * The tray opens or closes, or one of its sections slides open or shut:
+   * for a moment, Chrome is to keep the page still around the tray, as it
+   * did on the old site.
+   *
+   * When the page is scrolled and content changes height, Chrome keeps one
+   * element (its scroll anchor: the first one on screen, in DOM order) where
+   * it was. Below 992px decision D7 put the tray after the viewer in the DOM
+   * (it is drawn above it), so Chrome chose the image, and the page followed
+   * the image when the tray changed height: between 768 and 991px a click on a
+   * section heading while a section above it was open scrolled the page with
+   * the closing section, and opening the tray on a scrolled page (below 768px,
+   * D19) pushed the tray and its focused close button off the top of the
+   * window. The class a11y-anchor-tray (css/a11y.css section 5) takes the
+   * viewer out of the choice for ANCHOR_MS, so Chrome anchors in the tray, as
+   * on the old site where the tray came first. Not at other times: there the
+   * viewer stays a candidate, as before (an image that changes size, for one).
+   */
+  anchorInTray(): void {
+    const container = this.host.nativeElement.closest<HTMLElement>('#object-container');
+    if (!container) {
+      return;
+    }
+    this.releaseAnchor();
+    container.classList.add('a11y-anchor-tray');
+    this.anchorContainer = container;
+    this.anchorTimer = setTimeout(() => this.releaseAnchor(), InfoTrayComponent.ANCHOR_MS);
+  }
+
+  private releaseAnchor(): void {
+    if (this.anchorTimer !== null) {
+      clearTimeout(this.anchorTimer);
+      this.anchorTimer = null;
+    }
+    this.anchorContainer?.classList.remove('a11y-anchor-tray');
+    this.anchorContainer = null;
   }
 
   resize(adjust?: number): void {
@@ -342,6 +386,7 @@ export class InfoTrayComponent implements OnInit, OnDestroy {
    */
   toggleOpen(panel: string, event: Event): void {
     event.preventDefault();
+    this.anchorInTray();
 
     const isOpen = !this.open[panel];
     if (isOpen) {

@@ -282,6 +282,12 @@ nav.navbar.menu-closed ul.navbar-nav {
   #object-container.a11y-tray-after > app-info-tray {
     order: -1;
   }
+  /* For 1 s after the tray or one of its sections is opened or closed (class set by info-tray, anchorInTray):
+     the viewer, now before the tray in the DOM, is no scroll anchor for Chrome, so the page stays still around
+     the tray as it did when the tray came first (draws nothing). */
+  #object-container.a11y-tray-after.a11y-anchor-tray > #object-view {
+    overflow-anchor: none;
+  }
 }
 
 /* ---------------------------------------------------------------------------
