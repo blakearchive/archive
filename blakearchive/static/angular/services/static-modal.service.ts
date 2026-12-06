@@ -1,5 +1,10 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
+import { FocusTrapHandle, trapFocus } from '../a11y/focus-trap';
+import { makeFocusTarget } from '../a11y/focusable';
+import { lastInputWasPointer, lastPointerTarget } from '../a11y/input-modality';
+
+let titleIds = 0;
 
 /**
  * Shows one of the static HTML fragments under /static/html (the help pages,
@@ -9,6 +14,18 @@ import { HttpClient } from '@angular/common/http';
  *   $modal.open({ templateUrl, controller: 'ModalController' })
  * and the only behaviour those fragments expect from the controller is a
  * working close button: ng-click="close()".
+ *
+ * Dialog semantics and keyboard (WCAG 2.1.2, 2.4.3, 4.1.2), with the same
+ * look and the same open and close timing: role="dialog", aria-modal="true",
+ * aria-labelledby pointing to the first .modal-title (given an id a moment
+ * after opening, when content that a caller adds right after openHtml(), such
+ * as ClientPpiModalService's component, is in place); focus goes to that title
+ * (else the first heading or control); Tab and Shift+Tab stay inside (also
+ * past an embedded video player); the page behind (app-root) is inert while
+ * it is open; Escape closes it. On close, focus goes back at once to the
+ * element that opened it, unless the modal was closed with a mouse or finger
+ * press (then, as on the AngularJS site, it is left alone). A link to a
+ * #name inside the fragment, followed from the keyboard, also moves focus there.
  */
 @Injectable({
   providedIn: 'root'
@@ -58,10 +75,17 @@ export class StaticModalService {
     backdrop.className = 'modal-backdrop fade';
     backdrop.style.zIndex = '1040';
 
+    // The element that opened the modal: what has focus, else (a mouse click on
+    // something that does not take focus) what the press landed on.
+    const active = document.activeElement as HTMLElement | null;
+    const pressed = lastPointerTarget()?.closest('a, button, [tabindex], [role=button]') as HTMLElement | null;
+    const opener = active && active !== document.body ? active : pressed;
+
     const modal = document.createElement('div');
     modal.className = 'modal fade';
     modal.tabIndex = -1;
     modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
     modal.style.zIndex = '1050';
     modal.style.display = 'block';
 
@@ -93,11 +117,17 @@ export class StaticModalService {
     // Once the modal is off ui-bootstrap's stack the backdrop's index is -1,
     // which put its z-index at 1040 + 1 - 10.
     let closed = false;
+    let trap: FocusTrapHandle | null = null;
+    let labelTimer: any = null;
     const close = () => {
       if (closed) {
         return;
       }
       closed = true;
+      clearTimeout(labelTimer);
+      // Focus goes back before the fade (not after a mouse close: see above).
+      trap?.deactivate({ restoreFocus: !lastInputWasPointer() });
+      trap = null;
       document.removeEventListener('keydown', onKeydown);
       if (this.closeCurrent === close) {
         this.closeCurrent = null;
@@ -132,8 +162,12 @@ export class StaticModalService {
         event.preventDefault();
         const name = href.slice(1);
         if (name) {
-          const target = content.querySelector(`[id="${CSS.escape(name)}"], [name="${CSS.escape(name)}"]`);
+          const target = content.querySelector(`[id="${CSS.escape(name)}"], [name="${CSS.escape(name)}"]`) as HTMLElement | null;
           target?.scrollIntoView();
+          if (target && !lastInputWasPointer()) {
+            makeFocusTarget(target);
+            target.focus({ preventScroll: true });
+          }
         }
       }
     });
@@ -152,6 +186,43 @@ export class StaticModalService {
     }
 
     this.closeCurrent = close;
+
+    // Tab stays inside, Escape closes, the page behind is inert.
+    trap = trapFocus(modal, {
+      returnFocus: opener,
+      inert: ['app-root'],
+      onEscape: () => close(),
+      sentinels: true,
+      focusOnActivate: false
+    });
+    // A moment later (content added by the caller right after openHtml() is
+    // in place): name the dialog by its title and put focus on the title.
+    labelTimer = setTimeout(() => {
+      labelTimer = null;
+      if (closed) {
+        return;
+      }
+      const title = modal.querySelector('.modal-title') as HTMLElement | null;
+      if (title) {
+        if (!title.id) {
+          title.id = 'a11y-modal-title-' + (++titleIds);
+        }
+        modal.setAttribute('aria-labelledby', title.id);
+      }
+      const asked = modal.querySelector('[autofocus]') as HTMLElement | null;
+      if (asked) {
+        asked.focus();
+      } else if (!modal.contains(document.activeElement) || document.activeElement === modal) {
+        // Only if focus has not been put somewhere inside already.
+        const target = title || (modal.querySelector('h1, h2, h3, h4') as HTMLElement | null);
+        if (target) {
+          makeFocusTarget(target);
+          target.focus();
+        } else {
+          trap?.focusInitial();
+        }
+      }
+    }, 0);
   }
 }
 
