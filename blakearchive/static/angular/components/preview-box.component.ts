@@ -39,7 +39,7 @@ import { PreviousNextComponent } from './previous-next.component';
   host: { style: 'display: contents' },
   template: `<div class="col-xs-12 full-width copy-container-wrapper" [ngClass]="{hidden: hidden()}" auto-height adjust="175" breakpoint="992">
     <div class="copy-container" id="{{ type }}">
-        <app-preview-header [tree]="tree" [results]="results"></app-preview-header>
+        <app-preview-header [tree]="tree" [results]="results" [type]="type"></app-preview-header>
         <div id="result-preview-body" class="flex-992" auto-height adjust="275" breakpoint="992">
             <app-objects-in-virtual-work-preview [tree]="tree" [results]="results" *ngIf="showObjectsInVirtualWorkPreview()"></app-objects-in-virtual-work-preview>
             <app-objects-in-copy-preview [tree]="tree" [results]="results" *ngIf="showObjectsInCopyPreview()"></app-objects-in-copy-preview>

@@ -119,4 +119,68 @@ describe('search rows and preview box for the keyboard', () => {
     await new Promise(r => setTimeout(r, 50));
     expect(document.activeElement).toBe(toggle);
   });
+
+  it('a work chosen from the keyboard puts focus on its preview heading; from the mouse it does not (C5)', async () => {
+    const f = TestBed.createComponent(SearchResultsComponent);
+    Object.assign(f.componentInstance, { results: RESULTS, label: 'Title', type: 'title', tree: 'object' });
+    document.body.appendChild(f.nativeElement);
+    f.detectChanges();
+    const heading = () => document.getElementById('title-preview-title');
+    const block = f.nativeElement.querySelectorAll('.search-result-item handprint-block a')[1] as HTMLElement;
+    simulateInputForTests('pointer', block);
+    block.click();
+    f.detectChanges();
+    await new Promise(r => setTimeout(r, 50));
+    expect(s.showCopies).toHaveBeenCalledWith('title', RESULTS, 1);
+    expect(heading()).not.toBeNull();
+    expect(document.activeElement).not.toBe(heading());
+
+    simulateInputForTests('key', block);
+    block.focus();
+    block.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    f.detectChanges();
+    await new Promise(r => setTimeout(r, 50));
+    expect(document.activeElement).toBe(heading());
+    expect(heading()!.classList.contains('a11y-focus-target')).toBe(true);
+  });
+
+  it('the close button is named; from the keyboard it gives focus back to the work that was open (C5)', async () => {
+    const f = TestBed.createComponent(SearchResultsComponent);
+    Object.assign(f.componentInstance, { results: RESULTS, label: 'Title', type: 'title', tree: 'object' });
+    document.body.appendChild(f.nativeElement);
+    s.type = 'title'; s.selectedWork = 2;
+    f.detectChanges();
+    const close = f.nativeElement.querySelector('button.close-copies') as HTMLElement;
+    expect(close.getAttribute('aria-label')).toBe('Close preview');
+    expect(close.getAttribute('type')).toBe('button');
+    simulateInputForTests('key', close);
+    close.focus();
+    close.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 0 }));
+    expect(s.selectedWork).toBe(-1);
+    f.detectChanges();
+    close.blur();
+    await new Promise(r => setTimeout(r, 50));
+    expect(document.activeElement).toBe(f.nativeElement.querySelector('[data-a11y-key="work-title-2"]'));
+  });
+
+  it('previous / next are pressable; the one that goes hands focus to the other (C5)', async () => {
+    const f = TestBed.createComponent(SearchResultsComponent);
+    Object.assign(f.componentInstance, { results: RESULTS, label: 'Title', type: 'title', tree: 'object' });
+    document.body.appendChild(f.nativeElement);
+    s.type = 'title'; s.selectedWork = 1;
+    s.nextResult = jest.fn(function (this: any) { this.selectedWork += 1; });
+    f.detectChanges();
+    const next = f.nativeElement.querySelector('a.carousel-control.right') as HTMLElement;
+    expect(next.getAttribute('role')).toBe('button');
+    expect(next.getAttribute('tabindex')).toBe('0');
+    expect(next.textContent!.trim()).toBe('Next work');
+    simulateInputForTests('key', next);
+    next.focus();
+    next.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    expect(s.nextResult).toHaveBeenCalled();
+    f.detectChanges();
+    expect(f.nativeElement.querySelector('a.carousel-control.right')).toBeNull();
+    await new Promise(r => setTimeout(r, 50));
+    expect(document.activeElement).toBe(f.nativeElement.querySelector('a.carousel-control.left'));
+  });
 });

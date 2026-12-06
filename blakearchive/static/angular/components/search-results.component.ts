@@ -7,6 +7,7 @@ import { HandprintBlockComponent } from './handprint-block.component';
 import { SlideBoxComponent } from './slide-box.component';
 import { PreviewBoxComponent } from './preview-box.component';
 import { PressableDirective } from '../a11y/pressable.directive';
+import { FocusRestoreService } from '../a11y/focus-restore.service';
 
 /**
  * One row of the search page: the works with one kind of match (AngularJS
@@ -33,7 +34,7 @@ import { PressableDirective } from '../a11y/pressable.directive';
     </button>
         <ul class="dropdown-menu" style="z-index: 10000;">
             <li *ngFor="let work of results; let i = index">
-                <a a11yPressable [attr.aria-current]="isSelected(i) ? 'true' : null" [attr.aria-controls]="type" [attr.data-a11y-key]="'menu-' + type + '-' + i" [scroll-to-element]="'#' + type" offset="125" (click)="s.showCopies(type, results, i);">{{work[0].title}} (Composed {{work[0].composition_date_string}})</a>
+                <a a11yPressable [attr.aria-current]="isSelected(i) ? 'true' : null" [attr.aria-controls]="type" [attr.data-a11y-key]="'menu-' + type + '-' + i" [scroll-to-element]="'#' + type" offset="125" (click)="openWork(i)">{{work[0].title}} (Composed {{work[0].composition_date_string}})</a>
             </li>
         </ul>
 </span>
@@ -45,7 +46,7 @@ import { PressableDirective } from '../a11y/pressable.directive';
                 <div [scroll-to-element]="'#' + type" offset="125">
                     <!-- AngularJS also called slideBox.scrollToResult($index) here, which was not in scope: the row slides on 'searchCtrl::changeResult'. -->
                     <handprint-block
-                        (action)="s.showCopies(type, results, k)"
+                        (action)="openWork(k)"
                         [image]="s.getWorkImage(tree, results, k)"
                         [footer]="s.getHandprintDescription(tree, results, k, label)"
                         [expanded]="isSelected(k)"
@@ -65,7 +66,20 @@ export class SearchResultsComponent {
   @Input() type = '';
   @Input() tree = '';
 
-  constructor(public s: SearchService) {}
+  constructor(public s: SearchService, private focusRestore: FocusRestoreService) {}
+
+  /**
+   * A work chosen in the row (its thumbnail or its entry in the row's drop-down): its preview box opens under the
+   * row. From the keyboard, focus then goes to the box's heading (D15), without scrolling, so that the page's own
+   * slow scroll to the box (scroll-to-element) is kept; a mouse click leaves focus where it was.
+   */
+  openWork(index: number): void {
+    this.s.showCopies(this.type, this.results, index);
+    if (this.focusRestore.keyboardInitiated()) {
+      const type = this.type;
+      this.focusRestore.afterRender(() => this.focusRestore.focus(document.getElementById(type + '-preview-title'), { preventScroll: true }));
+    }
+  }
 
   /** The work at this position is the one open in this row's preview box. */
   isSelected(index: number): boolean {

@@ -22,8 +22,8 @@ import { FocusRestoreService } from '../a11y/focus-restore.service';
   imports: [CommonModule, DropdownDirective, DropdownToggleDirective, ScrollToElementDirective, PressableDirective],
   host: { style: 'display: contents' },
   template: `<header class="page-header">
-    <button class="close-copies" (click)="s.selectedWork = -1" scroll-to-element offset="454"><span class="glyphicon glyphicon-remove"></span></button>
-    <h1>
+    <button type="button" class="close-copies" aria-label="Close preview" (click)="close($event)" scroll-to-element offset="454"><span class="glyphicon glyphicon-remove" aria-hidden="true"></span></button>
+    <h1 [attr.id]="type ? type + '-preview-title' : null">
         <a href="/work/{{work?.bad_id}}">{{work?.title}} (Composed {{work?.composition_date_string}})</a>&nbsp;
         <span dropdown class="dropdown" *ngIf="showCopiesDropdown()">
             <button class="dropdown-toggle" dropdown-toggle #copyToggle>
@@ -43,6 +43,8 @@ import { FocusRestoreService } from '../a11y/focus-restore.service';
 export class PreviewHeaderComponent {
   @Input() results: any;
   @Input() tree = '';
+  /** The row's kind of match: names the heading ("<type>-preview-title"). */
+  @Input() type = '';
 
   constructor(public s: SearchService, private focusRestore: FocusRestoreService) {}
 
@@ -54,6 +56,22 @@ export class PreviewHeaderComponent {
     this.s.showObjects(index);
     if (!event || event.detail === 0) {
       this.focusRestore.focusIfLost(() => (toggle.isConnected ? toggle : null));
+    }
+  }
+
+  /**
+   * The close button: the box is hidden with the button in it. From the keyboard, focus goes back to the thumbnail of
+   * the work that was open (the opener, or the same work when it was chosen from the row's drop-down, which has
+   * closed), else to the row's drop-down button; without scrolling, so the page's own scroll back is kept.
+   */
+  close(event?: MouseEvent): void {
+    const closed = this.s.selectedWork;
+    this.s.selectedWork = -1;
+    if (!event || event.detail === 0) {
+      const type = this.type;
+      this.focusRestore.focusIfLost(() =>
+        document.querySelector<HTMLElement>(`[data-a11y-key="work-${type}-${closed}"]`) ||
+        document.querySelector<HTMLElement>(`[data-a11y-key="row-${type}"]`), { preventScroll: true });
     }
   }
 
