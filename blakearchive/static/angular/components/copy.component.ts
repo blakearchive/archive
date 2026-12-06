@@ -31,7 +31,7 @@ import { ReadingModeComponent } from './reading-mode.component';
   template: `<ng-container *ngFor="let page of [pageKey]">
     <div id="archive" class="container-fluid archive-top">
         <div id="object-container" class="row" [ngClass]="{'tray-open': trayOpen, 'tray-closed': !trayOpen || state.view.mode == 'read'}">
-            <app-info-tray *ngIf="state.persistentMode != 'reading'" (toggle)="toggleTray()"></app-info-tray>
+            <app-info-tray *ngIf="state.persistentMode != 'reading'" [open]="trayOpen && state.view.mode != 'read'" (toggle)="toggleTray()"></app-info-tray>
             <div id="object-view" [ngClass]="{'show-tools': showTools, 'hide-tools': !showTools, 'view-objects': state.persistentMode == 'gallery', 'reading-view': state.persistentMode == 'reading', 'compare-objects': state.view.mode == 'compare'}">
                 <app-object-viewer *ngIf="state.persistentMode == 'gallery' && state.view.mode != 'compare'"></app-object-viewer>
                 <app-object-comparison *ngIf="state.view.mode == 'compare'"></app-object-comparison>

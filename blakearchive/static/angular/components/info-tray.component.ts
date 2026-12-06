@@ -11,6 +11,7 @@ import { ToTopOnBroadcastDirective } from '../directives/to-top-on-broadcast.dir
 import { TextTranscriptionComponent } from './text-transcription.component';
 import { IllustrationDescriptionComponent } from './illustration-description.component';
 import { EditorNotesComponent } from './editor-notes.component';
+import { PressableDirective } from '../a11y/pressable.directive';
 
 /**
  * Opens and closes a panel with Bootstrap's sliding animation, as
@@ -163,12 +164,13 @@ export class AccordionElementDirective {}
     AccordionElementDirective,
     TextTranscriptionComponent,
     IllustrationDescriptionComponent,
-    EditorNotesComponent
+    EditorNotesComponent,
+    PressableDirective
   ],
   preserveWhitespaces: true,
   template: `<div id="object-detail-tray" [style.min-height]="trayHeight">
-    <div tooltip-placement="right" tooltip="Diplomatic Transcription, Illustration Description, Editors' Notes" class="tray-toggle" (click)="toggle.emit()">Open/Close Tray</div>
-    <div id="object-detail-tray-inner" to-top-on-broadcast="change::selectedObject" target=".panel-body">
+    <div tooltip-placement="right" tooltip="Diplomatic Transcription, Illustration Description, Editors' Notes" class="tray-toggle" (click)="toggle.emit()" a11yPressable aria-label="Information tray" [attr.aria-expanded]="isOpen" aria-controls="object-detail-tray-inner">Open/Close Tray</div>
+    <div id="object-detail-tray-inner" to-top-on-broadcast="change::selectedObject" target=".panel-body" [attr.inert]="isOpen ? null : ''">
 
         <accordion close-others="true" id="object-detail-tray-accordion"><div class="panel-group">
             <div class="panel panel-default" id="textual-transcription">
@@ -239,6 +241,14 @@ export class AccordionElementDirective {}
 export class InfoTrayComponent implements OnInit, OnDestroy {
   /** "Open/Close Tray" was clicked. */
   @Output() toggle = new EventEmitter<void>();
+
+  /**
+   * Whether the copy page shows the tray open (it slides it in and out). Read
+   * by the keyboard and screen readers only: the toggle reports it as
+   * aria-expanded, and the closed tray (off screen, or clipped to nothing) is
+   * inert, so Tab does not stop on its hidden headings.
+   */
+  @Input('open') isOpen = false;
 
   firstLine = 1;
   panelAdjust = 55;
