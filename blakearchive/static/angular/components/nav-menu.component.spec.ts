@@ -1,4 +1,4 @@
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { NavMenuComponent } from './nav-menu.component';
 
 describe('NavMenuComponent', () => {
@@ -37,6 +37,21 @@ describe('NavMenuComponent', () => {
     ]);
 
     expect(component.allWorksAlpha.map(w => w.bad_id)).toEqual(['the', 'q', 'early', 'late']);
+  });
+
+  it('leaves the lists empty and keeps nothing when the exhibitions cannot be read', () => {
+    const errors = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const bds: any = {
+      getWorks: jest.fn().mockReturnValue(of([work('a', 'illbk', 'A', 1789)])),
+      getExhibits: jest.fn().mockReturnValue(throwError(() => new Error('404')))
+    };
+    const component = new NavMenuComponent(bds);
+    component.ngOnInit();
+
+    expect(component.lists.illuminated_books).toEqual([]);
+    expect(component.allWorksAlpha).toEqual([]);
+    expect(sessionStorage.getItem('blake-nav-menu-v1')).toBeNull();
+    errors.mockRestore();
   });
 
   it('stretches the list of a clicked heading across the window', () => {
