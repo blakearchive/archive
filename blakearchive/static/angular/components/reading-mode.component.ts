@@ -129,7 +129,7 @@ const LETTER_APPARATUS = ['transcriptions', 'illustrationdescriptions', 'editors
         <div class="compare-inner" style="padding-bottom:6px;padding-top:10px;padding-left:0px;font-size:13px;" [ngStyle]="state.truesize ? { 'height':'83vh' } : { 'height':'inherit' }">
             <!-- for letters -->
             <ng-container *ngIf="bds.copy?.bad_id == 'letters' || bds.copy?.bad_id == 'shakespearewc'"><div class="item" *ngFor="let o of groupObjects(); index as $index; trackBy: trackByIndex">
-                <div *ngIf="apparatus == 'transcriptions' || apparatus == 'illustrationdescriptions' || apparatus == 'editorsnotes' || apparatus == 'imagesonly' || apparatus == 'comparewith'" class="btn-group edit-object" role="group" style="margin-bottom:0px;margin-left:28px">
+                <div *ngIf="apparatus == 'transcriptions' || apparatus == 'illustrationdescriptions' || apparatus == 'editorsnotes' || apparatus == 'imagesonly' || apparatus == 'comparewith'" class="btn-group edit-object" role="group" [attr.aria-label]="label(o)" style="margin-bottom:0px;margin-left:28px">
                         <button type="button" style="height:21px;line-height:0.6;background-image: url('/static/img/global/detail-tray-icons.png');background-repeat: no-repeat;background-position:2px 1px" [ngClass]="{'hover':apparatusArray[$index] == 'transcriptions'}" class="btn btn-default" (click)="showIndividualTranscriptions($index)" aria-label="Show diplomatic transcriptions" [attr.aria-pressed]="apparatusArray[$index] == 'transcriptions'">
                             <span class="gr-abbreviation" style="height:21px;font-size:13px;"></span>
                             <span class="gr-title">Show diplomatic transcriptions</span>
@@ -166,7 +166,7 @@ const LETTER_APPARATUS = ['transcriptions', 'illustrationdescriptions', 'editors
             </div></ng-container>
             <!-- for everything else -->
             <ng-container *ngIf="bds.copy?.bad_id != 'letters' && bds.copy?.bad_id != 'shakespearewc'"><div class="item" *ngFor="let o of mainObjects(); index as $index; trackBy: trackByIndex">
-                <div *ngIf="apparatus == 'transcriptions' || apparatus == 'illustrationdescriptions' || apparatus == 'editorsnotes' || apparatus == 'imagesonly' || apparatus == 'comparewith'" class="btn-group edit-object" role="group" style="margin-bottom:0px;margin-left:28px">
+                <div *ngIf="apparatus == 'transcriptions' || apparatus == 'illustrationdescriptions' || apparatus == 'editorsnotes' || apparatus == 'imagesonly' || apparatus == 'comparewith'" class="btn-group edit-object" role="group" [attr.aria-label]="label(o)" style="margin-bottom:0px;margin-left:28px">
                         <button tooltip="Diplomatic Transcription" tooltip-placement="bottom" type="button" style="height:21px;line-height:0.6;background-image: url('/static/img/global/detail-tray-icons.png');background-repeat: no-repeat;background-position:2px 1px" [ngClass]="{'hover':apparatusArray[$index] == 'transcriptions'}" class="btn btn-default black-tooltip-arrow" (click)="showIndividualTranscriptions($index)" aria-label="Show diplomatic transcriptions" [attr.aria-pressed]="apparatusArray[$index] == 'transcriptions'">
                             <span class="gr-abbreviation" style="height:21px;font-size:13px;"></span>
                             <span class="gr-title">Show diplomatic transcriptions</span>

@@ -48,6 +48,10 @@ describe('ReadingModeComponent (rendered, keyboard and screen readers)', () => {
   it('the icon buttons above each object have names and say which one is on', () => {
     const { fixture, $$ } = render();
     const first = $$('.compare-inner .item')[0];
+    // The buttons repeat for every object; their group carries the object's name (read on entering it).
+    const groups = $$('.compare-inner .item .btn-group.edit-object');
+    expect(groups.map(g => [g.getAttribute('role'), g.getAttribute('aria-label')])).toEqual([
+      ['group', "THEL's Motto, Object 1"], ['group', 'Object 2']]);
     const buttons = Array.from(first.querySelectorAll('.btn-group.edit-object button')) as HTMLElement[];
     expect(buttons.map(b => b.getAttribute('aria-label'))).toEqual([
       'Show diplomatic transcriptions', 'Show illustration descriptions', "Show editors' notes", 'Add to lightbox',
