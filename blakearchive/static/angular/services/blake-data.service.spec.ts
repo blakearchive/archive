@@ -107,7 +107,7 @@ describe('BlakeDataService', () => {
     expect(router.navigate).not.toHaveBeenCalled();
     sameX.forEach(x => http.answer('/api/object/thel.b.illbk.02/' + x,
       x == 'textually_referenced_materials' ? { objects: [], copies: [], works: [] } : { results: [] }));
-    expect(router.navigate).toHaveBeenCalledWith(['/copy', 'thel.b'], { queryParams: { descId: 'thel.b.illbk.02' } });
+    expect(router.navigate).toHaveBeenCalledWith(['/copy', 'thel.b'], { queryParams: { descId: 'thel.b.illbk.02' }, state: { samePage: true } });
   });
 
   it('numbers the objects of a virtual group', () => {

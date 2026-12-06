@@ -189,7 +189,12 @@ export class AppComponent implements OnInit, OnDestroy {
     // back where it had been (as far as the page was already long enough),
     // after ng-view had scrolled to the top, so there the browser's place
     // stands.
+    // A move to another copy by the page itself (reading view, Compare:
+    // BlakeDataService.changeCopy) changed the address with AngularJS
+    // $location.path(path, false), which did not build the page again, so it
+    // kept its place too.
     let fromHistory = false;
+    let samePage = false;
     this.router.events
       .pipe(
         filter((event): event is NavigationStart | NavigationEnd => event instanceof NavigationStart || event instanceof NavigationEnd),
@@ -198,12 +203,13 @@ export class AppComponent implements OnInit, OnDestroy {
       .subscribe(event => {
         if (event instanceof NavigationStart) {
           fromHistory = event.navigationTrigger === 'popstate';
+          samePage = !fromHistory && this.router.getCurrentNavigation()?.extras.state?.['samePage'] === true;
           return;
         }
         // The #name of a place on the page is not part of what page it is.
         const [url, hash = ''] = event.urlAfterRedirects.split('#');
         const path = url.split('?')[0];
-        const newPage = this.lastPath !== null &&
+        const newPage = this.lastPath !== null && !samePage &&
           (path !== this.lastPath || (url !== this.lastUrl && !AppComponent.keepsPageOnSearch(path)));
         const hashChanged = this.lastPath !== null && url === this.lastUrl && hash !== this.lastHash;
         this.lastPath = path;
