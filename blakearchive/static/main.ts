@@ -4,6 +4,7 @@ import 'zone.js';
 import { bootstrapApplication } from '@angular/platform-browser';
 import { ActivatedRouteSnapshot, BaseRouteReuseStrategy, DefaultUrlSerializer, provideRouter, RouteReuseStrategy, Routes, UrlSerializer, UrlTree } from '@angular/router';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import { enableProdMode } from '@angular/core';
 
 // Import the main App component
 import { AppComponent } from './angular/app.component';
@@ -112,6 +113,12 @@ export class BlakeRouteReuseStrategy extends BaseRouteReuseStrategy {
     return true;
   }
 }
+
+// The bundle is built in webpack's development mode; without this Angular
+// would write "Angular is running in development mode." to the console on
+// every page, which the AngularJS site did not, and run its extra
+// development-only checks.
+enableProdMode();
 
 // Bootstrap the application
 bootstrapApplication(AppComponent, {
