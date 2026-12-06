@@ -105,6 +105,13 @@ export function timeOnDriftCurve(progress: number): number {
  * images, and with the Pause button beside the caption; it does not start at
  * all for a visitor who has asked their system for reduced motion, or where
  * the columns are not side by side (narrow windows).
+ *
+ * For keyboard and screen-reader users (plan unit A, item A8): each object
+ * had two links to the same page, the image (no text alternative) and the
+ * caption. The image link is now out of the Tab order and hidden from screen
+ * readers (tabindex -1, aria-hidden; the image alt=""), so each object is one
+ * stop, named by its caption, which shows on keyboard focus (css/a11y.css).
+ * The Pause button is named by its visible text alone ("Pause" / "Resume").
  */
 @Component({
   selector: 'app-home',
@@ -124,8 +131,8 @@ export function timeOnDriftCurve(progress: number): number {
         <div class="col-sm-2 col-xs-6 scroll-window" *ngFor="let colKey of columnKeys">
             <div id="scroll-wrapper" [style.margin-top]="columns[colKey].topOffset" class="scrolling">
                 <span class="object-container" *ngFor="let work of worksByColumn[colKey]">
-                      <a href="/copy/{{ work.bad_id }}?descId={{ work.desc_id }}">
-                          <img class="lazy-load" src="/static/img/featured/{{ work.dbi }}.100.jpg" (load)="imageSettled()" (error)="imageSettled()">
+                      <a href="/copy/{{ work.bad_id }}?descId={{ work.desc_id }}" tabindex="-1" aria-hidden="true">
+                          <img class="lazy-load" alt="" src="/static/img/featured/{{ work.dbi }}.100.jpg" (load)="imageSettled()" (error)="imageSettled()">
                       </a>
                       <a href="/copy/{{ work.bad_id }}?descId={{ work.desc_id }}">
                           <span class="object-description">
@@ -138,7 +145,7 @@ export function timeOnDriftCurve(progress: number): number {
     </div>
 </div>
 <div style="margin-top: -22px; width: 324px; position: relative; display:table-caption; z-index:20; background:rgba(26, 138, 189, 0.85); font-size:16px; color:rgba(255, 255, 255, 0.9); padding-left:3px; padding-right:3px">
-    Random Sample of Objects from the Archive<button *ngIf="moving" type="button" (click)="togglePause()" [attr.aria-pressed]="paused" [attr.aria-label]="paused ? 'Let the images move again' : 'Stop the images moving'" style="position:absolute; left:100%; top:0; height:100%; margin-left:2px; border:0; white-space:nowrap; background:rgba(26, 138, 189, 0.85); font-size:13px; color:rgba(255, 255, 255, 0.9); padding:0 8px">{{ paused ? 'Resume' : 'Pause' }}</button>
+    Random Sample of Objects from the Archive<button *ngIf="moving" type="button" (click)="togglePause()" style="position:absolute; left:100%; top:0; height:100%; margin-left:2px; border:0; white-space:nowrap; background:rgba(26, 138, 189, 0.85); font-size:13px; color:rgba(255, 255, 255, 0.9); padding:0 8px">{{ paused ? 'Resume' : 'Pause' }}</button>
   </div>
   `
 })
