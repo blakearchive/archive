@@ -118,6 +118,13 @@ export class StaticpageComponent implements OnInit, OnDestroy {
   private cancelEnhance: (() => void) | null = null;
   /** Set when Enter opened another sub-page from the text: focus goes to the new text once it is on show. */
   private focusAfterLoad = false;
+  /** Cancels the pending focus of a scroll-to-element target (a new page or sub-page, or leaving, cancels it). */
+  private cancelScrollFocusTimer: (() => void) | null = null;
+
+  private cancelScrollFocus(): void {
+    this.cancelScrollFocusTimer?.();
+    this.cancelScrollFocusTimer = null;
+  }
 
   constructor(
     private route: ActivatedRoute,
@@ -175,6 +182,7 @@ export class StaticpageComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.cancelScrollFocus();
     this.destroy$.next();
     this.destroy$.complete();
     if (this.cancelEnhance) {
@@ -259,6 +267,8 @@ export class StaticpageComponent implements OnInit, OnDestroy {
    * by the application, and Back is left to the browser.)
    */
   private select(meta: any, page: string, subSelection: string): boolean {
+    // Another text: a question link's pending focus belonged to the old one.
+    this.cancelScrollFocus();
     const samePage = page === this.page;
     const fromChangeContent = this.changingContent;
     this.changingContent = false;
@@ -326,7 +336,8 @@ export class StaticpageComponent implements OnInit, OnDestroy {
       // part scrolled to, so that the next Tab goes on from there and a screen
       // reader reads it. Not after a mouse click, as on the AngularJS site.
       if (isKeyboardLikeClick(event)) {
-        StaticpageComponent.focusScrollTarget(scroller.getAttribute('scroll-to-element'));
+        this.cancelScrollFocus();
+        this.cancelScrollFocusTimer = StaticpageComponent.focusScrollTarget(scroller.getAttribute('scroll-to-element'));
       }
     }
   }
@@ -337,11 +348,11 @@ export class StaticpageComponent implements OnInit, OnDestroy {
    * without scrolling (the slow scroll does that). An element that does not
    * take focus gets tabindex -1 while it has focus and no ring (makeFocusTarget).
    */
-  static focusScrollTarget(selector: string | null): void {
+  static focusScrollTarget(selector: string | null): () => void {
     if (!selector) {
-      return;
+      return () => {};
     }
-    setTimeout(() => {
+    const timer = setTimeout(() => {
       // As scrollToElement: "#1757" (ids that start with a digit) by id.
       const id = /^#([\w-]+)$/.exec(selector);
       let target: Element | null = null;
@@ -359,6 +370,7 @@ export class StaticpageComponent implements OnInit, OnDestroy {
         }
       }
     }, 300);
+    return () => clearTimeout(timer);
   }
 
   /**

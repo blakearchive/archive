@@ -295,6 +295,25 @@ describe('StaticpageComponent for keyboard and screen-reader users', () => {
     fixture.destroy();
   });
 
+  it('a question link followed from the keyboard, then the page left within 300 ms: focus is not moved', () => {
+    jest.useFakeTimers();
+    jest.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    const { fixture, el } = render();
+    const content = el.querySelector('#content') as HTMLElement;
+    content.innerHTML = '<a href="" offset="55" scroll-to-element="#q9" id="ask">Question</a>';
+    const ask = content.querySelector('#ask') as HTMLElement;
+    // An element with the same id on whatever page comes next.
+    const elsewhere = document.createElement('h4');
+    elsewhere.id = 'q9';
+    document.body.appendChild(elsewhere);
+    ask.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 0 }));
+    fixture.destroy();
+    jest.advanceTimersByTime(400);
+    expect(document.activeElement).not.toBe(elsewhere);
+    expect(elsewhere.hasAttribute('tabindex')).toBe(false);
+    elsewhere.remove();
+  });
+
   it('a question link followed by a screen reader (Chrome: click detail 1) moves focus to its answer', () => {
     jest.useFakeTimers();
     jest.spyOn(window, 'scrollTo').mockImplementation(() => {});
