@@ -142,6 +142,10 @@ describe('search rows and preview box for the keyboard', () => {
     await new Promise(r => setTimeout(r, 50));
     expect(document.activeElement).toBe(heading());
     expect(heading()!.classList.contains('a11y-focus-target')).toBe(true);
+    // C8: the box is a region named by that heading.
+    const box = f.nativeElement.querySelector('.copy-container') as HTMLElement;
+    expect(box.getAttribute('role')).toBe('region');
+    expect(box.getAttribute('aria-labelledby')).toBe('title-preview-title');
   });
 
   it('the close button is named; from the keyboard it gives focus back to the work that was open (C5)', async () => {

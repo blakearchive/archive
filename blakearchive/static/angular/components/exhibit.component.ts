@@ -14,6 +14,9 @@ import { MagnifyImageDirective } from '../directives/magnify-image.directive';
 import { TooltipDirective } from '../directives/tooltip.directive';
 import { animateScrollTop } from '../directives/scroll-to-top.directive';
 import { SlideBoxComponent } from './slide-box.component';
+import { DialogDirective } from '../a11y/dialog.directive';
+import { PressableDirective } from '../a11y/pressable.directive';
+import { FocusRestoreService } from '../a11y/focus-restore.service';
 import {
   bindFootnoteHoverHandlers,
   closeArticleDropdowns,
@@ -53,7 +56,9 @@ import {
     MagnifyImageDirective,
     TooltipDirective,
     SlideBoxComponent,
-    AnimateIfDirective
+    AnimateIfDirective,
+    DialogDirective,
+    PressableDirective
   ],
   template: `<div *ngIf="exId != 'illuminatingvala' && exId != 'fakeblakes' && exId != 'absorbedbythepoets'" id="archive" class="container-fluid archive-top">
   <div id="object-container" class="row" >
@@ -218,16 +223,18 @@ import {
 
     <div id="object-view" class="reading-view">
 
-      <div id="Overlay" class="overlay" *animateIf="state.showArticle == true" style="position:absolute">
+      <div id="Overlay" class="overlay" *animateIf="state.showArticle == true" style="position:absolute"
+           a11yDialog a11yDialogLabel="Exhibition Info" [a11yDialogModal]="overlayModal" [a11yDialogInert]="overlayInert"
+           a11yDialogReturnFocus="#exhibition-info-button" (a11yDialogDismiss)="closeOverlay($event)">
 
-        <a style="text-decoration: none;z-index:999" href="" class="closebtnleft" (click)="setShowArticle(false)">&times;</a>
+        <a style="text-decoration: none;z-index:999" href="" class="closebtnleft" a11yPressable aria-label="Close Exhibition Info" (click)="closeOverlay($event)">&times;</a>
         <div (click)="onArticleClick($event)" [innerHTML]="exhibit_article_content | safeHtml"></div>
       </div>
 
       <div id="gallery" auto-height adjust="60" breakpoint="768"  class="container-fluid" [ngStyle]="{'margin-left':0}">
       <div style="text-align:center">
         <div style="margin-bottom:0" class="btn-group edit-object " role="group ">
-        <button [ngClass]="{ 'hover':state.activeapparatus=='galleriesonly' }" [attr.aria-expanded]="state.showArticle == true" [attr.aria-controls]="state.showArticle == true ? 'Overlay' : null" type="button" style="height:21px;line-height:0.6;border-top: none;border-top-left-radius: 0px;" class="btn btn-default " (click)="toggleArticle()">
+        <button id="exhibition-info-button" [ngClass]="{ 'hover':state.activeapparatus=='galleriesonly' }" [attr.aria-expanded]="state.showArticle == true" [attr.aria-controls]="state.showArticle == true ? 'Overlay' : null" type="button" style="height:21px;line-height:0.6;border-top: none;border-top-left-radius: 0px;" class="btn btn-default " (click)="toggleArticle()">
             <span class="gr-abbreviation " style="height:21px;font-size:13px; ">Exhibition Info</span>
             <span class="gr-title "></span>
         </button>
@@ -337,6 +344,18 @@ export class ExhibitComponent implements OnInit, OnDestroy {
   exhibit_article_content = '';
   state: ApplicationState;
 
+  /**
+   * The article overlay of "fakeblakes" and "absorbedbythepoets" as a dialog (D11): open at page load it is
+   * the page's content and stays non-modal; opened with "Exhibition Info" it is modal (focus in, Tab kept
+   * inside, Escape closes, focus back to the button).
+   */
+  overlayModal = false;
+  /**
+   * Made inert while the overlay is modal: only what it covers (it is absolute, under the banner, and the
+   * footer and the last pixels of the thumbnails can show below it), so nothing a mouse can reach changes.
+   */
+  readonly overlayInert = ['app-exhibit #gallery > :not(#thumbs)'];
+
   /** Captions whose checkbox is ticked (AngularJS ng-model="show" in each caption's scope). */
   private shownCaptions = new Set<any>();
   private currentIndex = 0;
@@ -352,7 +371,8 @@ export class ExhibitComponent implements OnInit, OnDestroy {
     private appState: ApplicationStateService,
     private bds: BlakeDataService,
     private host: ElementRef<HTMLElement>,
-    private zone: NgZone
+    private zone: NgZone,
+    private focusRestore: FocusRestoreService
   ) {
     this.state = this.appState.getCurrentState();
   }
@@ -388,6 +408,7 @@ export class ExhibitComponent implements OnInit, OnDestroy {
     this.shownCaptions.clear();
     this.currentIndex = 0;
     this.exhibit_article_content = '';
+    this.overlayModal = false;
 
     this.appState.updateState({
       showWorkTitle: 'exhibit',
@@ -509,6 +530,21 @@ export class ExhibitComponent implements OnInit, OnDestroy {
     this.appState.updateState({ showArticle: value });
   }
 
+  /**
+   * The overlay's &times; or Escape. Closed from the keyboard while non-modal (no trap to give focus back),
+   * focus goes to "Exhibition Info" rather than being lost with the overlay.
+   */
+  closeOverlay(event?: Event): void {
+    const byKeyboard = !event || !(event instanceof MouseEvent) || event.detail === 0;
+    const overlay = this.host.nativeElement.querySelector('#Overlay');
+    const focusInside = !!overlay && overlay.contains(document.activeElement);
+    this.setShowArticle(false);
+    // The overlay fades out for 0.75 s before it goes, keeping focus on its hidden &times; until then: move it now.
+    if (byKeyboard && focusInside) {
+      this.focusRestore.focus(this.host.nativeElement.querySelector<HTMLElement>('#exhibition-info-button'));
+    }
+  }
+
   /** "Galleries Only" / "Exhibition Info": hides or shows the article. */
   toggleArticle(): void {
     if (this.appState.getCurrentState().showArticle == true) {
@@ -522,6 +558,8 @@ export class ExhibitComponent implements OnInit, OnDestroy {
         galleriesMarginLeft: '0%'
       });
     } else {
+      // Opened by its button: the overlay (where there is one) is a modal dialog from now on.
+      this.overlayModal = true;
       this.appState.updateState({
         showArticle: true,
         activeapparatus: 'none',
