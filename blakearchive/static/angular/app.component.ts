@@ -1,4 +1,4 @@
-import { Component, HostListener, NgZone, OnDestroy, OnInit } from '@angular/core';
+import { Component, HostListener, NgZone, OnDestroy, OnInit, Optional } from '@angular/core';
 import { Subject } from 'rxjs';
 import { filter, takeUntil } from 'rxjs/operators';
 import { ApplicationStateService } from './services/application-state.service';
@@ -26,6 +26,9 @@ import { MagnifyImageDirective } from './directives/magnify-image.directive';
 import { ShowMeDirective } from './directives/show-me.directive';
 import { ToTopButtonDirective } from './directives/to-top-button.directive';
 import { OvpImageDirective } from './directives/ovp-image.directive';
+import { RouteFocusService } from './a11y/route-focus.service';
+import { makeFocusTarget } from './a11y/focusable';
+import { lastInputWasPointer } from './a11y/input-modality';
 
 @Component({
   selector: 'app-root',
@@ -56,12 +59,19 @@ import { OvpImageDirective } from './directives/ovp-image.directive';
   // loading bar (LoadingBarService adds it there), the current view, the
   // back-to-top button, then the footer. The stylesheet positions each view
   // under the fixed banner itself, so there is no wrapper or offset here.
+  // Accessibility (WCAG 2.4.1, 1.3.1): a "Skip to main content" link first,
+  // shown only while it has keyboard focus (.sr-only-focusable, placed by
+  // css/a11y.css), and the page itself in <main id="main-content">, which
+  // takes focus on a new page (RouteFocusService). No stylesheet selects main
+  // or depends on the parent of the page component, and main has no box of
+  // its own (no margin, padding or border), so nothing moves.
   template: `
+      <a class="sr-only sr-only-focusable a11y-skip-link" href="#main-content" (click)="skipToMain($event)">Skip to main content</a>
       <ng-container *ngIf="!bareShell; else bare">
       <app-blake-menu></app-blake-menu>
 
       <div class="loading-bar-container"></div>
-      <router-outlet></router-outlet>
+      <main id="main-content" tabindex="-1" class="a11y-focus-target"><router-outlet></router-outlet></main>
       <span class="back-top" scroll-to-top to-top-button>Back to top</span>
 
       <!-- Footer -->
@@ -119,7 +129,7 @@ import { OvpImageDirective } from './directives/ovp-image.directive';
             
             <div class="col-sm-12 col-md-5 copyright" style="text-align: right">
               <p>© Copyright 2024, The William Blake Archive<br></p>
-              <p><a href="https://www.instagram.com/williamblakearchive" target="_blank" style="font-size:14px;color:rgb(98, 98, 98)"><img src="images/instagram.png" style="width:30px"> Follow us on Instagram</a></p>
+              <p><a href="https://www.instagram.com/williamblakearchive" target="_blank" style="font-size:14px;color:rgb(98, 98, 98)"><img src="images/instagram.png" alt="" style="width:30px"> Follow us on Instagram</a></p>
             </div>
           </div>
         </footer>
@@ -128,7 +138,7 @@ import { OvpImageDirective } from './directives/ovp-image.directive';
 
       <!-- The lightbox and cropper windows: the page alone (AngularJS html/lightbox.html) -->
       <ng-template #bare>
-        <div class="container-fluid" style="padding:0px;margin:0px;"><router-outlet></router-outlet></div>
+        <div class="container-fluid" style="padding:0px;margin:0px;"><main id="main-content" tabindex="-1" class="a11y-focus-target"><router-outlet></router-outlet></main></div>
       </ng-template>
   `
 })
@@ -173,8 +183,15 @@ export class AppComponent implements OnInit, OnDestroy {
     private appState: ApplicationStateService,
     private router: Router,
     private windowSize: WindowSizeService,
-    private zone: NgZone
+    private zone: NgZone,
+    @Optional() private routeFocus?: RouteFocusService
   ) {}
+
+  /** The skip link: focus (and show) the start of the page's content, without changing the address. */
+  skipToMain(event: Event): void {
+    event.preventDefault();
+    this.routeFocus?.focusMain({ preventScroll: false });
+  }
 
   ngOnInit(): void {
     this.appState.uiState$
@@ -216,6 +233,11 @@ export class AppComponent implements OnInit, OnDestroy {
         this.lastUrl = url;
         this.lastHash = hash;
         this.bareShell = AppComponent.isBareShell(path);
+        if (newPage) {
+          // Focus to the start of the new page's content: not on Back/Forward
+          // and not after a mouse click (RouteFocusService decides).
+          this.routeFocus?.pageChanged({ popstate: fromHistory, first: false });
+        }
         if (newPage && !fromHistory) {
           window.scrollTo(0, 0);
         } else if (hashChanged) {
@@ -327,8 +349,17 @@ export class AppComponent implements OnInit, OnDestroy {
         // AngularJS kept the address, replaced only its #name ($location.hash)
         // and then scrolled there ($anchorScroll). The address changes first,
         // so that Back returns to where the visitor was before the jump.
-        const scroll = () =>
-          (document.getElementById(name) || document.getElementsByName(name)[0])?.scrollIntoView();
+        // From the keyboard, focus follows to the target (WCAG 2.4.3), without
+        // scrolling again; after a mouse click focus stays where it was, as before.
+        const byKeyboard = !lastInputWasPointer();
+        const scroll = () => {
+          const target = (document.getElementById(name) || document.getElementsByName(name)[0]) as HTMLElement | undefined;
+          target?.scrollIntoView();
+          if (target && byKeyboard) {
+            makeFocusTarget(target);
+            target.focus({ preventScroll: true });
+          }
+        };
         this.router.navigate([], { fragment: name, queryParamsHandling: 'preserve' }).then(scroll, scroll);
       }
       return;
