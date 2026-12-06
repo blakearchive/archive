@@ -8,6 +8,14 @@
  * because a moved focus can change what is drawn (a:focus underlines a link,
  * .btn-gr-selection:focus greys the "?" button).
  *
+ * Focus that a pointer press (or a script right after one) put on an element
+ * is marked with the attribute data-a11y-pointer-focus until that element loses
+ * focus. Chrome lets :focus-visible match the focused element as soon as any
+ * key is pressed (PageDown or an arrow to scroll, Escape): css/a11y.css draws
+ * no ring and no keyboard look on a marked element, so someone who clicked a
+ * button and then scrolled with the keys sees what the AngularJS site showed.
+ * Tab moves focus to another element, which is not marked, and shows the ring.
+ *
  * The listeners are on window in the capture phase and only read the events:
  * nothing is prevented or stopped. They must be on before the first input of
  * the page: RouteFocusService (created with AppComponent) and AppComponent
@@ -23,6 +31,9 @@ let pointerTarget: Element | null = null;
 let pointerTargetTime = -1;
 let pointerIsDown = false;
 let counter = 0;
+
+/** The attribute on an element that got focus from a pointer press (see above). */
+export const POINTER_FOCUS_ATTR = 'data-a11y-pointer-focus';
 
 function stamp(): number {
   // A counter, not a clock: two events in the same millisecond keep their order.
@@ -57,6 +68,22 @@ export function installInputModality(): void {
     if (event.isTrusted) {
       lastKey = stamp();
       lastKeyTime = Date.now();
+    }
+  }, true);
+  window.addEventListener('focusin', (event: FocusEvent) => {
+    const target = event.target;
+    if (target instanceof Element) {
+      if (lastPointer > lastKey) {
+        target.setAttribute(POINTER_FOCUS_ATTR, '');
+      } else if (target.hasAttribute(POINTER_FOCUS_ATTR)) {
+        target.removeAttribute(POINTER_FOCUS_ATTR);
+      }
+    }
+  }, true);
+  window.addEventListener('focusout', (event: FocusEvent) => {
+    const target = event.target;
+    if (target instanceof Element && target.hasAttribute(POINTER_FOCUS_ATTR)) {
+      target.removeAttribute(POINTER_FOCUS_ATTR);
     }
   }, true);
 }

@@ -6,6 +6,12 @@
  * code sets, or on a state only the keyboard reaches. Remove the <link> line to
  * undo all of it; the old stylesheets are unchanged.
  *
+ * Every :focus-visible below is followed by :not(:where([data-a11y-pointer-focus])):
+ * Chrome lets :focus-visible match an element focused by a mouse click as soon
+ * as any key is pressed (PageDown, an arrow, Escape); input-modality.ts marks
+ * such an element with that attribute until it loses focus, so nothing is
+ * drawn on it. :where() keeps the selectors' specificity as it was.
+ *
  * Decisions D1 (ring), D2 (no ring on text fields), D5 (closed Table of
  * Contents hidden from the keyboard), D7 (gated rule), plan part 1 S1.
  */
@@ -22,7 +28,7 @@
  *    and keep their own focus look), on elements focused by script that are
  *    not controls (.a11y-focus-target), or on the focus-trap sentinels.
  * ------------------------------------------------------------------------- */
-:focus-visible:not(#a11y-x):not(:where(
+:focus-visible:not(:where([data-a11y-pointer-focus])):not(#a11y-x):not(:where(
     input:not([type]), input[type=text], input[type=search], input[type=email], input[type=number],
     input[type=password], input[type=url], input[type=tel], textarea, [contenteditable]:not([contenteditable=false]),
     .a11y-focus-target, [data-a11y-sentinel])) {
@@ -36,14 +42,14 @@
    a11y-ring-inset may be put on any such container; the containers the audits
    name have it here already. The same elements are left out as above (a text,
    number, e-mail ... field matches :focus-visible on a mouse click too). */
-.a11y-ring-inset:focus-visible:not(#a11y-x):not(:where(input:not([type]), input[type=text], input[type=search], input[type=email], input[type=number], input[type=password], input[type=url], input[type=tel], textarea, [contenteditable]:not([contenteditable=false]), .a11y-focus-target, [data-a11y-sentinel])),
-.a11y-ring-inset :focus-visible:not(#a11y-x):not(:where(input:not([type]), input[type=text], input[type=search], input[type=email], input[type=number], input[type=password], input[type=url], input[type=tel], textarea, [contenteditable]:not([contenteditable=false]), .a11y-focus-target, [data-a11y-sentinel])),
-#object-detail-tray-inner :focus-visible:not(#a11y-x):not(:where(input:not([type]), input[type=text], input[type=search], input[type=email], input[type=number], input[type=password], input[type=url], input[type=tel], textarea, [contenteditable]:not([contenteditable=false]), .a11y-focus-target, [data-a11y-sentinel])),
-.slide-box-viewport :focus-visible:not(#a11y-x):not(:where(input:not([type]), input[type=text], input[type=search], input[type=email], input[type=number], input[type=password], input[type=url], input[type=tel], textarea, [contenteditable]:not([contenteditable=false]), .a11y-focus-target, [data-a11y-sentinel])),
-#home :focus-visible:not(#a11y-x):not(:where(input:not([type]), input[type=text], input[type=search], input[type=email], input[type=number], input[type=password], input[type=url], input[type=tel], textarea, [contenteditable]:not([contenteditable=false]), .a11y-focus-target, [data-a11y-sentinel])),
-nav.navbar ul.dropdown-menu > div :focus-visible:not(#a11y-x):not(:where(input:not([type]), input[type=text], input[type=search], input[type=email], input[type=number], input[type=password], input[type=url], input[type=tel], textarea, [contenteditable]:not([contenteditable=false]), .a11y-focus-target, [data-a11y-sentinel])),
-.reading-copy :focus-visible:not(#a11y-x):not(:where(input:not([type]), input[type=text], input[type=search], input[type=email], input[type=number], input[type=password], input[type=url], input[type=tel], textarea, [contenteditable]:not([contenteditable=false]), .a11y-focus-target, [data-a11y-sentinel])),
-#compare :focus-visible:not(#a11y-x):not(:where(input:not([type]), input[type=text], input[type=search], input[type=email], input[type=number], input[type=password], input[type=url], input[type=tel], textarea, [contenteditable]:not([contenteditable=false]), .a11y-focus-target, [data-a11y-sentinel])) {
+.a11y-ring-inset:focus-visible:not(:where([data-a11y-pointer-focus])):not(#a11y-x):not(:where(input:not([type]), input[type=text], input[type=search], input[type=email], input[type=number], input[type=password], input[type=url], input[type=tel], textarea, [contenteditable]:not([contenteditable=false]), .a11y-focus-target, [data-a11y-sentinel])),
+.a11y-ring-inset :focus-visible:not(:where([data-a11y-pointer-focus])):not(#a11y-x):not(:where(input:not([type]), input[type=text], input[type=search], input[type=email], input[type=number], input[type=password], input[type=url], input[type=tel], textarea, [contenteditable]:not([contenteditable=false]), .a11y-focus-target, [data-a11y-sentinel])),
+#object-detail-tray-inner :focus-visible:not(:where([data-a11y-pointer-focus])):not(#a11y-x):not(:where(input:not([type]), input[type=text], input[type=search], input[type=email], input[type=number], input[type=password], input[type=url], input[type=tel], textarea, [contenteditable]:not([contenteditable=false]), .a11y-focus-target, [data-a11y-sentinel])),
+.slide-box-viewport :focus-visible:not(:where([data-a11y-pointer-focus])):not(#a11y-x):not(:where(input:not([type]), input[type=text], input[type=search], input[type=email], input[type=number], input[type=password], input[type=url], input[type=tel], textarea, [contenteditable]:not([contenteditable=false]), .a11y-focus-target, [data-a11y-sentinel])),
+#home :focus-visible:not(:where([data-a11y-pointer-focus])):not(#a11y-x):not(:where(input:not([type]), input[type=text], input[type=search], input[type=email], input[type=number], input[type=password], input[type=url], input[type=tel], textarea, [contenteditable]:not([contenteditable=false]), .a11y-focus-target, [data-a11y-sentinel])),
+nav.navbar ul.dropdown-menu > div :focus-visible:not(:where([data-a11y-pointer-focus])):not(#a11y-x):not(:where(input:not([type]), input[type=text], input[type=search], input[type=email], input[type=number], input[type=password], input[type=url], input[type=tel], textarea, [contenteditable]:not([contenteditable=false]), .a11y-focus-target, [data-a11y-sentinel])),
+.reading-copy :focus-visible:not(:where([data-a11y-pointer-focus])):not(#a11y-x):not(:where(input:not([type]), input[type=text], input[type=search], input[type=email], input[type=number], input[type=password], input[type=url], input[type=tel], textarea, [contenteditable]:not([contenteditable=false]), .a11y-focus-target, [data-a11y-sentinel])),
+#compare :focus-visible:not(:where([data-a11y-pointer-focus])):not(#a11y-x):not(:where(input:not([type]), input[type=text], input[type=search], input[type=email], input[type=number], input[type=password], input[type=url], input[type=tel], textarea, [contenteditable]:not([contenteditable=false]), .a11y-focus-target, [data-a11y-sentinel])) {
   outline: 2px solid #168bc1 !important;
   outline-offset: -4px !important;
   box-shadow: inset 0 0 0 2px #fff !important;
@@ -107,30 +113,30 @@ nav.navbar ul.dropdown-menu > div :focus-visible:not(#a11y-x):not(:where(input:n
 /* Table of Contents below 768px: Bootstrap draws a focused item #333 on the
    dark menu (NAV-04); white while it has keyboard focus. */
 @media (max-width: 767px) {
-  nav.navbar .navbar-nav .open .dropdown-menu > li > a:focus-visible,
-  nav.navbar .navbar-nav .open .dropdown-menu > div > li > a:focus-visible {
+  nav.navbar .navbar-nav .open .dropdown-menu > li > a:focus-visible:not(:where([data-a11y-pointer-focus])),
+  nav.navbar .navbar-nav .open .dropdown-menu > div > li > a:focus-visible:not(:where([data-a11y-pointer-focus])) {
     color: #fff !important;
   }
 }
 
 /* Copy page, previous/next object: the preview of the object (styles.css 7804-7825). */
 @media (min-width: 768px) {
-  #archive #object-view.view-objects .featured-object-controls a.carousel-control:focus-visible .object-thumb {
+  #archive #object-view.view-objects .featured-object-controls a.carousel-control:focus-visible:not(:where([data-a11y-pointer-focus])) .object-thumb {
     opacity: 0.9;
     filter: alpha(opacity=90);
     filter: grayscale(0);
   }
 }
-#archive #object-view.view-objects .featured-object-controls a.carousel-control:focus-visible .object-text {
+#archive #object-view.view-objects .featured-object-controls a.carousel-control:focus-visible:not(:where([data-a11y-pointer-focus])) .object-text {
   opacity: 0.9;
   filter: alpha(opacity=90);
 }
-#archive #object-view.view-objects .featured-object-controls a.carousel-control:focus-visible .chevron {
+#archive #object-view.view-objects .featured-object-controls a.carousel-control:focus-visible:not(:where([data-a11y-pointer-focus])) .chevron {
   opacity: 1;
   filter: alpha(opacity=100);
 }
 @media (min-width: 768px) {
-  #archive #object-view.view-objects .featured-object-controls a.carousel-control:focus-visible .chevron {
+  #archive #object-view.view-objects .featured-object-controls a.carousel-control:focus-visible:not(:where([data-a11y-pointer-focus])) .chevron {
     opacity: 0;
     filter: alpha(opacity=0);
   }
@@ -138,26 +144,26 @@ nav.navbar ul.dropdown-menu > div :focus-visible:not(#a11y-x):not(:where(input:n
 
 /* Thumbnails (handprint blocks): the hover border. On hover it is
    2px solid black (override.css 961, which overrides styles.css 7251). */
-.handprint-block a:focus-visible {
+.handprint-block a:focus-visible:not(:where([data-a11y-pointer-focus])) {
   color: #137baa;
   text-decoration: none;
 }
-.handprint-block a:focus-visible span.object-img {
+.handprint-block a:focus-visible:not(:where([data-a11y-pointer-focus])) span.object-img {
   border: 2px solid black;
 }
-.selected.handprint-block a:focus-visible span.object-img {
+.selected.handprint-block a:focus-visible:not(:where([data-a11y-pointer-focus])) span.object-img {
   border-color: #333;
   overflow: hidden;
 }
-#objects-from-same-matrix .handprint-block:has(a:focus-visible) span.object-img {
+#objects-from-same-matrix .handprint-block:has(a:focus-visible:not(:where([data-a11y-pointer-focus]))) span.object-img {
   border: 2px solid black;
 }
-#search .handprint-block-small a:focus-visible span.object-img {
+#search .handprint-block-small a:focus-visible:not(:where([data-a11y-pointer-focus])) span.object-img {
   border-color: #168bc1;
 }
 
 /* Search results: the matching text of a thumbnail (override.css 131). */
-.handprint-block a:focus-visible span.textmatchstrings {
+.handprint-block a:focus-visible:not(:where([data-a11y-pointer-focus])) span.textmatchstrings {
   background-color: #1d1d1d;
   color: #e6e6e6;
   border: none;
@@ -173,7 +179,7 @@ nav.navbar ul.dropdown-menu > div :focus-visible:not(#a11y-x):not(:where(input:n
 }
 
 /* Objects from the Same Matrix: the compare corner (override.css 1142, 1163). */
-.select-for-compare-wrapper:has(:focus-visible) span.selected {
+.select-for-compare-wrapper:has(:focus-visible:not(:where([data-a11y-pointer-focus]))) span.selected {
   display: block;
   width: 68px;
   height: 68px;
@@ -182,7 +188,7 @@ nav.navbar ul.dropdown-menu > div :focus-visible:not(#a11y-x):not(:where(input:n
   top: 2px;
   border: 2px solid red;
 }
-.select-for-compare-wrapper:has(:focus-visible) span.selected span.icon {
+.select-for-compare-wrapper:has(:focus-visible:not(:where([data-a11y-pointer-focus]))) span.selected span.icon {
   background: transparent url("../img/global/selected-object-icon.png") no-repeat 0 0;
   display: block;
   width: 68px;
@@ -193,27 +199,27 @@ nav.navbar ul.dropdown-menu > div :focus-visible:not(#a11y-x):not(:where(input:n
 }
 
 /* Copy page tabs (styles.css 8020-8028). */
-#archive-tabs ul.nav-tabs.objects > li > a:focus-visible {
+#archive-tabs ul.nav-tabs.objects > li > a:focus-visible:not(:where([data-a11y-pointer-focus])) {
   color: #555;
   background-color: #ddd;
 }
 @media (min-width: 992px) {
-  #archive-tabs ul.nav-tabs.objects > li > a:focus-visible {
+  #archive-tabs ul.nav-tabs.objects > li > a:focus-visible:not(:where([data-a11y-pointer-focus])) {
     border-top-color: #dadada;
   }
 }
 
 /* Home page: the caption of an image (styles.css 8623). */
-#home.container-fluid.main .row div[class^="col-"] span.object-container:has(:focus-visible) .object-description {
+#home.container-fluid.main .row div[class^="col-"] span.object-container:has(:focus-visible:not(:where([data-a11y-pointer-focus]))) .object-description {
   opacity: 1;
   filter: alpha(opacity=100);
 }
 
 /* Footnotes in exhibitions and articles (override.css 667-675). */
-a.footnote:focus-visible {
+a.footnote:focus-visible:not(:where([data-a11y-pointer-focus])) {
   overflow: visible;
 }
-a.footnote:focus-visible span {
+a.footnote:focus-visible:not(:where([data-a11y-pointer-focus])) span {
   color: #111;
   position: absolute;
   top: 1.25em;
