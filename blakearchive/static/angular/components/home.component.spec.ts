@@ -1,5 +1,5 @@
 import { Subject, of, throwError } from 'rxjs';
-import { HomeComponent, assignColumns, worksInColumn } from './home.component';
+import { DRIFT_EASING, DRIFT_SPEEDS, HomeComponent, assignColumns, timeOnDriftCurve, worksInColumn } from './home.component';
 
 describe('home page columns', () => {
   const work = (bad_id: string, title = bad_id) => ({ bad_id, title });
@@ -37,12 +37,14 @@ describe('home page columns', () => {
 describe('HomeComponent', () => {
   let events: Subject<any>;
   let appState: any;
+  let host: HTMLElement;
 
   const create = (featured: any) => {
     events = new Subject<any>();
     appState = { updateState: jest.fn(), on: jest.fn().mockReturnValue(events) };
     const bds: any = { getFeaturedWorks: jest.fn().mockReturnValue(featured), setSelectedWork: jest.fn() };
-    const component = new HomeComponent(bds, appState);
+    host = document.createElement('div');
+    const component = new HomeComponent(bds, appState, { nativeElement: host } as any);
     component.ngOnInit();
     return { component, bds };
   };
@@ -85,5 +87,161 @@ describe('HomeComponent', () => {
     component.ngOnDestroy();
     events.next({ offset: 100 });
     expect(component.columns['1'].topOffset).toBe('-90px');
+  });
+
+  describe('the columns moving by themselves', () => {
+    const realMatchMedia = window.matchMedia;
+    let animations: any[];
+
+    // Six columns in a window 600 px tall; each column is 1400 px tall and starts 90 px above it.
+    const layOut = (columnHeight = 1400, columnTop = -40) => {
+      host.innerHTML = '<div id="home">' + '<div class="scrolling"></div>'.repeat(6) + '</div>';
+      const home = host.querySelector('#home') as any;
+      home.getBoundingClientRect = () => ({ top: 50, bottom: 650 });
+      animations = [];
+      host.querySelectorAll('.scrolling').forEach((column: any) => {
+        column.getBoundingClientRect = () => ({ top: columnTop, bottom: columnTop + columnHeight });
+        column.animate = jest.fn((keyframes: any, options: any) => {
+          const animation = { keyframes, options, currentTime: 0, pause: jest.fn(), play: jest.fn(), cancel: jest.fn() };
+          animations.push(animation);
+          return animation;
+        });
+      });
+      home.animate = jest.fn();
+    };
+
+    const settleImages = (component: HomeComponent) => {
+      const shown = component.columnKeys.reduce((n, key) => n + (component.worksByColumn[key] || []).length, 0);
+      for (let i = 0; i < shown; i++) {
+        component.imageSettled();
+      }
+    };
+
+    const works = () => of(['a', 'b', 'c', 'd'].map(bad_id => ({ bad_id, title: bad_id })));
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+      (window as any).matchMedia = (query: string) => ({ matches: false, media: query });
+      (window as any).innerWidth = 1400;
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+      (window as any).matchMedia = realMatchMedia;
+    });
+
+    it('starts once the images are in, each column between its first and its last image in full view', () => {
+      const { component } = create(works());
+      layOut();
+
+      expect(component.moving).toBe(false);
+      settleImages(component);
+
+      expect(component.moving).toBe(true);
+      expect(animations.length).toBe(6);
+      // 90 px down brings the top edge into the window, 710 px up the bottom edge.
+      expect(animations[0].keyframes).toEqual([{ transform: 'translateY(90px)' }, { transform: 'translateY(-710px)' }]);
+      expect(animations[0].options).toEqual({ duration: 800 / DRIFT_SPEEDS[0] * 1000, iterations: Infinity, direction: 'alternate', easing: DRIFT_EASING });
+      expect(animations[1].options.duration).toBe(800 / DRIFT_SPEEDS[1] * 1000);
+      // It begins where the column stands (90 of the 800 px on its way), not at an end.
+      expect(animations[0].currentTime).toBeCloseTo(animations[0].options.duration * timeOnDriftCurve(90 / 800), 6);
+      expect(animations[0].currentTime).toBeGreaterThan(0);
+    });
+
+    it('starts anyway when an image never arrives', () => {
+      const { component } = create(works());
+      layOut();
+
+      jest.advanceTimersByTime(6000);
+
+      expect(component.moving).toBe(true);
+    });
+
+    it('stops while the pointer or the focus is on the images, and with the Pause button', () => {
+      const { component } = create(works());
+      layOut();
+      settleImages(component);
+
+      component.hold(true);
+      expect(animations[0].pause).toHaveBeenCalledTimes(1);
+      component.hold(false);
+      expect(animations[0].play).toHaveBeenCalledTimes(1);
+
+      component.togglePause();
+      expect(component.paused).toBe(true);
+      expect(animations[5].pause).toHaveBeenCalledTimes(2);
+      // Leaving the images does not start them again while Pause is on.
+      component.hold(true);
+      component.hold(false);
+      expect(animations[5].play).toHaveBeenCalledTimes(1);
+
+      component.togglePause();
+      expect(animations[5].play).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not start for a visitor who asked for reduced motion', () => {
+      (window as any).matchMedia = (query: string) => ({ matches: /reduce/.test(query), media: query });
+      const { component } = create(works());
+      layOut();
+      settleImages(component);
+
+      expect(component.moving).toBe(false);
+      expect(animations.length).toBe(0);
+    });
+
+    it('does not start where the columns are stacked, or where nothing is hidden', () => {
+      (window as any).innerWidth = 600;
+      let made = create(works());
+      layOut();
+      settleImages(made.component);
+      expect(made.component.moving).toBe(false);
+
+      (window as any).innerWidth = 1400;
+      made = create(works());
+      // Columns that lie wholly inside the window.
+      layOut(500, 60);
+      settleImages(made.component);
+      expect(made.component.moving).toBe(false);
+      expect(animations.length).toBe(0);
+    });
+
+    it('is worked out again when the window changes size, and ends with the page', () => {
+      const { component } = create(works());
+      layOut();
+      settleImages(component);
+      const first = animations.slice();
+
+      events.next({ height: 700, width: 1200 });
+
+      expect(first[0].cancel).toHaveBeenCalled();
+      expect(animations.length).toBe(12);
+
+      const second = animations.slice(6);
+      expect(second[0].cancel).not.toHaveBeenCalled();
+      component.ngOnDestroy();
+      expect(second[0].cancel).toHaveBeenCalled();
+    });
+  });
+});
+
+describe('timeOnDriftCurve', () => {
+  it('gives the time at which a column has covered a share of its way', () => {
+    expect(timeOnDriftCurve(0)).toBeCloseTo(0, 6);
+    expect(timeOnDriftCurve(0.5)).toBeCloseTo(0.5, 6);
+    expect(timeOnDriftCurve(1)).toBeCloseTo(1, 6);
+    // Slow at the start: a tenth of the way takes more than a tenth of the time.
+    expect(timeOnDriftCurve(0.1)).toBeGreaterThan(0.1);
+    expect(timeOnDriftCurve(0.9)).toBeLessThan(0.9);
+    expect(timeOnDriftCurve(-1)).toBeCloseTo(0, 6);
+    expect(timeOnDriftCurve(2)).toBeCloseTo(1, 6);
+  });
+
+  it('rises steadily', () => {
+    let last = -1;
+    for (let p = 0; p <= 1.0001; p += 0.05) {
+      const t = timeOnDriftCurve(p);
+      expect(t).toBeGreaterThan(last);
+      last = t;
+    }
   });
 });
