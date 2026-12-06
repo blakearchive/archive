@@ -13,6 +13,7 @@ import { InfoTrayComponent } from './info-tray.component';
 import { CopyTabsComponent } from './copy-tabs.component';
 import { ObjectComparisonComponent } from './object-comparison.component';
 import { ReadingModeComponent } from './reading-mode.component';
+import { FocusRestoreService } from '../a11y/focus-restore.service';
 
 /**
  * A copy's page (/copy/:copyId?descId=...): one object of the copy at a time in
@@ -76,7 +77,8 @@ export class CopyComponent implements OnInit, AfterViewChecked, OnDestroy {
     public cof: CompareObjectsService,
     private imageManipulation: ImageManipulationService,
     private appState: ApplicationStateService,
-    private host: ElementRef<HTMLElement>
+    private host: ElementRef<HTMLElement>,
+    private focusRestore: FocusRestoreService
   ) {
     this.state = this.appState.getCurrentState();
   }
@@ -210,6 +212,14 @@ export class CopyComponent implements OnInit, AfterViewChecked, OnDestroy {
     // AngularJS made a new page for every copy the address led to: the tray
     // closed with all its panels, the tools shown, no tooltip left open.
     // Angular keeps this component, so its content is replaced instead.
+    // Keyboard focus in the replaced content would be lost: what had it is
+    // noted (data-a11y-key) and focused again once the new copy is shown,
+    // else the image link (only when focus is lost and after a key).
+    // Only when focus was in the content being replaced: never on the first
+    // arrival (focus is then on <body> and must stay there).
+    const active = document.activeElement;
+    const hadFocus = !!active && active !== document.body && this.host.nativeElement.contains(active);
+    const focusKey = hadFocus ? this.focusRestore.keyOfFocused() : null;
     this.pageKey++;
     this.trayOpen = false;
     this.showTools = true;
@@ -237,6 +247,10 @@ export class CopyComponent implements OnInit, AfterViewChecked, OnDestroy {
           view: { mode: 'object', scope: 'image' },
           doneSettingCopy: true
         });
+        if (hadFocus) {
+          this.focusRestore.restoreByKey(focusKey, () =>
+            document.querySelector<HTMLElement>('#object-view a.object-img-container'));
+        }
       },
       error: error => {
         // Avoid a blank screen when copyId doesn't correspond to any known copy

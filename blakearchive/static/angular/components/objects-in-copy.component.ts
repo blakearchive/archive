@@ -5,6 +5,7 @@ import { BlakeDataService } from '../services/blake-data.service';
 import { CompareObjectsService } from '../services/compare-objects.service';
 import { ScrollToTopDirective } from '../directives/scroll-to-top.directive';
 import { HandprintBlockComponent } from './handprint-block.component';
+import { FocusRestoreService } from '../a11y/focus-restore.service';
 
 /**
  * The first tab of a copy page, "Objects in Copy" (or "in Group", "in
@@ -33,7 +34,7 @@ import { HandprintBlockComponent } from './handprint-block.component';
             <ng-container *ngIf="copy.bad_id == 'letters' || copy.bad_id == 'shakespearewc'">
               <div *ngFor="let obj of objectsInGroup(); trackBy: trackByIndex" class="col-sm-6 col-md-3">
                 <handprint-block scrollToTop
-                                 (action)="changeObject(obj)"
+                                 (action)="changeObject(obj)" [current]="isCurrent(obj)" [keyId]="'object-' + obj.desc_id"
                                  image="{{ obj.dbi }}.100.jpg"
                                  footer="{{ obj.title }}<br>{{ obj.full_object_id }}">
                 </handprint-block>
@@ -45,35 +46,35 @@ import { HandprintBlockComponent } from './handprint-block.component';
               <div *ngFor="let obj of objectsNotSupplemental(); trackBy: trackByIndex" class="col-sm-6 col-md-3">
                     <span *ngIf="work.probable == 'printing'">
                         <handprint-block scrollToTop *ngIf="!obj.title"
-                                         (action)="changeObject(obj)"
+                                         (action)="changeObject(obj)" [current]="isCurrent(obj)" [keyId]="'object-' + obj.desc_id"
                                          image="{{ obj.dbi }}.100.jpg"
                                          footer="{{ obj.full_object_id }}">
                         </handprint-block>
                         <handprint-block scrollToTop *ngIf="obj.title && !work.virtual"
-                                         (action)="changeObject(obj)"
+                                         (action)="changeObject(obj)" [current]="isCurrent(obj)" [keyId]="'object-' + obj.desc_id"
                                          image="{{ obj.dbi }}.100.jpg"
                                          footer="{{ obj.title }}<br>{{ obj.full_object_id }}">
                         </handprint-block>
                         <handprint-block scrollToTop *ngIf="obj.title && work.virtual"
-                                         (action)="changeObject(obj)"
+                                         (action)="changeObject(obj)" [current]="isCurrent(obj)" [keyId]="'object-' + obj.desc_id"
                                          image="{{ obj.dbi }}.100.jpg"
                                          footer="{{ obj.title }}<br>{{ obj.full_object_id }}">
                         </handprint-block>
                     </span>
                     <span *ngIf="work.probable != 'printing'">
                         <handprint-block scrollToTop *ngIf="!obj.title"
-                                         (action)="changeObject(obj)"
+                                         (action)="changeObject(obj)" [current]="isCurrent(obj)" [keyId]="'object-' + obj.desc_id"
                                          image="{{ obj.dbi }}.100.jpg"
                                          footer="{{ obj.full_object_id }}">
                         </handprint-block>
                         <handprint-block scrollToTop *ngIf="obj.title && !work.virtual"
-                                         (action)="changeObject(obj)"
+                                         (action)="changeObject(obj)" [current]="isCurrent(obj)" [keyId]="'object-' + obj.desc_id"
                                          image="{{ obj.dbi }}.100.jpg"
                                          footer="{{ obj.title }}<br>{{ obj.full_object_id }}">
                         </handprint-block>
                         <!-- An object of a virtual group: with its date and collection -->
                         <handprint-block scrollToTop *ngIf="obj.title && work.virtual"
-                                         (action)="changeObject(obj)"
+                                         (action)="changeObject(obj)" [current]="isCurrent(obj)" [keyId]="'object-' + obj.desc_id"
                                          image="{{ obj.dbi }}.100.jpg"
                                          footer="{{ obj.title }}<br>{{ obj.full_object_id }}, {{ obj.source?.objdescid?.compdate?.['#text'] }}, {{ obj.source?.repository?.institution?.['#text'] }}">
                         </handprint-block>
@@ -88,8 +89,14 @@ export class ObjectsInCopyTabComponent {
   constructor(
     private bds: BlakeDataService,
     private cof: CompareObjectsService,
-    private appState: ApplicationStateService
+    private appState: ApplicationStateService,
+    private focusRestore: FocusRestoreService
   ) {}
+
+  /** The thumbnail of the object shown in the viewer (aria-current). */
+  isCurrent(obj: any): boolean {
+    return !!obj && !!this.bds.object && obj.desc_id === this.bds.object.desc_id;
+  }
 
   get work(): any { return this.bds.work || {}; }
   get copy(): any { return this.bds.copy || {}; }
@@ -111,7 +118,13 @@ export class ObjectsInCopyTabComponent {
     return (this.bds.copyObjects || []).filter((obj: any) => obj.supplemental == null);
   }
 
-  /** Shows the clicked object; if the page was comparing objects, the comparison ends. */
+  /**
+   * Shows the clicked object; if the page was comparing objects, the comparison ends.
+   *
+   * Chosen with the keyboard, focus goes to the image link at the top (S8):
+   * the page scrolls up to the viewer (scrollToTop), and focus left on the
+   * thumbnail would be out of sight. Not after a mouse click.
+   */
   changeObject(object: any): void {
     if (this.appState.getCurrentState().view.mode == 'compare') {
       this.cof.resetComparisonObjects();
@@ -119,6 +132,11 @@ export class ObjectsInCopyTabComponent {
     }
 
     this.bds.changeObject(object);
+
+    if (this.focusRestore.keyboardInitiated()) {
+      this.focusRestore.afterRender(() =>
+        this.focusRestore.focus(document.querySelector<HTMLElement>('#object-view a.object-img-container'), { preventScroll: true }));
+    }
   }
 
   getCopyOrGroup(): string | undefined {

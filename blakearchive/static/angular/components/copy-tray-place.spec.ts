@@ -57,6 +57,38 @@ describe('CopyComponent: place of the information tray (D7)', () => {
     expect(document.activeElement).toBe(toggle);
   });
 
+  describe('arriving at another copy (B12: focus across the rebuild)', () => {
+    function arriving(focusInside: boolean) {
+      const { copy } = page();
+      const { of } = require('rxjs');
+      copy.copyId = 'thel.c';
+      copy.appState = { updateState: jest.fn() };
+      copy.cof = { resetComparisonObjects: jest.fn() };
+      copy.bds = { setSelectedCopy: jest.fn(() => of(undefined)) };
+      copy.focusRestore = { keyOfFocused: jest.fn(() => 'object-thel.b.illbk.02'), restoreByKey: jest.fn() };
+      copy.pageKey = 1;
+      if (focusInside) {
+        (host.querySelector('.tray-toggle') as HTMLElement).focus();
+      } else {
+        (document.activeElement as HTMLElement | null)?.blur?.();
+      }
+      copy.arrive('thel.c', undefined);
+      return copy;
+    }
+
+    it('focus was in the page: it is restored by key once the copy is shown, else the image link', () => {
+      const copy = arriving(true);
+      expect(copy.pageKey).toBe(2);
+      expect(copy.focusRestore.restoreByKey).toHaveBeenCalledTimes(1);
+      expect(copy.focusRestore.restoreByKey.mock.calls[0][0]).toBe('object-thel.b.illbk.02');
+    });
+
+    it('first arrival (focus on <body>): focus is not moved', () => {
+      const copy = arriving(false);
+      expect(copy.focusRestore.restoreByKey).not.toHaveBeenCalled();
+    });
+  });
+
   it('does nothing without a tray (Reading Mode)', () => {
     const { copy, tray, container } = page();
     tray.remove();
