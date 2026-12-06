@@ -12,6 +12,7 @@ import { TextTranscriptionComponent } from './text-transcription.component';
 import { IllustrationDescriptionComponent } from './illustration-description.component';
 import { EditorNotesComponent } from './editor-notes.component';
 import { PressableDirective } from '../a11y/pressable.directive';
+import { isVirtualPress } from '../a11y/input-modality';
 import { ScrollRegionDirective } from '../directives/scroll-region.directive';
 
 /**
@@ -180,8 +181,8 @@ export class AccordionElementDirective {}
     <h4 class="panel-title">
       <a href="" class="accordion-toggle" (click)="toggleOpen('text', $event)" id="a11y-tray-heading-text" role="button" a11yPressable aria-label="Diplomatic Transcription" [attr.aria-expanded]="!!open.text" aria-controls="a11y-tray-panel-text">
                         Diplomatic Transcription
-                        <a show-me="text" [object]="bds.object" copy-bad="{{bds.copy?.bad_id}}" class="new-window" title="New Window" a11yPressable aria-label="Diplomatic Transcription in a new window">New Window</a>
                     </a>
+      <a show-me="text" [object]="bds.object" copy-bad="{{bds.copy?.bad_id}}" class="new-window" title="New Window" a11yPressable a11yPressableRole="link" aria-label="Diplomatic Transcription in a New Window" (mousedown)="focusHeadingOnPress('text', $event)" (click)="toggleOpen('text', $event)">New Window</a>
     </h4>
   </div>
   <div class="panel-collapse" [collapse]="!open.text" id="a11y-tray-panel-text" role="region" aria-labelledby="a11y-tray-heading-text">
@@ -199,8 +200,8 @@ export class AccordionElementDirective {}
     <h4 class="panel-title">
       <a href="" class="accordion-toggle" (click)="toggleOpen('desc', $event)" id="a11y-tray-heading-desc" role="button" a11yPressable aria-label="Illustration Description" [attr.aria-expanded]="!!open.desc" aria-controls="a11y-tray-panel-desc">
                       Illustration Description
-                      <a show-me="desc" [object]="bds.object" copy-bad="{{bds.copy?.bad_id}}" class="new-window" title="New Window" a11yPressable aria-label="Illustration Description in a new window">New Window</a>
                   </a>
+      <a show-me="desc" [object]="bds.object" copy-bad="{{bds.copy?.bad_id}}" class="new-window" title="New Window" a11yPressable a11yPressableRole="link" aria-label="Illustration Description in a New Window" (mousedown)="focusHeadingOnPress('desc', $event)" (click)="toggleOpen('desc', $event)">New Window</a>
     </h4>
   </div>
   <div class="panel-collapse" [collapse]="!open.desc" id="a11y-tray-panel-desc" role="region" aria-labelledby="a11y-tray-heading-desc">
@@ -219,8 +220,8 @@ export class AccordionElementDirective {}
     <h4 class="panel-title">
       <a href="" class="accordion-toggle" (click)="toggleOpen('notes', $event)" id="a11y-tray-heading-notes" role="button" a11yPressable aria-label="Editors’ Notes" [attr.aria-expanded]="!!open.notes" aria-controls="a11y-tray-panel-notes">
                       Editors’ Notes
-                      <a show-me="note" [object]="bds.object" copy-bad="{{bds.copy?.bad_id}}" class="new-window" title="New Window" a11yPressable aria-label="Editors’ Notes in a new window">New Window</a>
                   </a>
+      <a show-me="note" [object]="bds.object" copy-bad="{{bds.copy?.bad_id}}" class="new-window" title="New Window" a11yPressable a11yPressableRole="link" aria-label="Editors’ Notes in a New Window" (mousedown)="focusHeadingOnPress('notes', $event)" (click)="toggleOpen('notes', $event)">New Window</a>
     </h4>
   </div>
   <div class="panel-collapse" [collapse]="!open.notes" id="a11y-tray-panel-notes" role="region" aria-labelledby="a11y-tray-heading-notes">
@@ -278,7 +279,8 @@ export class InfoTrayComponent implements OnInit, OnDestroy {
   constructor(
     public bds: BlakeDataService,
     private appState: ApplicationStateService,
-    private windowSize: WindowSizeService
+    private windowSize: WindowSizeService,
+    private host: ElementRef<HTMLElement>
   ) {
     this.resize();
   }
@@ -333,9 +335,10 @@ export class InfoTrayComponent implements OnInit, OnDestroy {
 
   /**
    * Opens a panel, closing whichever was open, or closes it if it is the open
-   * one. The heading is a link with nowhere to go; the "New Window" link
-   * inside it opens its window and, as on the AngularJS site, toggles the
-   * panel as well.
+   * one. The heading is a link with nowhere to go. The "New Window" link next
+   * to it (decision D20: it was inside the heading's link, a link inside a
+   * link) opens its window and, as on the AngularJS site where its click
+   * reached the heading's link, toggles the panel as well.
    */
   toggleOpen(panel: string, event: Event): void {
     event.preventDefault();
@@ -345,5 +348,25 @@ export class InfoTrayComponent implements OnInit, OnDestroy {
       Object.keys(this.open).forEach(other => (this.open[other] = false));
     }
     this.open[panel] = isOpen;
+  }
+
+  /**
+   * A mouse, touch or pen press on a "New Window" link focuses the heading's
+   * link next to it, as it did while the "New Window" link was inside it: the
+   * browser gave focus to the nearest focusable element around the press,
+   * the heading's link (the "New Window" link itself was not focusable). Now
+   * outside it, a press would otherwise leave focus on nothing (<body>).
+   * Not for presses made by assistive technologies (they count as keys).
+   */
+  focusHeadingOnPress(panel: string, event: MouseEvent): void {
+    if (event.button !== 0 || isVirtualPress(event)) {
+      return;
+    }
+    const heading = this.host.nativeElement.querySelector<HTMLElement>('#a11y-tray-heading-' + panel);
+    if (!heading) {
+      return;
+    }
+    event.preventDefault();
+    heading.focus({ preventScroll: true });
   }
 }

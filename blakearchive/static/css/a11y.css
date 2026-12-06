@@ -4,8 +4,9 @@
  * user: every rule there depends on :focus-visible (which a mouse click on a
  * link or a button does not give), on a class or attribute that only the
  * accessibility code sets, or on a state only the keyboard reaches. Section 6
- * is a visible change the site's owner allowed (D19, below 768px only).
- * Remove the <link> line to undo all of it; the old stylesheets are unchanged.
+ * is a visible change the site's owner allowed (D19, below 768px only);
+ * section 7 keeps the old look where markup was changed (D20). Remove the
+ * <link> line to undo all of it; the old stylesheets are unchanged.
  *
  * Every :focus-visible below is followed by :not(:where([data-a11y-pointer-focus])):
  * Chrome lets :focus-visible match an element focused by a mouse click as soon
@@ -216,6 +217,13 @@ nav.navbar ul.dropdown-menu > div :focus-visible:not(:where([data-a11y-pointer-f
   filter: alpha(opacity=100);
 }
 
+/* Copy page, information tray: a section's "New Window" link (styles.css 7157-7182: drawn at opacity 0.3, 1 on
+   hover); at 0.3 its focus ring would be drawn at 0.3 too (D20). */
+#archive #object-detail-tray .panel-heading .panel-title > a.new-window:focus-visible:not(:where([data-a11y-pointer-focus])) {
+  opacity: 1;
+  filter: alpha(opacity=100);
+}
+
 /* Footnotes in exhibitions and articles (override.css 667-675). */
 a.footnote:focus-visible:not(:where([data-a11y-pointer-focus])) {
   overflow: visible;
@@ -300,4 +308,23 @@ nav.navbar.menu-closed ul.navbar-nav {
   #archive .tray-open #object-detail-tray {
     margin-top: 140px;
   }
+}
+
+/* ---------------------------------------------------------------------------
+ * 7. Decision D20: the information tray's "New Window" links were inside the
+ *    section headings' links (a link inside a link); they now stand next to
+ *    them in the same h4.panel-title. Every rule of styles.css and
+ *    override.css that drew them still matches (they select ".panel-title a",
+ *    ".panel-heading a", "a.new-window", and the link is placed absolutely in
+ *    the h4, as before). What the nesting gave and the stylesheets did not:
+ *    - the pointer: the link has no href and inherited the heading link's
+ *      cursor (pointer);
+ *    - hovering the link was hovering the heading link too, which underlines
+ *      the heading's text (styles.css 7502).
+ * ------------------------------------------------------------------------- */
+#archive #object-detail-tray .panel-group .panel.panel-default > .panel-heading .panel-title > a.new-window {
+  cursor: pointer;
+}
+#archive #object-detail-tray .panel-group .panel.panel-default > .panel-heading .panel-title:has(> a.new-window:hover) > a.accordion-toggle {
+  text-decoration: underline !important;
 }

@@ -112,26 +112,80 @@ describe('InfoTrayComponent (keyboard and screen readers)', () => {
     expect(text.getAttribute('aria-expanded')).toBe('false');
   });
 
-  it('the New Window links are Tab stops named by what they open, still inside their heading', () => {
+  // D20: the New Window links stand next to the heading's link, in the same h4 (no link inside a link).
+  it('each New Window link is a link of its own after its heading\'s button, in the same h4, named by what it opens', () => {
     render();
     const links = Array.from<HTMLElement>(document.querySelectorAll('#object-detail-tray a.new-window'));
     expect(links.map(a => a.getAttribute('aria-label'))).toEqual([
-      'Diplomatic Transcription in a new window', 'Illustration Description in a new window', 'Editors’ Notes in a new window'
+      'Diplomatic Transcription in a New Window', 'Illustration Description in a New Window', 'Editors’ Notes in a New Window'
     ]);
     for (const a of links) {
+      // The visible text (drawn as an icon) stays, and is part of the name.
+      expect(a.textContent).toBe('New Window');
+      expect(a.getAttribute('aria-label')).toContain('New Window');
+      expect(a.getAttribute('title')).toBe('New Window');
       expect(a.getAttribute('tabindex')).toBe('0');
-      expect(a.getAttribute('role')).toBe('button');
-      expect(a.parentElement!.classList.contains('accordion-toggle')).toBe(true);
+      expect(a.getAttribute('role')).toBe('link');
+      expect(a.closest('a.accordion-toggle')).toBeNull();
+      expect(a.parentElement!.tagName).toBe('H4');
+      expect(a.parentElement!.classList.contains('panel-title')).toBe(true);
+      const toggle = a.previousElementSibling as HTMLElement;
+      expect(toggle.classList.contains('accordion-toggle')).toBe(true);
+      expect(toggle.getAttribute('role')).toBe('button');
+      expect(toggle.querySelector('a')).toBeNull();
+      expect(toggle.textContent!.trim()).toBe(toggle.getAttribute('aria-label'));
     }
+    // Tab order: each heading's button, then its link.
+    const order = Array.from<HTMLElement>(document.querySelectorAll('#object-detail-tray .panel-title > a')).map(a => a.id || a.getAttribute('show-me'));
+    expect(order).toEqual(['a11y-tray-heading-text', 'text', 'a11y-tray-heading-desc', 'desc', 'a11y-tray-heading-notes', 'note']);
   });
 
   it('Enter on a New Window link opens its window and, as a click does, toggles its section', () => {
     const { fixture, $ } = render();
     const open = jest.spyOn(window, 'open').mockImplementation(() => null);
-    key($('#a11y-tray-heading-text a.new-window'), 'keydown', 'Enter');
+    const link = $('#textual-transcription a.new-window');
+    link.focus();
+    key(link, 'keydown', 'Enter');
     fixture.detectChanges();
+    expect(open).toHaveBeenCalledTimes(1);
     expect(open).toHaveBeenCalledWith('/new-window/text/thel.b?descId=thel.b.illbk.02', '_blank', 'width=800, height=600');
     expect($('#a11y-tray-heading-text').getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(link);
     open.mockRestore();
+  });
+
+  it('a click on a New Window link opens its window once and toggles its section once (as on the old site)', () => {
+    const { fixture, $ } = render();
+    const open = jest.spyOn(window, 'open').mockImplementation(() => null);
+    $('#illustration-description a.new-window').click();
+    fixture.detectChanges();
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(open).toHaveBeenCalledWith('/new-window/desc/thel.b?descId=thel.b.illbk.02', '_blank', 'width=800, height=600');
+    expect($('#a11y-tray-heading-desc').getAttribute('aria-expanded')).toBe('true');
+    $('#illustration-description a.new-window').click();
+    fixture.detectChanges();
+    expect(open).toHaveBeenCalledTimes(2);
+    expect($('#a11y-tray-heading-desc').getAttribute('aria-expanded')).toBe('false');
+    // A click on the heading toggles only.
+    $('#a11y-tray-heading-notes').click();
+    fixture.detectChanges();
+    expect(open).toHaveBeenCalledTimes(2);
+    expect($('#a11y-tray-heading-notes').getAttribute('aria-expanded')).toBe('true');
+    open.mockRestore();
+  });
+
+  it('a mouse press on a New Window link focuses its heading\'s button, as the press did while the link was inside it', () => {
+    const { $ } = render();
+    const link = $('#editors-notes a.new-window');
+    const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0, detail: 1 });
+    link.dispatchEvent(down);
+    expect(down.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe($('#a11y-tray-heading-notes'));
+    // Not for the other buttons.
+    ($('#a11y-tray-heading-notes') as HTMLElement).blur();
+    const middle = new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 1, detail: 1 });
+    link.dispatchEvent(middle);
+    expect(middle.defaultPrevented).toBe(false);
+    expect(document.activeElement).not.toBe($('#a11y-tray-heading-notes'));
   });
 });
