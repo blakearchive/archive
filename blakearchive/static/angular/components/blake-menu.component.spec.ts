@@ -136,6 +136,27 @@ describe('BlakeMenuComponent for the keyboard', () => {
     expect(key($('button.collapse-archive'), 'Tab').defaultPrevented).toBe(false);
   });
 
+  it('Escape on the button or a heading closes the menu and puts focus on the button; not while a sub-menu is open', () => {
+    const { fixture, $, appState } = withMenu();
+    const toggle = $('button.collapse-archive');
+    $('#h1').parentElement!.classList.add('open');
+    $('#h1').focus();
+    key($('#h1'), 'Escape');
+    expect(appState.setWorksNavState).not.toHaveBeenCalled();
+    $('#h1').parentElement!.classList.remove('open');
+    key($('#h1'), 'Escape');
+    fixture.detectChanges();
+    expect(appState.setWorksNavState).toHaveBeenCalledWith(false);
+    expect(document.activeElement).toBe(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('Escape elsewhere in the banner does not close the menu', () => {
+    const { $, appState } = withMenu();
+    key($('.lightbox a.lb-amount'), 'Escape');
+    expect(appState.setWorksNavState).not.toHaveBeenCalled();
+  });
+
   it('names the lightbox link with its count and says it opens a new window', () => {
     const { fixture, $ } = render();
     const link = $('a.lb-amount');

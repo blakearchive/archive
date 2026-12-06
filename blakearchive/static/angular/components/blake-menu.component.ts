@@ -146,7 +146,9 @@ export class BlakeMenuComponent implements OnInit, OnDestroy {
    * - Tab from its button goes to the first menu heading, and Shift+Tab from that heading back to the button. On
    *   a copy page the two links of the work title come between them in the DOM; the menu is drawn under the
    *   button and the title is not part of it. While the menu is open Tab passes the title links by; with the
-   *   menu closed Tab goes from the button to the title links, as before.
+   *   menu closed (Escape) Tab goes from the button to the title links, as before.
+   * - Escape on the button or in the menu closes it and leaves focus on the button. An open sub-menu is closed
+   *   first by its own Escape (DropdownDirective); the next Escape closes the Table of Contents.
    * Keys only: nothing changes for a mouse.
    */
   onBannerKeydown(event: KeyboardEvent): void {
@@ -170,6 +172,15 @@ export class BlakeMenuComponent implements OnInit, OnDestroy {
         items[0].focus();
       } else if (event.shiftKey && target === items[0]) {
         event.preventDefault();
+        button.focus();
+      }
+    } else if (event.key === 'Escape' || event.key === 'Esc') {
+      if ((target !== button && !menu.contains(target)) || menu.querySelector('[dropdown].open')) {
+        return;
+      }
+      event.preventDefault();
+      this.appState.setWorksNavState(false);
+      if (document.activeElement !== button) {
         button.focus();
       }
     }
