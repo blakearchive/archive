@@ -128,7 +128,7 @@ import { installInputModality, lastInputWasPointer } from './a11y/input-modality
             </div>
             
             <div class="col-sm-12 col-md-5 copyright" style="text-align: right">
-              <p>© Copyright 2024, The William Blake Archive<br></p>
+              <p>© Copyright 2027, The William Blake Archive<br></p>
               <p><a href="https://www.instagram.com/williamblakearchive" target="_blank" style="font-size:14px;color:rgb(98, 98, 98)"><img src="images/instagram.png" alt="" style="width:30px"> Follow us on Instagram</a></p>
             </div>
           </div>
