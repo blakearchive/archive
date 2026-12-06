@@ -14,6 +14,7 @@ import { MagnifyImageDirective } from '../directives/magnify-image.directive';
 import { TooltipDirective } from '../directives/tooltip.directive';
 import { animateScrollTop } from '../directives/scroll-to-top.directive';
 import { SlideBoxComponent } from './slide-box.component';
+import { OutOfTabOrderDirective } from '../a11y/out-of-tab-order.directive';
 import { DialogDirective } from '../a11y/dialog.directive';
 import { PressableDirective } from '../a11y/pressable.directive';
 import { FocusRestoreService } from '../a11y/focus-restore.service';
@@ -60,7 +61,8 @@ import {
     SlideBoxComponent,
     AnimateIfDirective,
     DialogDirective,
-    PressableDirective
+    PressableDirective,
+    OutOfTabOrderDirective
   ],
   template: `<div *ngIf="exId != 'illuminatingvala' && exId != 'fakeblakes' && exId != 'absorbedbythepoets'" id="archive" class="container-fluid archive-top">
   <div id="object-container" class="row" >
@@ -98,7 +100,7 @@ import {
 
                 <img *ngIf="i.dbi != ''" magnify-image src="/images/exhibits/{{exId}}/{{ i.dbi }}.jpg" id="{{ index+1 }}" [attr.alt]="imageName(i, index)">
                 <div class="reading-copy " style="width:min-content;width:-moz-min-content">
-                  <div id="reading-copy-item-{{index}}" style="width:10%" class="reading-copy-inner ">
+                  <div id="reading-copy-item-{{index}}" style="width:10%" class="reading-copy-inner " [a11yOutOfTabOrder]="galleryCovered">
                     <h2 *ngIf="i.title" style="margin-top:-10px; line-height:0px; color:rgba(233,188,71,1)"><span [innerHTML]="i.title | safeHtml"></span></h2>
 
                     <ng-container *ngTemplateOutlet="captionsOf; context: { $implicit: index }"></ng-container>
@@ -123,7 +125,7 @@ import {
       </div>
       <div id="thumbs" style="height:20%;display:relative;">
 
-              <app-slide-box class="exhibit-thumb-slide" style="" role="group" aria-label="Image thumbnails">
+              <app-slide-box class="exhibit-thumb-slide" style="" role="group" aria-label="Image thumbnails" [outOfTabOrder]="galleryCovered">
                 <ng-container *ngTemplateOutlet="thumbnails"></ng-container>
               </app-slide-box>
 
@@ -207,7 +209,7 @@ import {
       </div>
       <div id="thumbs" style="height:20%;display:relative;">
 
-              <app-slide-box class="exhibit-thumb-slide" style="" role="group" aria-label="Image thumbnails">
+              <app-slide-box class="exhibit-thumb-slide" style="" role="group" aria-label="Image thumbnails" [outOfTabOrder]="galleryCovered">
                 <ng-container *ngTemplateOutlet="thumbnails"></ng-container>
               </app-slide-box>
 
@@ -236,11 +238,11 @@ import {
       <div id="gallery" auto-height adjust="60" breakpoint="768"  class="container-fluid" [ngStyle]="{'margin-left':0}">
       <div style="text-align:center">
         <div style="margin-bottom:0" class="btn-group edit-object " role="group" aria-label="Gallery controls">
-        <button id="exhibition-info-button" [ngClass]="{ 'hover':state.activeapparatus=='galleriesonly' }" [attr.aria-expanded]="state.showArticle == true" [attr.aria-controls]="state.showArticle == true ? 'Overlay' : null" type="button" style="height:21px;line-height:0.6;border-top: none;border-top-left-radius: 0px;" class="btn btn-default " (click)="toggleArticle()">
+        <button id="exhibition-info-button" [ngClass]="{ 'hover':state.activeapparatus=='galleriesonly' }" [attr.aria-expanded]="state.showArticle == true" [attr.aria-controls]="state.showArticle == true ? 'Overlay' : null" [a11yOutOfTabOrder]="galleryCovered" type="button" style="height:21px;line-height:0.6;border-top: none;border-top-left-radius: 0px;" class="btn btn-default " (click)="toggleArticle()">
             <span class="gr-abbreviation " style="height:21px;font-size:13px; ">Exhibition Info</span>
             <span class="gr-title "></span>
         </button>
-        <button type="button" style="height:21px;line-height:0.6;border-top: none;border-top-right-radius: 0px;" class="btn btn-default " [ngClass]="{ 'hover':state.zoom==true, 'inactive':state.zoom==false}" [attr.aria-pressed]="state.zoom==true" (click)="zoom()" tooltip="Mouse over an image" tooltip-placement="top" tooltip-trigger="click">
+        <button type="button" style="height:21px;line-height:0.6;border-top: none;border-top-right-radius: 0px;" class="btn btn-default " [ngClass]="{ 'hover':state.zoom==true, 'inactive':state.zoom==false}" [attr.aria-pressed]="state.zoom==true" [a11yOutOfTabOrder]="galleryCovered" (click)="zoom()" tooltip="Mouse over an image" tooltip-placement="top" tooltip-trigger="click">
             <span class="gr-abbreviation " style="height:21px;font-size:13px; ">Magnify</span>
             <span class="gr-title "></span>
         </button>
@@ -250,7 +252,7 @@ import {
 
 
       <div style="height:80%; overflow-y:hidden; margin-bottom:0px; "
-        id="compare" class="scrollbar"  left-on-broadcast="viewSubMenu::readingMode">
+        id="compare" class="scrollbar"  left-on-broadcast="viewSubMenu::readingMode" [a11yOutOfTabOrder]="galleryCovered">
 
         <div class="featured-object" style="height:100%;">
 
@@ -272,7 +274,7 @@ import {
 
                 <img *ngIf="i.dbi != ''" magnify-image src="/images/exhibits/{{exId}}/{{ i.dbi }}.jpg" id="{{ index+1 }}" [attr.alt]="imageName(i, index)">
                 <div class="reading-copy " style="width:min-content;width:-moz-min-content">
-                  <div id="reading-copy-item-{{index}}" style="width:10%" class="reading-copy-inner ">
+                  <div id="reading-copy-item-{{index}}" style="width:10%" class="reading-copy-inner " [a11yOutOfTabOrder]="galleryCovered">
 
 
                     <ng-container *ngTemplateOutlet="captionsOf; context: { $implicit: index }"></ng-container>
@@ -297,7 +299,7 @@ import {
       </div>
       <div id="thumbs" style="height:18%;display:relative;">
 
-              <app-slide-box class="exhibit-thumb-slide" style="" role="group" aria-label="Image thumbnails">
+              <app-slide-box class="exhibit-thumb-slide" style="" role="group" aria-label="Image thumbnails" [outOfTabOrder]="galleryCovered">
                 <ng-container *ngTemplateOutlet="thumbnails"></ng-container>
               </app-slide-box>
 
@@ -333,7 +335,7 @@ import {
 <!-- The thumbnails strip: a thumbnail brings its image into view. -->
 <ng-template #thumbnails>
                 <span *ngFor="let i of images; let index = index">
-                <a href="" (click)="scrollTo(index+1)" [attr.aria-label]="'Show ' + imageName(i, index, true)"><img src="/images/exhibits/{{exId}}/{{ i.dbi }}.jpg"/></a>
+                <a href="" (click)="scrollTo(index+1)" [attr.aria-label]="'Show ' + imageName(i, index, true)" [a11yOutOfTabOrder]="galleryCovered"><img src="/images/exhibits/{{exId}}/{{ i.dbi }}.jpg"/></a>
                 </span>
 </ng-template>
 `
@@ -357,6 +359,17 @@ export class ExhibitComponent implements OnInit, OnDestroy {
    * footer and the last pixels of the thumbnails can show below it), so nothing a mouse can reach changes.
    */
   readonly overlayInert = ['app-exhibit #gallery > :not(#thumbs)'];
+
+  /**
+   * The article overlay is open over the gallery ("fakeblakes", "absorbedbythepoets"). The gallery's controls
+   * under it (Exhibition Info, Magnify, the gallery and caption boxes Chrome makes focusable as scrollers, the
+   * thumbnails) are then taken out of the Tab order (a11yOutOfTabOrder), so Tab does not walk through stops
+   * drawn under the 90% black overlay (WCAG 2.4.3, 2.4.7). Not inert: a mouse can still reach some of them
+   * (Magnify at 600 px, the thumbnails' last pixels), and a11yOutOfTabOrder changes nothing for a mouse.
+   */
+  get galleryCovered(): boolean {
+    return (this.exId == 'fakeblakes' || this.exId == 'absorbedbythepoets') && this.state?.showArticle == true;
+  }
 
   /** Captions whose checkbox is ticked (AngularJS ng-model="show" in each caption's scope). */
   private shownCaptions = new Set<any>();

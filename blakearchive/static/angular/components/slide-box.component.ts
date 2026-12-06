@@ -4,6 +4,7 @@ import { Subject } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
 import { ApplicationStateService } from '../services/application-state.service';
 import { PressableDirective } from '../a11y/pressable.directive';
+import { OutOfTabOrderDirective } from '../a11y/out-of-tab-order.directive';
 import { FocusRestoreService } from '../a11y/focus-restore.service';
 
 /**
@@ -32,9 +33,9 @@ import { FocusRestoreService } from '../a11y/focus-restore.service';
 @Component({
   selector: 'app-slide-box',
   standalone: true,
-  imports: [CommonModule, PressableDirective],
+  imports: [CommonModule, PressableDirective, OutOfTabOrderDirective],
   template: `
-    <div class="slide-box-viewport" #viewport (scroll)="onViewportScroll()">
+    <div class="slide-box-viewport" #viewport (scroll)="onViewportScroll()" [a11yOutOfTabOrder]="outOfTabOrder">
         <div class="scroller scroller-left" style="z-index: 1" [ngClass]="{'hidden': !scrollerLeft}" a11yPressable aria-label="Scroll left" (click)="scrollLeft($event)">
             <span class="glyphicon glyphicon-chevron-left"></span>
         </div>
@@ -50,6 +51,12 @@ import { FocusRestoreService } from '../a11y/focus-restore.service';
 })
 export class SlideBoxComponent implements OnInit, OnDestroy {
   @Input() type: string | undefined;
+  /**
+   * The whole row is out of the Tab order (its items are given tabindex -1 by the page, for example while an
+   * overlay covers them): the viewport, which Chrome would otherwise make a Tab stop of its own as a scroller
+   * without focusable content, is taken out as well (a11yOutOfTabOrder, nothing changed for a mouse).
+   */
+  @Input() outOfTabOrder = false;
 
   @ViewChild('viewport', { static: true }) private viewport!: ElementRef<HTMLElement>;
   @ViewChild('items', { static: true }) private items!: ElementRef<HTMLElement>;
