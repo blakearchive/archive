@@ -4,7 +4,7 @@ import { filter, takeUntil } from 'rxjs/operators';
 import { ApplicationStateService } from './services/application-state.service';
 import { WindowSizeService } from './services/window-size.service';
 import { CommonModule } from '@angular/common';
-import { NavigationEnd, Router, RouterOutlet, RouterModule } from '@angular/router';
+import { NavigationEnd, NavigationStart, Router, RouterOutlet, RouterModule } from '@angular/router';
 
 // Import all components that might be used in templates
 import { BlakeMenuComponent } from './components/blake-menu.component';
@@ -167,13 +167,21 @@ export class AppComponent implements OnInit, OnDestroy {
     // A change of query keeps the place on the pages whose AngularJS route had
     // reloadOnSearch: false (a copy page moving between objects); on the others
     // (home, work, search) ngRoute built the page again, so a new search, for
-    // one, starts at the top.
+    // one, starts at the top. After Back or Forward the browser put the page
+    // back where it had been (as far as the page was already long enough),
+    // after ng-view had scrolled to the top, so there the browser's place
+    // stands.
+    let fromHistory = false;
     this.router.events
       .pipe(
-        filter((event): event is NavigationEnd => event instanceof NavigationEnd),
+        filter((event): event is NavigationStart | NavigationEnd => event instanceof NavigationStart || event instanceof NavigationEnd),
         takeUntil(this.destroy$)
       )
       .subscribe(event => {
+        if (event instanceof NavigationStart) {
+          fromHistory = event.navigationTrigger === 'popstate';
+          return;
+        }
         // The #name of a place on the page is not part of what page it is.
         const url = event.urlAfterRedirects.split('#')[0];
         const path = url.split('?')[0];
@@ -182,7 +190,7 @@ export class AppComponent implements OnInit, OnDestroy {
         this.lastPath = path;
         this.lastUrl = url;
         this.bareShell = AppComponent.isBareShell(path);
-        if (newPage) {
+        if (newPage && !fromHistory) {
           window.scrollTo(0, 0);
         }
       });

@@ -2,7 +2,7 @@
 // zone.js must load before Angular: bootstrapApplication() throws NG0908 without it.
 import 'zone.js';
 import { bootstrapApplication } from '@angular/platform-browser';
-import { DefaultUrlSerializer, provideRouter, Routes, UrlSerializer, UrlTree } from '@angular/router';
+import { ActivatedRouteSnapshot, BaseRouteReuseStrategy, DefaultUrlSerializer, provideRouter, RouteReuseStrategy, Routes, UrlSerializer, UrlTree } from '@angular/router';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 
 // Import the main App component
@@ -50,8 +50,9 @@ import { CropperComponent } from './angular/components/cropper.component';
 // The pages of the application: the route table of the AngularJS site
 // (index.js), with the same addresses and parameters. Angular keeps a page's
 // component when only the query changes, which is what that table's
-// reloadOnSearch: false asked for; the work and search pages, which AngularJS
-// built again for a new query, start afresh themselves.
+// reloadOnSearch: false asked for; the home and work pages, which AngularJS
+// built again for a new query, are built again (BlakeRouteReuseStrategy), and
+// the search page starts afresh itself.
 const routes: Routes = [
   { path: '', component: HomeComponent },
   { path: 'search', component: SearchComponent },
@@ -90,11 +91,34 @@ export class BlakeUrlSerializer extends DefaultUrlSerializer {
   }
 }
 
+/** The routes without reloadOnSearch: false whose page does not rebuild itself for a new query. */
+const REBUILT_FOR_A_NEW_QUERY = ['', 'work/:workId'];
+
+/**
+ * ngRoute built the page again when the query of the address changed, except
+ * on the routes with reloadOnSearch: false. Angular would keep it: here the
+ * home and work pages are made afresh for a new query, as there.
+ */
+export class BlakeRouteReuseStrategy extends BaseRouteReuseStrategy {
+  override shouldReuseRoute(future: ActivatedRouteSnapshot, curr: ActivatedRouteSnapshot): boolean {
+    if (future.routeConfig !== curr.routeConfig) {
+      return false;
+    }
+    if (future.routeConfig && REBUILT_FOR_A_NEW_QUERY.includes(future.routeConfig.path || '')) {
+      const a = future.queryParams, b = curr.queryParams;
+      const keys = Object.keys(a);
+      return keys.length === Object.keys(b).length && keys.every(key => String(a[key]) === String(b[key]));
+    }
+    return true;
+  }
+}
+
 // Bootstrap the application
 bootstrapApplication(AppComponent, {
   providers: [
     provideRouter(routes),
     { provide: UrlSerializer, useClass: BlakeUrlSerializer },
+    { provide: RouteReuseStrategy, useClass: BlakeRouteReuseStrategy },
     // Every request shows in the loading bar under the banner.
     provideHttpClient(withInterceptors([loadingBarInterceptor])),
     // Service providers
