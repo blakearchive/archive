@@ -1,4 +1,7 @@
 import { Directive, ElementRef, HostListener, Input, OnDestroy } from '@angular/core';
+import { matchesFocusVisible } from '../a11y/focusable';
+
+let tipIds = 0;
 
 /**
  * Bootstrap 3 tooltip, written the way the AngularJS templates used
@@ -8,6 +11,13 @@ import { Directive, ElementRef, HostListener, Input, OnDestroy } from '@angular/
  *
  * The tooltip element is inserted directly after its host, which the stylesheet
  * depends on (`.black-tooltip-arrow + .tooltip.bottom > .tooltip-arrow`).
+ *
+ * For the keyboard (WCAG 1.4.13, 2.1.1): the tooltip also shows while the
+ * host, or an element inside it (a link in an <li> host), has keyboard focus
+ * (:focus-visible, so not after a mouse click), and goes when focus leaves.
+ * Escape hides it. While it is shown it has an id (a11y-tip-<n>) that is added
+ * to aria-describedby of the focused element (on hover: of the host), and
+ * taken away again when the tooltip leaves the page.
  */
 @Directive({
   selector: '[tooltip]',
@@ -21,6 +31,8 @@ export class TooltipDirective implements OnDestroy {
   @Input('tooltip-trigger') trigger = 'mouseenter';
 
   private tip: HTMLElement | null = null;
+  /** The element whose aria-describedby names the tooltip, and the id put there. */
+  private described: { element: HTMLElement; id: string } | null = null;
   /** A tooltip that has been hidden fades out and leaves the page half a second later. */
   private removeTimer: any = null;
 
@@ -40,6 +52,40 @@ export class TooltipDirective implements OnDestroy {
     }
   }
 
+  /** Keyboard focus on the host or inside it shows the tooltip (not a focus from a mouse click). */
+  @HostListener('focusin', ['$event'])
+  onFocusIn(event: FocusEvent): void {
+    if (this.trigger === 'click') {
+      return;
+    }
+    const target = event.target as HTMLElement | null;
+    if (target && matchesFocusVisible(target)) {
+      this.show(target);
+    }
+  }
+
+  @HostListener('focusout', ['$event'])
+  onFocusOut(event: FocusEvent): void {
+    if (this.trigger === 'click') {
+      return;
+    }
+    const next = event.relatedTarget as Node | null;
+    if (next && this.host.nativeElement.contains(next)) {
+      return;
+    }
+    // Still hovered: the mouse keeps it, as before.
+    if (this.host.nativeElement.matches(':hover')) {
+      return;
+    }
+    this.hide();
+  }
+
+  /** Escape dismisses a tooltip that is shown (WCAG 1.4.13). */
+  @HostListener('document:keydown.escape')
+  onEscape(): void {
+    this.hide();
+  }
+
   @HostListener('click')
   onClick(): void {
     if (this.trigger === 'click') {
@@ -51,7 +97,7 @@ export class TooltipDirective implements OnDestroy {
     }
   }
 
-  show(): void {
+  show(describe?: HTMLElement): void {
     if (this.tip && this.removeTimer === null) {
       return;
     }
@@ -108,6 +154,16 @@ export class TooltipDirective implements OnDestroy {
     place();
     tip.classList.add('in');
     this.tip = tip;
+
+    // Screen readers: the focused element (or the host) is described by the tooltip.
+    const id = 'a11y-tip-' + (++tipIds);
+    tip.id = id;
+    const element = describe || host;
+    const ids = (element.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean);
+    if (!ids.includes(id)) {
+      element.setAttribute('aria-describedby', [...ids, id].join(' '));
+    }
+    this.described = { element, id };
   }
 
   /**
@@ -127,6 +183,16 @@ export class TooltipDirective implements OnDestroy {
     this.removeTimer = null;
     this.tip?.remove();
     this.tip = null;
+    if (this.described) {
+      const { element, id } = this.described;
+      const rest = (element.getAttribute('aria-describedby') || '').split(/\s+/).filter(t => t && t !== id);
+      if (rest.length) {
+        element.setAttribute('aria-describedby', rest.join(' '));
+      } else {
+        element.removeAttribute('aria-describedby');
+      }
+      this.described = null;
+    }
   }
 
   ngOnDestroy(): void {
