@@ -40,7 +40,7 @@ import { objectLabel } from '../services/object-viewer.service';
         <div class="col-sm-12 action-items">
             <div class="action-items-wrapper matrix">
                 <ul class="list-unstyled list-inline">
-                    <li><a class="select-all-objects" (click)="selectAll()" a11yPressable [attr.aria-pressed]="selectedAll">{{ compareText }}</a></li>
+                    <li><a class="select-all-objects" (click)="selectAll()" a11yPressable>{{ compareText }}</a></li>
                     <li><a href="" (click)="activateCompare()" class="compare-selected-objects" scrollToTop>Compare Selected Objects</a></li>
                 </ul>
 

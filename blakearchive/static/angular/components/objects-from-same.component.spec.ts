@@ -229,10 +229,12 @@ describe('ObjectsFromSameComponent (rendered, keyboard)', () => {
     const all = fixture.nativeElement.querySelector('a.select-all-objects') as HTMLElement;
     expect(all.getAttribute('role')).toBe('button');
     expect(all.getAttribute('tabindex')).toBe('0');
-    expect(all.getAttribute('aria-pressed')).toBe('false');
+    // Its label says what it does next (Select All / Clear All): no aria-pressed as well, which would say it twice.
+    expect(all.hasAttribute('aria-pressed')).toBe(false);
+    expect(all.textContent).toBe('Select All Objects');
     all.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
     fixture.detectChanges();
-    expect(all.getAttribute('aria-pressed')).toBe('true');
+    expect(all.hasAttribute('aria-pressed')).toBe(false);
     expect(all.textContent).toBe('Clear All Objects');
     fixture.destroy();
   });
