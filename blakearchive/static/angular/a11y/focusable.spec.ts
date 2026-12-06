@@ -1,4 +1,4 @@
-import { preventMouseFocus } from './focusable';
+import { makeFocusTarget, preventMouseFocus } from './focusable';
 import { installInputModality, resetInputModalityForTests, trustUntrustedEventsForTests } from './input-modality';
 
 describe('preventMouseFocus and an assistive technology\'s press', () => {
@@ -55,5 +55,36 @@ describe('preventMouseFocus and an assistive technology\'s press', () => {
     expect(host.hasAttribute('tabindex')).toBe(false);
     jest.advanceTimersByTime(0);
     expect(host.getAttribute('tabindex')).toBe('0');
+  });
+});
+
+describe('makeFocusTarget', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+    document.body.innerHTML = '<h2 id="t">Title</h2><a href="/x" id="other">other</a>';
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+    document.body.innerHTML = '';
+  });
+
+  it('keeps tabindex -1 while the element has focus, and takes it away after it loses focus', () => {
+    const t = document.getElementById('t')!;
+    makeFocusTarget(t).focus();
+    jest.advanceTimersByTime(0);
+    expect(document.activeElement).toBe(t);
+    expect(t.getAttribute('tabindex')).toBe('-1');
+    expect(t.classList.contains('a11y-focus-target')).toBe(true);
+    document.getElementById('other')!.focus();
+    jest.advanceTimersByTime(0);
+    expect(t.hasAttribute('tabindex')).toBe(false);
+  });
+
+  it('takes the tabindex away again when the focus that follows does not happen (hidden or inert target)', () => {
+    const t = document.getElementById('t')!;
+    makeFocusTarget(t);
+    // No focus() (as when the element is display:none or inside [inert]).
+    jest.advanceTimersByTime(0);
+    expect(t.hasAttribute('tabindex')).toBe(false);
   });
 });

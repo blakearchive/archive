@@ -91,20 +91,26 @@ export function makeFocusTarget(el: HTMLElement): HTMLElement {
   if (!canTakeFocus(el)) {
     el.setAttribute('tabindex', '-1');
     el.classList.add('a11y-focus-target');
+    const release = () => {
+      if (document.activeElement === el) {
+        // Only the window lost focus (another window or tab): the element
+        // is still the page's focused element and gets focus back with it.
+        return;
+      }
+      el.removeEventListener('blur', onBlur);
+      if (el.getAttribute('tabindex') === '-1') {
+        el.removeAttribute('tabindex');
+      }
+    };
     const onBlur = () => {
-      setTimeout(() => {
-        if (document.activeElement === el) {
-          // Only the window lost focus (another window or tab): the element
-          // is still the page's focused element and gets focus back with it.
-          return;
-        }
-        el.removeEventListener('blur', onBlur);
-        if (el.getAttribute('tabindex') === '-1') {
-          el.removeAttribute('tabindex');
-        }
-      }, 0);
+      setTimeout(release, 0);
     };
     el.addEventListener('blur', onBlur);
+    // The callers focus the element right after this. When that focus does
+    // not happen (the element is hidden, or inside [inert]), no blur ever
+    // comes: the tabindex is taken away again here, so that a later mouse
+    // click on the element does not focus it.
+    setTimeout(release, 0);
   }
   return el;
 }
