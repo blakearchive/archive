@@ -1,5 +1,7 @@
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { NavigationEnd, Router } from '@angular/router';
+import { Subject } from 'rxjs';
 import { DropdownDirective, DropdownToggleDirective } from './dropdown.directive';
 
 @Component({
@@ -46,6 +48,19 @@ describe('DropdownDirective', () => {
     (one.querySelector('button') as HTMLElement).click();
     fixture.detectChanges();
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    fixture.detectChanges();
+    expect(one.classList.contains('open')).toBe(false);
+  });
+
+  it('closes when the address changes (Back, Forward, a link)', () => {
+    const events = new Subject<any>();
+    TestBed.overrideProvider(Router, { useValue: { events } });
+    const { fixture, one } = render();
+    (one.querySelector('button') as HTMLElement).click();
+    fixture.detectChanges();
+    expect(one.classList.contains('open')).toBe(true);
+
+    events.next(new NavigationEnd(1, '/work/thel', '/work/thel'));
     fixture.detectChanges();
     expect(one.classList.contains('open')).toBe(false);
   });

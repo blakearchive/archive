@@ -1,4 +1,7 @@
-import { Directive, ElementRef, EventEmitter, HostBinding, HostListener, Input, OnDestroy, Output } from '@angular/core';
+import { Directive, ElementRef, EventEmitter, HostBinding, HostListener, Input, OnDestroy, Output, inject } from '@angular/core';
+import { NavigationEnd, Router } from '@angular/router';
+import { Subscription } from 'rxjs';
+import { filter } from 'rxjs/operators';
 
 /**
  * Bootstrap 3 drop-down menus, as the AngularJS app had them from ui-bootstrap:
@@ -10,7 +13,9 @@ import { Directive, ElementRef, EventEmitter, HostBinding, HostListener, Input, 
  *
  * Clicking the toggle opens or closes the menu (class "open" on the element
  * that has the dropdown attribute). A click anywhere else, including on an
- * item of the menu, closes it, and so does Escape. Only one is open at a time.
+ * item of the menu, closes it, and so does Escape, and so does any change of
+ * the address (ui-bootstrap closed it on $locationChangeSuccess: Back,
+ * Forward, a link). Only one is open at a time.
  * [isOpen] / (isOpenChange) are there for the few places that need to know.
  */
 @Directive({
@@ -26,7 +31,13 @@ export class DropdownDirective implements OnDestroy {
 
   @Output() isOpenChange = new EventEmitter<boolean>();
 
-  constructor(private element: ElementRef<HTMLElement>) {}
+  private navigation?: Subscription;
+
+  constructor(private element: ElementRef<HTMLElement>) {
+    this.navigation = inject(Router, { optional: true })?.events
+      .pipe(filter(event => event instanceof NavigationEnd))
+      .subscribe(() => this.toggle(false));
+  }
 
   toggle(open?: boolean): void {
     const next = open === undefined ? !this.isOpen : open;
@@ -77,6 +88,7 @@ export class DropdownDirective implements OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.navigation?.unsubscribe();
     if (DropdownDirective.openDropdown === this) {
       DropdownDirective.openDropdown = null;
     }
