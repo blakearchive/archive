@@ -2,6 +2,7 @@ import { AfterViewInit, Component, ElementRef, NgZone, OnDestroy, SecurityContex
 import { DomSanitizer } from '@angular/platform-browser';
 import { fabric } from 'fabric';
 import { TooltipDirective } from '../directives/tooltip.directive';
+import { PressableDirective } from '../a11y/pressable.directive';
 import { LightboxService } from '../services/lightbox.service';
 import { StaticModalService } from '../services/static-modal.service';
 
@@ -28,7 +29,7 @@ import { StaticModalService } from '../services/static-modal.service';
 @Component({
   selector: 'app-lightbox',
   standalone: true,
-  imports: [TooltipDirective],
+  imports: [TooltipDirective, PressableDirective],
   // The template is the AngularJS one, white space included.
   preserveWhitespaces: true,
   template: `<nav class="navbar navbar-default navbar-fixed-top">
@@ -60,12 +61,12 @@ import { StaticModalService } from '../services/static-modal.service';
 					</div>
 					<!--light box ui "buttons" -->
 					<ul class="nav nav-pills navbar-right" style="position:absolute;right:1px;top:6px;padding-right:15px;">
-						<li tooltip="Crop the selected image" tooltip-placement="bottom" class="black-tooltip-arrow"><a href="#" id="lb-crop-btn" #cropButton class="btn btn-lbox" (click)="cropButtonClicked()"><span class="glyphicon glyphicon-pencil" aria-hidden="true"></span></a></li>
-						<li tooltip="Remove the selected image" tooltip-placement="bottom" class="black-tooltip-arrow"><a href="#" id="lb-trash-btn" #trashButton class="btn btn-lbox" (click)="trashButtonClicked()"><span class="glyphicon glyphicon-trash" aria-hidden="true"></span></a></li>
-						<li tooltip="Save the lightbox session (best used with Safari or Firefox)" tooltip-placement="bottom" class="black-tooltip-arrow"><a href="#" id="lb-save-btn" class="btn btn-lbox" (click)="saveButtonClicked()"><span class="glyphicon glyphicon-save" aria-hidden="true"></span></a></li>
-						<li tooltip="Restore a lightbox session" tooltip-placement="bottom" class="black-tooltip-arrow"><a href="#" id="lb-load-btn" class="btn btn-lbox" (click)="loadButtonClicked()"><span class="glyphicon glyphicon-open" aria-hidden="true"></span></a></li>
+						<li tooltip="Crop the selected image" tooltip-placement="bottom" class="black-tooltip-arrow"><a href="#" id="lb-crop-btn" #cropButton class="btn btn-lbox" (click)="cropButtonClicked()" role="button" a11yPressable aria-label="Crop the selected image"><span class="glyphicon glyphicon-pencil" aria-hidden="true"></span></a></li>
+						<li tooltip="Remove the selected image" tooltip-placement="bottom" class="black-tooltip-arrow"><a href="#" id="lb-trash-btn" #trashButton class="btn btn-lbox" (click)="trashButtonClicked()" role="button" a11yPressable aria-label="Remove the selected image"><span class="glyphicon glyphicon-trash" aria-hidden="true"></span></a></li>
+						<li tooltip="Save the lightbox session (best used with Safari or Firefox)" tooltip-placement="bottom" class="black-tooltip-arrow"><a href="#" id="lb-save-btn" class="btn btn-lbox" (click)="saveButtonClicked()" role="button" a11yPressable aria-label="Save the lightbox session"><span class="glyphicon glyphicon-save" aria-hidden="true"></span></a></li>
+						<li tooltip="Restore a lightbox session" tooltip-placement="bottom" class="black-tooltip-arrow"><a href="#" id="lb-load-btn" class="btn btn-lbox" (click)="loadButtonClicked()" role="button" a11yPressable aria-label="Restore a lightbox session"><span class="glyphicon glyphicon-open" aria-hidden="true"></span></a></li>
 						<li>
-						<button id="lb-help" tooltip="Help" tooltip-placement="bottom" style="background-color:rgb(61, 61, 60); color:#e9bc47; margin-top: 2px; height: 35px; width: 46px;" 		class="btn btn-gr-selection black-tooltip-arrow" (click)="helpButtonClicked()">
+						<button id="lb-help" tooltip="Help" tooltip-placement="bottom" style="background-color:rgb(61, 61, 60); color:#e9bc47; margin-top: 2px; height: 35px; width: 46px;" 		class="btn btn-gr-selection black-tooltip-arrow" (click)="helpButtonClicked()" aria-label="Help" aria-haspopup="dialog">
             					<span class="gr-abbreviation">?</span>
         				</button>
         				</li>
@@ -74,7 +75,7 @@ import { StaticModalService } from '../services/static-modal.service';
 	</div>
 </nav>
 <div class='fabric-container' [attr.style]="'top:40;'">
-	<canvas id="lightbox" #canvasElement fabric='fabric'></canvas>
+	<canvas id="lightbox" #canvasElement fabric='fabric' role="img" aria-label="Lightbox: the collected images, to arrange with a mouse"></canvas>
 </div>
 <div id="loader" style="display:none">
 	<input name="Load" id="loadfile" #loadFile type="file" (change)="loadFileSelected()"/>
@@ -337,11 +338,15 @@ export class LightboxComponent implements AfterViewInit, OnDestroy {
   private disableCropControls(): void {
     this.cropButton.nativeElement.classList.add('disabled');
     this.trashButton.nativeElement.classList.add('disabled');
+    this.cropButton.nativeElement.setAttribute('aria-disabled', 'true');
+    this.trashButton.nativeElement.setAttribute('aria-disabled', 'true');
   }
 
   private enableCropControls(): void {
     this.cropButton.nativeElement.classList.remove('disabled');
     this.trashButton.nativeElement.classList.remove('disabled');
+    this.cropButton.nativeElement.removeAttribute('aria-disabled');
+    this.trashButton.nativeElement.removeAttribute('aria-disabled');
   }
 
   // ===================================================================

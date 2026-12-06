@@ -10,6 +10,7 @@ import { WorkTitleService } from '../services/worktitle.service';
 import { TooltipDirective } from '../directives/tooltip.directive';
 import { ShowMeDirective } from '../directives/show-me.directive';
 import { ClientPpiModalService, getClientPpi } from './client-ppi.component';
+import { AnnouncerService } from '../a11y/announcer.service';
 
 /**
  * The row of tools under the object viewer (AngularJS <object-edit-buttons>):
@@ -29,12 +30,12 @@ import { ClientPpiModalService, getClientPpi } from './client-ppi.component';
     <div id="object-tools-inner">
         <div class="btn-group edit-object" role="group">
             <button type="button" class="btn btn-default add-lightbox hidden-sm" (click)="addToLightBox()"><span class="edit-icon"></span> Add To Lightbox</button>
-            <button *ngIf="bds.object?.desc_id != 'bb128.c.te.01' && bds.object?.desc_id != 'bb128.c.te.02' && bds.copy?.bad_id != 'esxvi.1-1a' && bds.copy?.bad_id != 'esxvi.2-2c' && bds.copy?.bad_id != 'esxvi.3-3i' && bds.copy?.bad_id != 'esxvi.4-4dd'" type="button" class="btn btn-default rotate" (click)="rotate()"><span class="edit-icon"></span> Rotate</button>
-            <button type="button" class="btn btn-default zoom hidden-sm" [ngClass]="{hover: state.zoom}" (click)="zoom()" tooltip="Mouse over the image"  tooltip-trigger="click" tooltip-placement="top"><span class="edit-icon"></span> Magnify</button>
-            <button type="button" class="btn btn-default true-size hidden-xs" (click)="trueSizeOpen(bds.object)"><span class="edit-icon"></span> True Size</button>
-            <button type="button" class="btn btn-default new-window" show-me="enlargement" [object]="bds.object" copy-bad="{{bds.copy?.bad_id}}"><span class="edit-icon"></span> Enlargement</button>
-            <button type="button" class="btn btn-default show-transcription hidden-sm" (click)="toggleTranscription()"><span class="edit-icon"></span> Diplomatic Transcription</button>
-            <button type="button" class="btn btn-default show-supplemental" [ngClass]="{hover: state.supplemental}" *ngIf="bds.object?.supplemental_objects?.length && state.view.mode != 'compare'"  (click)="toggleSupplemental()"><span class="edit-icon"></span> Supplemental Views</button>
+            <button *ngIf="bds.object?.desc_id != 'bb128.c.te.01' && bds.object?.desc_id != 'bb128.c.te.02' && bds.copy?.bad_id != 'esxvi.1-1a' && bds.copy?.bad_id != 'esxvi.2-2c' && bds.copy?.bad_id != 'esxvi.3-3i' && bds.copy?.bad_id != 'esxvi.4-4dd'" type="button" class="btn btn-default rotate" (click)="rotate()" aria-label="Rotate image"><span class="edit-icon"></span> Rotate</button>
+            <button type="button" class="btn btn-default zoom hidden-sm" [ngClass]="{hover: state.zoom}" (click)="zoom()" [attr.aria-pressed]="!!state.zoom" tooltip="Mouse over the image"  tooltip-trigger="click" tooltip-placement="top"><span class="edit-icon"></span> Magnify</button>
+            <button type="button" class="btn btn-default true-size hidden-xs" (click)="trueSizeOpen(bds.object)" [attr.aria-haspopup]="needsPpi() ? 'dialog' : null"><span class="edit-icon"></span> True Size</button>
+            <button type="button" class="btn btn-default new-window" aria-label="Enlargement (opens in a new window)" show-me="enlargement" [object]="bds.object" copy-bad="{{bds.copy?.bad_id}}"><span class="edit-icon"></span> Enlargement</button>
+            <button type="button" class="btn btn-default show-transcription hidden-sm" (click)="toggleTranscription()" [attr.aria-pressed]="state.view.scope != 'image'"><span class="edit-icon"></span> Diplomatic Transcription</button>
+            <button type="button" class="btn btn-default show-supplemental" [ngClass]="{hover: state.supplemental}" *ngIf="bds.object?.supplemental_objects?.length && state.view.mode != 'compare'"  (click)="toggleSupplemental()" [attr.aria-pressed]="!!state.supplemental" aria-controls="suppImages"><span class="edit-icon"></span> Supplemental Views</button>
         </div>
     </div>
 </div>
@@ -51,7 +52,8 @@ export class ObjectEditButtonsComponent implements OnInit, OnDestroy {
     private lightbox: LightboxService,
     private imageManipulation: ImageManipulationService,
     private clientPpiModal: ClientPpiModalService,
-    private appState: ApplicationStateService
+    private appState: ApplicationStateService,
+    private announcer: AnnouncerService
   ) {
     this.state = this.appState.getCurrentState();
   }
@@ -80,8 +82,15 @@ export class ObjectEditButtonsComponent implements OnInit, OnDestroy {
     }
   }
 
+  /** True Size first asks for the screen's size in a dialog (aria-haspopup tells screen readers so). */
+  needsPpi(): boolean {
+    return getClientPpi() === undefined;
+  }
+
   rotate(): void {
     this.imageManipulation.rotate();
+    // Said to screen readers: the turn is shown only in the picture.
+    this.announcer.announce('Image rotated to ' + (this.imageManipulation.transform.rotate % 360) + ' degrees');
   }
 
   /** Switches the magnifying glass on and off. */
@@ -115,6 +124,9 @@ export class ObjectEditButtonsComponent implements OnInit, OnDestroy {
 
     this.lightbox.addToCart(item)
       .pipe(switchMap(() => this.lightbox.listCartItems()))
-      .subscribe(data => this.appState.setCartItems(data));
+      .subscribe(data => {
+        this.appState.setCartItems(data);
+        this.announcer.announce('Added to Lightbox');
+      });
   }
 }

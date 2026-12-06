@@ -11,6 +11,8 @@ import { ToTopOnBroadcastDirective } from '../directives/to-top-on-broadcast.dir
 import { TextTranscriptionComponent } from './text-transcription.component';
 import { IllustrationDescriptionComponent } from './illustration-description.component';
 import { EditorNotesComponent } from './editor-notes.component';
+import { PressableDirective } from '../a11y/pressable.directive';
+import { ScrollRegionDirective } from '../directives/scroll-region.directive';
 
 /**
  * Opens and closes a panel with Bootstrap's sliding animation, as
@@ -163,25 +165,27 @@ export class AccordionElementDirective {}
     AccordionElementDirective,
     TextTranscriptionComponent,
     IllustrationDescriptionComponent,
-    EditorNotesComponent
+    EditorNotesComponent,
+    PressableDirective,
+    ScrollRegionDirective
   ],
   preserveWhitespaces: true,
-  template: `<div id="object-detail-tray" [style.min-height]="trayHeight">
-    <div tooltip-placement="right" tooltip="Diplomatic Transcription, Illustration Description, Editors' Notes" class="tray-toggle" (click)="toggle.emit()">Open/Close Tray</div>
-    <div id="object-detail-tray-inner" to-top-on-broadcast="change::selectedObject" target=".panel-body">
+  template: `<div id="object-detail-tray" [style.min-height]="trayHeight" role="region" aria-label="Information tray">
+    <div tooltip-placement="right" tooltip="Diplomatic Transcription, Illustration Description, Editors' Notes" class="tray-toggle" (click)="toggle.emit()" a11yPressable aria-label="Information tray" [attr.aria-expanded]="isOpen" aria-controls="object-detail-tray-inner">Open/Close Tray</div>
+    <div id="object-detail-tray-inner" to-top-on-broadcast="change::selectedObject" target=".panel-body" [attr.inert]="isOpen ? null : ''">
 
         <accordion close-others="true" id="object-detail-tray-accordion"><div class="panel-group">
             <div class="panel panel-default" id="textual-transcription">
   <div class="panel-heading">
     <h4 class="panel-title">
-      <a href="" class="accordion-toggle" (click)="toggleOpen('text', $event)">
+      <a href="" class="accordion-toggle" (click)="toggleOpen('text', $event)" id="a11y-tray-heading-text" role="button" a11yPressable aria-label="Diplomatic Transcription" [attr.aria-expanded]="!!open.text" aria-controls="a11y-tray-panel-text">
                         Diplomatic Transcription
-                        <a show-me="text" [object]="bds.object" copy-bad="{{bds.copy?.bad_id}}" class="new-window" title="New Window">New Window</a>
+                        <a show-me="text" [object]="bds.object" copy-bad="{{bds.copy?.bad_id}}" class="new-window" title="New Window" a11yPressable aria-label="Diplomatic Transcription in a new window">New Window</a>
                     </a>
     </h4>
   </div>
-  <div class="panel-collapse" [collapse]="!open.text">
-	  <div class="panel-body">
+  <div class="panel-collapse" [collapse]="!open.text" id="a11y-tray-panel-text" role="region" aria-labelledby="a11y-tray-heading-text">
+	  <div class="panel-body" a11yScrollRegion="Diplomatic Transcription text">
                 <div [style.max-height]="trayBodyHeight">
                     <accordion-heading></accordion-heading>
                     <app-text-transcription [object]="bds.object"></app-text-transcription>
@@ -193,14 +197,14 @@ export class AccordionElementDirective {}
             <div class="panel panel-default" id="illustration-description">
   <div class="panel-heading">
     <h4 class="panel-title">
-      <a href="" class="accordion-toggle" (click)="toggleOpen('desc', $event)">
+      <a href="" class="accordion-toggle" (click)="toggleOpen('desc', $event)" id="a11y-tray-heading-desc" role="button" a11yPressable aria-label="Illustration Description" [attr.aria-expanded]="!!open.desc" aria-controls="a11y-tray-panel-desc">
                       Illustration Description
-                      <a show-me="desc" [object]="bds.object" copy-bad="{{bds.copy?.bad_id}}" class="new-window" title="New Window">New Window</a>
+                      <a show-me="desc" [object]="bds.object" copy-bad="{{bds.copy?.bad_id}}" class="new-window" title="New Window" a11yPressable aria-label="Illustration Description in a new window">New Window</a>
                   </a>
     </h4>
   </div>
-  <div class="panel-collapse" [collapse]="!open.desc">
-	  <div class="panel-body">
+  <div class="panel-collapse" [collapse]="!open.desc" id="a11y-tray-panel-desc" role="region" aria-labelledby="a11y-tray-heading-desc">
+	  <div class="panel-body" a11yScrollRegion="Illustration Description text">
               <div [style.max-height]="trayBodyHeight">
                   <accordion-heading></accordion-heading>
 
@@ -213,14 +217,14 @@ export class AccordionElementDirective {}
             <div class="panel panel-default" id="editors-notes">
   <div class="panel-heading">
     <h4 class="panel-title">
-      <a href="" class="accordion-toggle" (click)="toggleOpen('notes', $event)">
+      <a href="" class="accordion-toggle" (click)="toggleOpen('notes', $event)" id="a11y-tray-heading-notes" role="button" a11yPressable aria-label="Editors’ Notes" [attr.aria-expanded]="!!open.notes" aria-controls="a11y-tray-panel-notes">
                       Editors’ Notes
-                      <a show-me="note" [object]="bds.object" copy-bad="{{bds.copy?.bad_id}}" class="new-window" title="New Window">New Window</a>
+                      <a show-me="note" [object]="bds.object" copy-bad="{{bds.copy?.bad_id}}" class="new-window" title="New Window" a11yPressable aria-label="Editors’ Notes in a new window">New Window</a>
                   </a>
     </h4>
   </div>
-  <div class="panel-collapse" [collapse]="!open.notes">
-	  <div class="panel-body">
+  <div class="panel-collapse" [collapse]="!open.notes" id="a11y-tray-panel-notes" role="region" aria-labelledby="a11y-tray-heading-notes">
+	  <div class="panel-body" a11yScrollRegion="Editors’ Notes text">
               <div [style.max-height]="trayBodyHeight">
                   <accordion-heading></accordion-heading>
 
@@ -239,6 +243,14 @@ export class AccordionElementDirective {}
 export class InfoTrayComponent implements OnInit, OnDestroy {
   /** "Open/Close Tray" was clicked. */
   @Output() toggle = new EventEmitter<void>();
+
+  /**
+   * Whether the copy page shows the tray open (it slides it in and out). Read
+   * by the keyboard and screen readers only: the toggle reports it as
+   * aria-expanded, and the closed tray (off screen, or clipped to nothing) is
+   * inert, so Tab does not stop on its hidden headings.
+   */
+  @Input('open') isOpen = false;
 
   firstLine = 1;
   panelAdjust = 55;

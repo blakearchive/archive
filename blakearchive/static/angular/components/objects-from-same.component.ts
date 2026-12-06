@@ -6,6 +6,10 @@ import { CompareObjectsService } from '../services/compare-objects.service';
 import { ScrollToTopDirective } from '../directives/scroll-to-top.directive';
 import { TooltipDirective } from '../directives/tooltip.directive';
 import { HandprintBlockComponent } from './handprint-block.component';
+import { PressableDirective } from '../a11y/pressable.directive';
+import { AnnouncerService } from '../a11y/announcer.service';
+import { FocusRestoreService } from '../a11y/focus-restore.service';
+import { objectLabel } from '../services/object-viewer.service';
 
 /**
  * The objects related to the selected object in one way, with the controls to
@@ -28,7 +32,7 @@ import { HandprintBlockComponent } from './handprint-block.component';
 @Component({
   selector: 'app-objects-from-same',
   standalone: true,
-  imports: [CommonModule, HandprintBlockComponent, ScrollToTopDirective, TooltipDirective],
+  imports: [CommonModule, HandprintBlockComponent, ScrollToTopDirective, TooltipDirective, PressableDirective],
   // Spaces between elements count where the stylesheet lays them out inline.
   preserveWhitespaces: true,
   template: `
@@ -36,7 +40,7 @@ import { HandprintBlockComponent } from './handprint-block.component';
         <div class="col-sm-12 action-items">
             <div class="action-items-wrapper matrix">
                 <ul class="list-unstyled list-inline">
-                    <li><a class="select-all-objects" (click)="selectAll()">{{ compareText }}</a></li>
+                    <li><a class="select-all-objects" (click)="selectAll()" a11yPressable [attr.aria-pressed]="selectedAll">{{ compareText }}</a></li>
                     <li><a href="" (click)="activateCompare()" class="compare-selected-objects" scrollToTop>Compare Selected Objects</a></li>
                 </ul>
 
@@ -48,7 +52,7 @@ import { HandprintBlockComponent } from './handprint-block.component';
     <div class="row">
         <div *ngFor="let obj of objects; trackBy: trackByIndex" class="col-sm-6 col-md-3 text-center">
             <div class="select-for-compare-wrapper" [ngClass]="{'selected': cof.isComparisonObject(obj, type)}" tooltip="Click in corner to select or deselect for comparison" tooltip-trigger="mouseenter" tooltip-placement="top-right">
-                <span class="selected" (click)="selectOne(obj)"><span class="icon" *ngIf="cof.isComparisonObject(obj)"></span></span>
+                <span class="selected" (click)="selectOne(obj)" a11yPressable a11yPressableRole="checkbox" [attr.aria-checked]="cof.isComparisonObject(obj, type)" [attr.aria-label]="selectLabel(obj)"><span class="icon" *ngIf="cof.isComparisonObject(obj)"></span></span>
                 <handprint-block *ngIf="obj.virtualwork_title && !obj.copy_print_date_string"
                         link="/copy/{{ obj.virtualwork_id }}?descId={{ obj.desc_id }}"
                         image="{{ obj.dbi }}.100.jpg"
@@ -104,9 +108,23 @@ export class ObjectsFromSameComponent implements DoCheck {
   constructor(
     public bds: BlakeDataService,
     public cof: CompareObjectsService,
-    private appState: ApplicationStateService
+    private appState: ApplicationStateService,
+    private announcer: AnnouncerService,
+    private focusRestore: FocusRestoreService
   ) {
     this.lastComparisonType = this.cof.comparisonType;
+  }
+
+  /** The spoken name of an object's corner (a checkbox): "Select <copy>, <object> for comparison". */
+  selectLabel(obj: any): string {
+    const what = [String(obj?.virtualwork_title || obj?.copy_title || '').trim(), objectLabel(obj)].filter(part => part).join(', ');
+    return 'Select ' + (what || 'object') + ' for comparison';
+  }
+
+  /** Says how many objects of this tab are now ticked (screen readers only). */
+  private announceCount(): void {
+    const n = this.objects.filter(obj => this.cof.isComparisonObject(obj, this.type)).length;
+    this.announcer.announce(n + (n == 1 ? ' object' : ' objects') + ' selected for comparison');
   }
 
   /** The related objects of this kind; none until they have been loaded. */
@@ -143,6 +161,7 @@ export class ObjectsFromSameComponent implements DoCheck {
       this.selectedAll = false;
       this.cof.clearComparisonObjects();
     }
+    this.announceCount();
   }
 
   // Add/remove single object for comparison
@@ -171,6 +190,7 @@ export class ObjectsFromSameComponent implements DoCheck {
         });
       }
     }
+    this.announceCount();
   }
 
   /**
@@ -197,7 +217,11 @@ export class ObjectsFromSameComponent implements DoCheck {
     });
   }
 
-  /** Switches the copy page to the Compare view. */
+  /**
+   * Switches the copy page to the Compare view. From the keyboard, focus goes
+   * to the comparison (D15): the link stays far down the page while the page
+   * scrolls to the top. Not after a mouse click (nothing changes there).
+   */
   activateCompare(): void {
     this.appState.updateState({
       worksNavState: false,
@@ -206,6 +230,11 @@ export class ObjectsFromSameComponent implements DoCheck {
         scope: this.type == 'textmatch' ? 'both' : 'image'
       }
     });
+    if (this.focusRestore.keyboardInitiated()) {
+      this.focusRestore.afterRender(() =>
+        // The scroll to the top (scrollToTop) is already under way: focus must not scroll.
+        this.focusRestore.focus(document.querySelector<HTMLElement>('app-object-comparison #compare'), { preventScroll: true }));
+    }
   }
 
   trackByIndex(index: number): number {

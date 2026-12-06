@@ -19,7 +19,7 @@ import { HandprintBlockComponent } from './handprint-block.component';
   preserveWhitespaces: true,
   template: `
     <!-- TEXTUAL REFERENCES -->
-    <div role="tabpanel" class="fadeinout tab-pane active in" id="text-reference">
+    <div role="tabpanel" class="fadeinout tab-pane active in" id="text-reference" aria-labelledby="a11y-tab-text-reference">
         <!-- OBJECTS -->
         <div class="row" *ngIf="textRef.objects?.length > 0">
             <h3>Objects</h3>

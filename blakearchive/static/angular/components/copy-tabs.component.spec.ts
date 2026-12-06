@@ -241,4 +241,34 @@ describe('CopyTabsComponent', () => {
     // entries without a value are left out
     expect(Array.from(info.querySelectorAll('dt')).map(dt => dt.textContent!.trim())).not.toContain('Watermark');
   });
+
+  describe('keyboard and screen readers (B7)', () => {
+    const tabs = (): HTMLElement[] => Array.from(el().querySelectorAll<HTMLElement>('.nav-tabs li a'));
+
+    it('each tab says whether it is selected and which panel it controls; that panel is labelled by it', () => {
+      bds.object = object(2, { matrix: [related(1)], text_ref: { objects: [], copies: [], works: [{ bad_id: 'milton', title: 'Milton', image: 'm' }] } });
+      fixture.detectChanges();
+      expect(tabs().map(t => t.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false', 'false', 'false']);
+      for (const tab of tabs()) {
+        expect(tab.getAttribute('role')).toBe('tab');
+        const panelId = tab.getAttribute('aria-controls')!;
+        expect(tab.id).toBe('a11y-tab-' + panelId);
+        const panel = el().querySelector('#' + panelId)!;
+        expect(panel.getAttribute('role')).toBe('tabpanel');
+        expect(panel.getAttribute('aria-labelledby')).toBe(tab.id);
+      }
+      openTab('Copy Information');
+      expect(tabs().map(t => t.getAttribute('aria-selected'))).toEqual(['false', 'false', 'false', 'true', 'false']);
+    });
+
+    it('every tab stays a Tab stop (a link), and Space chooses a tab as Enter does', () => {
+      const info = tabs()[1];
+      expect(info.hasAttribute('href')).toBe(true);
+      expect(info.hasAttribute('tabindex')).toBe(false);
+      info.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }));
+      info.dispatchEvent(new KeyboardEvent('keyup', { key: ' ', bubbles: true, cancelable: true }));
+      fixture.detectChanges();
+      expect(activeTab()).toBe('Copy Information');
+    });
+  });
 });

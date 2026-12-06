@@ -221,10 +221,15 @@ describe('LightboxComponent', () => {
     component.canvas.fire('mouse:up');
     expect(cropButton.classList.contains('disabled')).toBe(true);
     expect(trashButton.classList.contains('disabled')).toBe(true);
+    // B14: screen readers are told the same (aria-disabled follows the class)
+    expect(cropButton.getAttribute('aria-disabled')).toBe('true');
+    expect(trashButton.getAttribute('aria-disabled')).toBe('true');
 
     select(first);
     expect(cropButton.classList.contains('disabled')).toBe(false);
     expect(trashButton.classList.contains('disabled')).toBe(false);
+    expect(cropButton.hasAttribute('aria-disabled')).toBe(false);
+    expect(trashButton.hasAttribute('aria-disabled')).toBe(false);
     expect(component.canvas.getObjects()).toEqual([second, first]);
   });
 

@@ -64,7 +64,7 @@ export function expandSelfClosingTags(html: string): string {
   template: `<div *ngIf="hasMarkupText() && object.copy_bad_id == 'bb49.a'" class="tei-wrapper" [innerHTML]="markupText() | highlight:highlight:object.alt_spellings" style="width:790px"></div>
 <div *ngIf="hasMarkupText() && object.copy_bad_id != 'bb49.a'" class="tei-wrapper" [innerHTML]="markupText() | highlight:highlight:object.alt_spellings"></div>
 <div *ngIf="!hasMarkupText()" class="tei-wrapper">[There is no transcription for this object.]</div>
-<p *ngIf="hasColorKeyMarkup(object?.markup_text)"><a href="#" (click)="colorKeyOpen('lg')">Color key for transcriptions</a></p>
+<p *ngIf="hasColorKeyMarkup(object?.markup_text)"><a href="#" (click)="colorKeyOpen('lg')" aria-haspopup="dialog">Color key for transcriptions</a></p>
 `
 })
 export class TextTranscriptionComponent {

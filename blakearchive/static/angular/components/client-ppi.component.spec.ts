@@ -134,3 +134,63 @@ describe('ClientPpiComponent', () => {
     expect(component.matchingScreens()).toEqual([]);
   });
 });
+
+describe('ClientPpiComponent (rendered, keyboard and screen readers: B10)', () => {
+  const screens = [{ name: 'Dell U2713', w: 2560, h: 1440, d: 27 }];
+
+  beforeEach(async () => {
+    clearCookie();
+    const { TestBed } = await import('@angular/core/testing');
+    const { HttpClient } = await import('@angular/common/http');
+    await TestBed.configureTestingModule({
+      imports: [ClientPpiComponent],
+      providers: [{ provide: HttpClient, useValue: { get: () => of(screens) } }]
+    }).compileComponents();
+  });
+  afterEach(clearCookie);
+
+  async function render() {
+    const { TestBed } = await import('@angular/core/testing');
+    const fixture = TestBed.createComponent(ClientPpiComponent);
+    document.body.appendChild(fixture.nativeElement);
+    fixture.detectChanges();
+    const $$ = (sel: string) => Array.from(fixture.nativeElement.querySelectorAll(sel)) as HTMLElement[];
+    return { fixture, $$ };
+  }
+
+  it('the four fields have names', async () => {
+    const { $$ } = await render();
+    expect($$('input').map(i => i.getAttribute('aria-label'))).toEqual([
+      'Screen resolution, width in pixels', 'Screen resolution, height in pixels', 'Screen diagonal in inches', 'Search for a device']);
+  });
+
+  it('the presets are buttons; Enter on one sets the values', async () => {
+    const { fixture, $$ } = await render();
+    const presets = $$('small a');
+    expect(presets.length).toBe(16);
+    presets.forEach(a => {
+      expect(a.getAttribute('role')).toBe('button');
+      expect(a.getAttribute('tabindex')).toBe('0');
+    });
+    presets[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    expect(fixture.componentInstance.config.x).toBe(1920);
+    expect(fixture.componentInstance.config.y).toBe(1080);
+  });
+
+  it('Known Devices says whether its list is open, and the device names are buttons', async () => {
+    const { fixture, $$ } = await render();
+    const toggle = $$('#known-devices a.accordion-toggle')[0];
+    expect(toggle.getAttribute('role')).toBe('button');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(toggle.getAttribute('aria-controls')).toBe('a11y-known-devices-panel');
+    expect($$('#a11y-known-devices-panel').length).toBe(1);
+    toggle.click();
+    fixture.detectChanges();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    const device = $$('#known-devices td a')[0];
+    expect(device.textContent).toBe('Dell U2713');
+    expect(device.getAttribute('role')).toBe('button');
+    device.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    expect(fixture.componentInstance.config.d).toBe(27);
+  });
+});

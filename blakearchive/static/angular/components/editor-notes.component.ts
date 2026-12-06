@@ -25,7 +25,7 @@ import { MarkdownPipe } from '../pipes/markdown.pipe';
     	<span style="display:list-item;" [innerHTML]="note.note?.trim() | markdown | highlight:highlight"></span>
 
     	<div *ngFor="let text_note_image_filename of note.text_note_image_filenames" style="display:inline-flex;">
-			<img style="width:100%" src="/images/{{text_note_image_filename}}">
+			<img style="width:100%" src="/images/{{text_note_image_filename}}" alt="Image belonging to this note">
 		</div>
 
     </li>
@@ -42,7 +42,7 @@ import { MarkdownPipe } from '../pipes/markdown.pipe';
 
 
 				<div *ngFor="let text_note_image_filename of note.text_note_image_filenames" style="display:inline-flex;">
-					<img style="width:100%" src="/images/{{text_note_image_filename}}">
+					<img style="width:100%" src="/images/{{text_note_image_filename}}" alt="Image belonging to this note">
 				</div>
 
 

@@ -16,7 +16,7 @@ import { ObjectViewerPreviousNextComponent } from './object-viewer-previous-next
   preserveWhitespaces: true,
   template: `<div id="carousel-example-generic" class="carousel slide" data-ride="carousel" data-interval="false">
     <div class="featured-object">
-        <div class="carousel-inner" role="listbox">
+        <div class="carousel-inner">
             <app-regular-object-viewer></app-regular-object-viewer>
             <app-supplemental-image-viewer></app-supplemental-image-viewer>
         </div>

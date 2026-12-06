@@ -1,8 +1,10 @@
-import { Directive, ElementRef, OnDestroy, OnInit } from '@angular/core';
+import { Directive, ElementRef, Input, OnDestroy, OnInit } from '@angular/core';
 import { Subject } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
 import { ApplicationStateService } from '../services/application-state.service';
 import { ImageManipulationService } from '../services/image-manipulation.service';
+import { lastInputWasPointer, msSinceLastKey } from '../a11y/input-modality';
+import { canTakeFocus, matchesFocusVisible, preventMouseFocus } from '../a11y/focusable';
 
 /**
  * The magnifying glass (AngularJS magnify-image). It goes on an image:
@@ -14,12 +16,27 @@ import { ImageManipulationService } from '../services/image-manipulation.service
  * the same part of the 300 dpi image. The glass is a <div class="glass">
  * added to the end of the page (css/magnify.css draws it); it follows the
  * image when Rotate has turned it.
+ *
+ * Keyboard (D8), only on an image marked `magnify-keyboard` (the copy page's
+ * image): when Magnify is switched on from the keyboard, the glass appears at
+ * the centre of the image. While Magnify is on and the image (or the link
+ * around it) has keyboard focus, the glass shows there too, and the arrow keys
+ * move it (5% of the image a press); Escape puts it away. An image that is not
+ * in a link takes keyboard focus while Magnify is on (a mouse press still does
+ * not focus it). The glass is a picture only: aria-hidden. Nothing changes
+ * for the mouse.
  */
 @Directive({
   selector: '[magnify-image]',
   standalone: true
 })
 export class MagnifyImageDirective implements OnInit, OnDestroy {
+  /** The glass can also be used from the keyboard (see above). */
+  @Input('magnify-keyboard') set keyboardInput(value: any) {
+    this.keyboard = value !== false && value !== 'false' && value !== null && value !== undefined;
+  }
+  keyboard = false;
+
   private glass: HTMLDivElement;
   private native_width = 0;
   private native_height = 0;
@@ -27,6 +44,16 @@ export class MagnifyImageDirective implements OnInit, OnDestroy {
   private nativeSrc: string | null = null;
   private mouse = { x: 0, y: 0 };
   private destroy$ = new Subject<void>();
+  /** Where the keyboard glass is, as fractions of the image's width and height. */
+  private spot = { x: 0.5, y: 0.5 };
+  /** The glass on show was put there by the keyboard (not by the mouse). */
+  private keyboardShown = false;
+  private zoomOn: boolean | null = null;
+  /** The element that takes keyboard focus for the image: its link, or the image. */
+  private focusTarget: HTMLElement | null = null;
+  /** The image was given tabindex="0" for Magnify (it had none of its own). */
+  private addedTabindex = false;
+  private stopMouseGuard: (() => void) | null = null;
 
   constructor(
     private element: ElementRef<HTMLImageElement>,
@@ -36,6 +63,8 @@ export class MagnifyImageDirective implements OnInit, OnDestroy {
     // Add the magnifying glass
     this.glass = document.createElement('div');
     this.glass.setAttribute('class', 'glass');
+    // A copy of part of the picture: nothing for a screen reader.
+    this.glass.setAttribute('aria-hidden', 'true');
   }
 
   ngOnInit(): void {
@@ -43,6 +72,14 @@ export class MagnifyImageDirective implements OnInit, OnDestroy {
 
     this.element.nativeElement.addEventListener('mousemove', this.onImageMouseMove);
     this.glass.addEventListener('mouseout', this.onGlassMouseOut);
+
+    if (this.keyboard) {
+      const img = this.element.nativeElement;
+      this.focusTarget = (img.closest('a') as HTMLElement | null) || img;
+      this.focusTarget.addEventListener('focus', this.onFocus);
+      this.focusTarget.addEventListener('blur', this.onBlur);
+      this.focusTarget.addEventListener('keydown', this.onKeydown);
+    }
 
     this.imageManipulation.transform$
       .pipe(takeUntil(this.destroy$))
@@ -55,21 +92,148 @@ export class MagnifyImageDirective implements OnInit, OnDestroy {
       .subscribe(state => {
         if (!state.zoom) {
           this.glass.classList.remove('glass-on');
+          this.keyboardShown = false;
+        }
+        const was = this.zoomOn;
+        this.zoomOn = !!state.zoom;
+        if (this.keyboard && was !== null && was !== this.zoomOn) {
+          this.zoomChanged(this.zoomOn);
         }
       });
   }
 
   ngOnDestroy(): void {
     this.element.nativeElement.removeEventListener('mousemove', this.onImageMouseMove);
+    if (this.focusTarget) {
+      this.focusTarget.removeEventListener('focus', this.onFocus);
+      this.focusTarget.removeEventListener('blur', this.onBlur);
+      this.focusTarget.removeEventListener('keydown', this.onKeydown);
+    }
+    this.releaseImageFocus();
     this.glass.remove();
     this.destroy$.next();
     this.destroy$.complete();
+  }
+
+  /** Magnify was switched on or off: the image's focus, and the glass when it was the keyboard. */
+  private zoomChanged(on: boolean): void {
+    if (!on) {
+      this.releaseImageFocus();
+      return;
+    }
+    const img = this.element.nativeElement;
+    if (this.focusTarget === img && !canTakeFocus(img)) {
+      img.setAttribute('tabindex', '0');
+      this.addedTabindex = true;
+      this.stopMouseGuard = preventMouseFocus(img, () => this.addedTabindex, () => (this.addedTabindex ? '0' : null));
+    }
+    // Switched on with a key (Enter or Space on Magnify): show the glass at once.
+    if (!lastInputWasPointer() && msSinceLastKey() < 2000) {
+      this.spot = { x: 0.5, y: 0.5 };
+      this.showKeyboardGlass();
+    }
+  }
+
+  private releaseImageFocus(): void {
+    if (this.stopMouseGuard) {
+      this.stopMouseGuard();
+      this.stopMouseGuard = null;
+    }
+    if (this.addedTabindex) {
+      this.addedTabindex = false;
+      this.element.nativeElement.removeAttribute('tabindex');
+    }
+  }
+
+  private onFocus = () => {
+    if (this.appState.getCurrentState().zoom && matchesFocusVisible(this.focusTarget as HTMLElement)) {
+      this.showKeyboardGlass();
+    }
+  };
+
+  private onBlur = () => {
+    if (this.keyboardShown) {
+      this.keyboardShown = false;
+      this.glass.classList.remove('glass-on');
+    }
+  };
+
+  private onKeydown = (e: KeyboardEvent) => {
+    if (!this.appState.getCurrentState().zoom || e.altKey || e.ctrlKey || e.metaKey) {
+      return;
+    }
+    const step = 0.05;
+    const moves: { [key: string]: [number, number] } = {
+      ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step]
+    };
+    const move = moves[e.key];
+    if (move) {
+      // The arrows move the glass instead of scrolling the page.
+      e.preventDefault();
+      const clamp = (v: number) => Math.min(0.97, Math.max(0.03, v));
+      this.spot = { x: clamp(this.spot.x + move[0]), y: clamp(this.spot.y + move[1]) };
+      this.showKeyboardGlass();
+    } else if ((e.key === 'Escape' || e.key === 'Esc') && this.keyboardShown) {
+      e.preventDefault();
+      this.keyboardShown = false;
+      this.glass.classList.remove('glass-on');
+    }
+  };
+
+  /** Shows the glass over the point `spot` of the image (after the large image's size is known). */
+  private showKeyboardGlass(): void {
+    const img = this.element.nativeElement;
+    const src = this.glassSource();
+    if (!src || !img.isConnected) {
+      return;
+    }
+    this.keyboardShown = true;
+    const show = () => {
+      if (!this.keyboardShown || !this.appState.getCurrentState().zoom) {
+        return;
+      }
+      const rect = img.getBoundingClientRect();
+      if (!rect.width || !rect.height) {
+        return;
+      }
+      this.glass.classList.add('glass-on');
+      this.mouseMove({
+        pageX: rect.left + window.pageXOffset + this.spot.x * rect.width,
+        pageY: rect.top + window.pageYOffset + this.spot.y * rect.height
+      } as MouseEvent);
+    };
+    if (this.nativeSrc === src) {
+      show();
+    } else {
+      const image_object = new Image();
+      image_object.onload = () => {
+        this.native_width = image_object.width;
+        this.native_height = image_object.height;
+        this.nativeSrc = src;
+        this.glass.addEventListener('mousemove', this.mouseMove);
+        show();
+      };
+      image_object.src = src;
+    }
+  }
+
+  /** Sets the glass's picture to the 300 dpi image and returns its address. */
+  private glassSource(): string {
+    let src = this.element.nativeElement.getAttribute('src') || '';
+    src = src.replace('100', '300');
+    if (src) {
+      this.glass.style.backgroundImage = 'url(' + src + ')';
+      this.glass.style.backgroundRepeat = 'no-repeat';
+    }
+    return src;
   }
 
   private onImageMouseMove = (e: MouseEvent) => {
     if (!this.appState.getCurrentState().zoom) {
       return;
     }
+    // The mouse takes the glass over.
+    this.keyboardShown = false;
 
     const cur_img = this.element.nativeElement;
 

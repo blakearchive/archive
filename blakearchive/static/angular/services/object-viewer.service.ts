@@ -4,6 +4,19 @@ import { BlakeDataService } from './blake-data.service';
 import { StaticModalService } from './static-modal.service';
 
 /**
+ * The words that name an object for screen readers (alt text, button names):
+ * its title and its object number, "THE BOOK of THEL, Object 2 (Bentley 2)".
+ * Some titles end with a comma of their own ("THEL's Motto,"): it is left out.
+ * Without a title the number alone; without both, "".
+ */
+export function objectLabel(object: any): string {
+  // Runs of spaces and line breaks (some ids are written over several lines) count as one space.
+  const title = String(object?.title ?? '').replace(/\s+/g, ' ').replace(/[\s,]+$/, '').trim();
+  const id = String(object?.full_object_id ?? '').replace(/\s+/g, ' ').trim();
+  return [title, id].filter(part => part).join(', ');
+}
+
+/**
  * What the object viewer on a copy page needs besides the data itself
  * (AngularJS ObjectViewerService): the objects before and after the selected
  * one, the use-restriction notice, and the switch to the supplemental views.

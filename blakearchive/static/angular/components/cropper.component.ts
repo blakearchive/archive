@@ -1,5 +1,6 @@
 import { Component, ElementRef, NgZone, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { TooltipDirective } from '../directives/tooltip.directive';
+import { PressableDirective } from '../a11y/pressable.directive';
 import { LightboxService } from '../services/lightbox.service';
 
 /**
@@ -19,7 +20,7 @@ import { LightboxService } from '../services/lightbox.service';
 @Component({
   selector: 'app-cropper',
   standalone: true,
-  imports: [TooltipDirective],
+  imports: [TooltipDirective, PressableDirective],
   // The template is the AngularJS one, white space included.
   preserveWhitespaces: true,
   template: `<nav class="navbar navbar-default navbar-fixed-top">
@@ -48,7 +49,7 @@ import { LightboxService } from '../services/lightbox.service';
 					</div>
 					<!--light box ui "buttons" -->
 					<ul class="nav nav-pills navbar-right" style="position:absolute;right:1px;top:6px;padding-right:15px;">
-						<li tooltip="Execute the crop" tooltip-placement="left"><a href="#"  id="lb-crop-btn" class="btn btn-lbox black-tooltip-arrow" (click)="cropButtonClicked()">
+						<li tooltip="Execute the crop" tooltip-placement="left"><a href="#"  id="lb-crop-btn" class="btn btn-lbox black-tooltip-arrow" (click)="cropButtonClicked()" role="button" a11yPressable aria-label="Execute the crop">
               <span class="glyphicon glyphicon-pencil" aria-hidden="true"></span>
             </a></li>
 
@@ -59,7 +60,7 @@ import { LightboxService } from '../services/lightbox.service';
 </nav>
 
 <div id="cropper" class="cropper-container" style="height:800px;">
-  <img id="image" #image [attr.src]="imageToCrop" (load)="init()">
+  <img id="image" #image [attr.src]="imageToCrop" [attr.alt]="imageToCrop ? 'Image to crop' : null" (load)="init()">
 </div>
 `
 })
