@@ -60,9 +60,9 @@ export const PROVISIONAL: { [kind: string]: string } = {
   showme: 'New Window'
 };
 
-/** The full window title for these words. */
+/** The full window title for these words (pageWords' words: plain text already, not made plain twice). */
 export function fullTitle(words: string): string {
-  const clean = plainText(words);
+  const clean = (words || '').trim();
   return clean ? clean + ' | ' + SITE_NAME : SITE_NAME;
 }
 
@@ -138,17 +138,35 @@ export function parseAddress(url: string): { kind: string; args: string[]; query
   return { kind: known[0], args, query, path };
 }
 
-/** The object of the copy with this id, from the copy's list (or the selected object). */
-function objectOf(data: any, descId: string | null): any {
+/**
+ * Whether an object is one of the copy with this id: its own copy, or the
+ * virtual group (Letters, Receipts, ...) it is shown in. An object that names
+ * neither counts as the copy's.
+ */
+function belongsTo(object: any, copyId: string): boolean {
+  const own = [object.copy_bad_id, object.virtualwork_id].filter(id => id);
+  return own.length === 0 || own.includes(copyId);
+}
+
+/**
+ * The object of the copy with this id, from the copy's list (or the selected
+ * object, if it is one of this copy's). stale: the selected object has this
+ * id but is another copy's, left by the page before (a work in preview whose
+ * object id was still in the address): its words are not this page's.
+ */
+function objectOf(data: any, descId: string | null, copyId: string): { object: any; stale: boolean } {
   if (!descId) {
-    return null;
+    return { object: null, stale: false };
   }
   const objects: any[] = Array.isArray(data.copyObjects) ? data.copyObjects : [];
   const found = objects.find(o => o && o.desc_id === descId);
   if (found) {
-    return found;
+    return { object: found, stale: false };
   }
-  return data.object && data.object.desc_id === descId ? data.object : null;
+  if (data.object && data.object.desc_id === descId) {
+    return belongsTo(data.object, copyId) ? { object: data.object, stale: false } : { object: null, stale: true };
+  }
+  return { object: null, stale: false };
 }
 
 function bannerData(data: any, object?: any): BannerData {
@@ -176,9 +194,12 @@ function wordsFor(input: PageTitleInput): PageWords {
       return { kind, words: '', final: true };
 
     case 'search': {
-      // The words searched for, as in the address (the page shows them with stop words removed).
-      const searched = plainText(query.get('search'));
-      return { kind, words: searched ? 'Search results for "' + searched + '"' : 'Search results', final: true };
+      // The words searched for, as in the address (the page shows them with stop words removed), as
+      // typed: markup and character references in them are words too ("<b>x</b>" is not a search for x),
+      // as the page's heading shows them. Escaped here, since pageWords makes the words plain text.
+      const searched = (query.get('search') || '').replace(/\s+/g, ' ').trim();
+      const typed = searched.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+      return { kind, words: searched ? 'Search results for "' + typed + '"' : 'Search results', final: true };
     }
 
     case 'lightbox':
@@ -204,12 +225,12 @@ function wordsFor(input: PageTitleInput): PageWords {
         return provisional();
       }
       const descId = query.get('descId');
-      const object = objectOf(data, descId);
+      const { object, stale } = objectOf(data, descId, copy.bad_id);
       // The title of the copy as the banner shows it outside Compare (no "(Selected)").
       const banner = bannerText({ showWorkTitle: 'copy', doneSettingCopy: true, view: { mode: 'object' } }, bannerData(data, object));
       // Without ?descId= the page puts its first object in the address as soon as it is shown.
       const objectsKnown = Array.isArray(data.copyObjects);
-      return { kind, words: join(object ? objectLabel(object) : '', banner), final: !!descId && (!!object || objectsKnown) };
+      return { kind, words: join(object ? objectLabel(object) : '', banner), final: !!descId && !stale && (!!object || objectsKnown) };
     }
 
     case 'showme': {
@@ -219,10 +240,10 @@ function wordsFor(input: PageTitleInput): PageWords {
         return { kind, words: what, final: false };
       }
       const descId = query.get('descId');
-      const object = objectOf(data, descId);
-      const heading = ovpTitle({ work: data.work, copy, object: object || data.object });
+      const { object, stale } = objectOf(data, descId, copy.bad_id);
+      const heading = ovpTitle({ work: data.work, copy, object: object || (stale ? null : data.object) });
       const objectsKnown = Array.isArray(data.copyObjects);
-      return { kind, words: join(object ? objectLabel(object) : '', what, heading), final: !!descId && (!!object || objectsKnown) };
+      return { kind, words: join(object ? objectLabel(object) : '', what, heading), final: !!descId && !stale && (!!object || objectsKnown) };
     }
 
     case 'static': {

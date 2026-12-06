@@ -36,6 +36,11 @@ describe('pageWords(): the window title of each kind of page', () => {
     expect(words('/search?search=lamb').words).toBe('Search results for "lamb"');
     expect(words('/search/?search=%20the%20%20tyger%0A').words).toBe('Search results for "the tyger"');
     expect(words('/search/').words).toBe('Search results');
+    // Markup and character references are what was typed, as the page's heading shows them: a search for
+    // "<b>x</b>" is not a search for "x".
+    expect(fullTitle(words('/search?search=%3Cb%3Ex%3C%2Fb%3E').words)).toBe('Search results for "<b>x</b>" | The William Blake Archive');
+    expect(fullTitle(words('/search?search=a%26amp%3Bb').words)).toBe('Search results for "a&amp;b" | The William Blake Archive');
+    expect(words('/search?search=a%20%26%20b').words).toBe('Search results for "a & b"');
     expect(words('/search/?search=tyger').final).toBe(true);
   });
 
@@ -69,6 +74,20 @@ describe('pageWords(): the window title of each kind of page', () => {
     expect(words('/copy/thel.b?descId=nothing', { work: thel, copy: thelB, copyObjects: thelObjects })).toEqual({
       kind: 'copy', words: 'The Book of Thel Copy B (Printed c. 1789)', final: true
     });
+  });
+
+  it('copy page: the selected object of another copy (left by a work in preview, its id still in the address) is not named, and the words are not final', () => {
+    const previewObject = { desc_id: 'but661.1.pt.01', copy_bad_id: 'but661.1', title: 'Satan Calling Up His Legions', full_object_id: 'Object 1 (Butlin 661)' };
+    const data = { work: thel, copy: thelB, copyObjects: thelObjects, object: previewObject };
+    expect(words('/copy/thel.b?descId=but661.1.pt.01', data)).toEqual({
+      kind: 'copy', words: 'The Book of Thel Copy B (Printed c. 1789)', final: false
+    });
+    expect(words('/new-window/text/thel.b?descId=but661.1.pt.01', data).final).toBe(false);
+    // The copy's own object, selected: named, final (also one naming its copy, or its virtual group).
+    const own = { ...thelObjects[0], copy_bad_id: 'thel.b' };
+    expect(words('/copy/thel.b?descId=thel.b.illbk.01', { work: thel, copy: thelB, copyObjects: [], object: own }).final).toBe(true);
+    const letter = { ...lettersObjects[0], copy_bad_id: 'lt6dec1795.1', virtualwork_id: 'letters' };
+    expect(words('/copy/letters?descId=letters.1', { work: letters, copy: lettersCopy, object: letter }).final).toBe(true);
   });
 
   it('copy page of the letters: the letter as the banner names it', () => {
