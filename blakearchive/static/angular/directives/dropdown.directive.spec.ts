@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { NavigationEnd, Router } from '@angular/router';
 import { Subject } from 'rxjs';
 import { DropdownDirective, DropdownToggleDirective } from './dropdown.directive';
+import { resetInputModalityForTests, simulateInputForTests } from '../a11y/input-modality';
 
 @Component({
   standalone: true,
@@ -13,6 +14,23 @@ import { DropdownDirective, DropdownToggleDirective } from './dropdown.directive
   `
 })
 class HostComponent {}
+
+@Component({
+  standalone: true,
+  imports: [DropdownDirective, DropdownToggleDirective],
+  template: `
+    <ul>
+      <li dropdown class="dropdown" id="toc" (click)="stretched = stretched + 1"><a dropdown-toggle role="button" aria-expanded="false">Illuminated Books</a>
+        <ul class="dropdown-menu"><li><a href="/work/thel" id="item">Thel</a></li></ul>
+      </li>
+      <li dropdown class="dropdown" id="next"><a dropdown-toggle role="button" aria-haspopup="true">Next</a><ul class="dropdown-menu" id="own-id"></ul></li>
+    </ul>
+    <a href="/elsewhere" id="elsewhere">elsewhere</a>
+  `
+})
+class AnchorHostComponent {
+  stretched = 0;
+}
 
 describe('DropdownDirective', () => {
   function render() {
@@ -63,5 +81,103 @@ describe('DropdownDirective', () => {
     events.next(new NavigationEnd(1, '/work/thel', '/work/thel'));
     fixture.detectChanges();
     expect(one.classList.contains('open')).toBe(false);
+  });
+});
+
+describe('DropdownDirective and its toggle, for the keyboard', () => {
+  function render() {
+    resetInputModalityForTests();
+    const fixture = TestBed.createComponent(AnchorHostComponent);
+    document.body.appendChild(fixture.nativeElement);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const toc = el.querySelector('#toc') as HTMLElement;
+    const toggle = toc.querySelector('[dropdown-toggle]') as HTMLElement;
+    return { fixture, el, toc, toggle };
+  }
+
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  it('makes an <a> toggle a Tab stop, without aria-haspopup unless the template sets it', () => {
+    const { el, toggle } = render();
+    expect(toggle.getAttribute('tabindex')).toBe('0');
+    expect(toggle.hasAttribute('aria-haspopup')).toBe(false);
+    expect(el.querySelector('#next [dropdown-toggle]')!.getAttribute('aria-haspopup')).toBe('true');
+  });
+
+  it('points aria-controls at the menu, giving it an id when it has none', () => {
+    const { el, toc, toggle } = render();
+    const menu = toc.querySelector('.dropdown-menu') as HTMLElement;
+    expect(menu.id).toMatch(/^a11y-dd-\d+$/);
+    expect(toggle.getAttribute('aria-controls')).toBe(menu.id);
+    expect(el.querySelector('#next [dropdown-toggle]')!.getAttribute('aria-controls')).toBe('own-id');
+  });
+
+  it('Enter and Space click the toggle, so the wrapper (click) runs too, and aria-expanded follows', () => {
+    const { fixture, toc, toggle } = render();
+    toggle.focus();
+    const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    toggle.dispatchEvent(enter);
+    fixture.detectChanges();
+    expect(enter.defaultPrevented).toBe(true);
+    expect(toc.classList.contains('open')).toBe(true);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(fixture.componentInstance.stretched).toBe(1);
+    toggle.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }));
+    fixture.detectChanges();
+    expect(toc.classList.contains('open')).toBe(false);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('does not focus an <a> toggle opened with the mouse (it could not take focus before)', () => {
+    const { fixture, toc, toggle } = render();
+    simulateInputForTests('pointer', toggle);
+    toggle.click();
+    fixture.detectChanges();
+    expect(toc.classList.contains('open')).toBe(true);
+    expect(document.activeElement).not.toBe(toggle);
+  });
+
+  it('closes when keyboard focus leaves the drop-down, without moving focus', () => {
+    const { fixture, el, toc, toggle } = render();
+    toggle.focus();
+    toggle.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    fixture.detectChanges();
+    const item = el.querySelector('#item') as HTMLElement;
+    item.focus();
+    fixture.detectChanges();
+    expect(toc.classList.contains('open')).toBe(true);
+    const elsewhere = el.querySelector('#elsewhere') as HTMLElement;
+    elsewhere.focus();
+    fixture.detectChanges();
+    expect(toc.classList.contains('open')).toBe(false);
+    expect(document.activeElement).toBe(elsewhere);
+  });
+
+  it('Escape with focus in the menu closes it and puts focus on the toggle', () => {
+    const { fixture, el, toc, toggle } = render();
+    toggle.focus();
+    toggle.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    fixture.detectChanges();
+    (el.querySelector('#item') as HTMLElement).focus();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    fixture.detectChanges();
+    expect(toc.classList.contains('open')).toBe(false);
+    expect(document.activeElement).toBe(toggle);
+  });
+
+  it('takes the toggle tabindex away during a mouse press and puts it back', () => {
+    jest.useFakeTimers();
+    try {
+      const { toggle } = render();
+      toggle.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+      expect(toggle.hasAttribute('tabindex')).toBe(false);
+      jest.advanceTimersByTime(0);
+      expect(toggle.getAttribute('tabindex')).toBe('0');
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });
