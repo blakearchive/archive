@@ -78,4 +78,54 @@ describe('InfoTrayComponent (keyboard and screen readers)', () => {
     expect($('.tray-toggle').getAttribute('aria-expanded')).toBe('false');
     expect($('#object-detail-tray-inner').hasAttribute('inert')).toBe(true);
   });
+
+  it('each section heading is a named button, collapsed, pointing to its panel (a named region)', () => {
+    const { $ } = render();
+    const heads = Array.from<HTMLElement>(document.querySelectorAll('#object-detail-tray a.accordion-toggle'));
+    expect(heads.map(h => h.getAttribute('aria-label'))).toEqual(['Diplomatic Transcription', 'Illustration Description', 'Editors’ Notes']);
+    for (const h of heads) {
+      expect(h.getAttribute('role')).toBe('button');
+      expect(h.getAttribute('aria-expanded')).toBe('false');
+      const panel = $('#' + h.getAttribute('aria-controls'));
+      expect(panel.classList.contains('panel-collapse')).toBe(true);
+      expect(panel.getAttribute('role')).toBe('region');
+      expect(panel.getAttribute('aria-labelledby')).toBe(h.id);
+    }
+  });
+
+  it('Enter opens a section (expanded) and closes the open one; Space on a heading works too', () => {
+    const { fixture, $ } = render();
+    const text = $('#a11y-tray-heading-text'), desc = $('#a11y-tray-heading-desc');
+    text.click();
+    fixture.detectChanges();
+    expect(text.getAttribute('aria-expanded')).toBe('true');
+    key(desc, 'keydown', ' ');
+    key(desc, 'keyup', ' ');
+    fixture.detectChanges();
+    expect(desc.getAttribute('aria-expanded')).toBe('true');
+    expect(text.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('the New Window links are Tab stops named by what they open, still inside their heading', () => {
+    render();
+    const links = Array.from<HTMLElement>(document.querySelectorAll('#object-detail-tray a.new-window'));
+    expect(links.map(a => a.getAttribute('aria-label'))).toEqual([
+      'Diplomatic Transcription in a new window', 'Illustration Description in a new window', 'Editors’ Notes in a new window'
+    ]);
+    for (const a of links) {
+      expect(a.getAttribute('tabindex')).toBe('0');
+      expect(a.getAttribute('role')).toBe('button');
+      expect(a.parentElement!.classList.contains('accordion-toggle')).toBe(true);
+    }
+  });
+
+  it('Enter on a New Window link opens its window and, as a click does, toggles its section', () => {
+    const { fixture, $ } = render();
+    const open = jest.spyOn(window, 'open').mockImplementation(() => null);
+    key($('#a11y-tray-heading-text a.new-window'), 'keydown', 'Enter');
+    fixture.detectChanges();
+    expect(open).toHaveBeenCalledWith('/new-window/text/thel.b?descId=thel.b.illbk.02', '_blank', 'width=800, height=600');
+    expect($('#a11y-tray-heading-text').getAttribute('aria-expanded')).toBe('true');
+    open.mockRestore();
+  });
 });
