@@ -55,7 +55,7 @@ import { AnnouncerService } from '../a11y/announcer.service';
             <div class="item" style="height:100vh">
                 <div id="OverlayCopyInfo" class="overlay" [animateShow]="state.showOverlayCopyInfoForPreview == true"
                      [a11yDialog]="state.showOverlayCopyInfoForPreview == true" a11yDialogLabelledby="preview-work-info-subhead preview-work-info-title"
-                     [a11yDialogInert]="overlayInert" (a11yDialogDismiss)="setOverlayCopyInfo(false)">
+                     [a11yDialogModal]="overlayModal" [a11yDialogInert]="overlayInert" (a11yDialogDismiss)="setOverlayCopyInfo(false)">
                     <a style="text-decoration: none" class="closebtnleft" a11yPressable aria-label="Close Work Information" (click)="setOverlayCopyInfo(false)">&times;</a>
                     <header class="page-header">
                         <p class="subhead" id="preview-work-info-subhead">WORK INFORMATION</p>
@@ -236,7 +236,18 @@ export class PreviewComponent implements OnInit, OnDestroy {
     this.appState.updateState({ mycontrast: value });
   }
 
+  /**
+   * Work Information is a modal dialog (focus in, Tab kept inside, page behind inert) when opened from the
+   * keyboard. Opened with the mouse it stays non-modal and focus stays where the click put it: on the
+   * AngularJS site the clicked link kept focus, and its focus underline shows through the 90% black overlay,
+   * so moving focus would change what a mouse user sees.
+   */
+  overlayModal = false;
+
   setOverlayCopyInfo(open: boolean): void {
+    if (open) {
+      this.overlayModal = this.focusRestore.keyboardInitiated();
+    }
     this.appState.updateState({ showOverlayCopyInfoForPreview: open });
   }
 

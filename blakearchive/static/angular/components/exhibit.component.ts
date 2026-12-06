@@ -348,8 +348,8 @@ export class ExhibitComponent implements OnInit, OnDestroy {
 
   /**
    * The article overlay of "fakeblakes" and "absorbedbythepoets" as a dialog (D11): open at page load it is
-   * the page's content and stays non-modal; opened with "Exhibition Info" it is modal (focus in, Tab kept
-   * inside, Escape closes, focus back to the button).
+   * the page's content and stays non-modal; opened with "Exhibition Info" from the keyboard it is modal (focus
+   * in, Tab kept inside, Escape closes, focus back to the button).
    */
   overlayModal = false;
   /**
@@ -592,8 +592,10 @@ export class ExhibitComponent implements OnInit, OnDestroy {
         galleriesMarginLeft: '0%'
       });
     } else {
-      // Opened by its button: the overlay (where there is one) is a modal dialog from now on.
-      this.overlayModal = true;
+      // Opened by its button from the keyboard: the overlay (where there is one) is a modal dialog. Opened with
+      // the mouse it stays non-modal, so focus stays on the clicked button as before (its focus ring shows
+      // through the 90% black overlay).
+      this.overlayModal = this.focusRestore.keyboardInitiated();
       this.appState.updateState({
         showArticle: true,
         activeapparatus: 'none',

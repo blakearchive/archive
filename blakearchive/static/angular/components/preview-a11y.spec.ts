@@ -67,6 +67,20 @@ describe('preview page: Work Information dialog and Editors\' Notes', () => {
     expect(document.activeElement).toBe(opener);
   });
 
+  it('opened with the mouse it stays non-modal and focus stays on the clicked link, as before', async () => {
+    const opener = Array.from(f.nativeElement.querySelectorAll('a') as NodeListOf<HTMLElement>).find(a => a.textContent!.trim() === 'Work Information')!;
+    simulateInputForTests('pointer', opener);
+    opener.focus();
+    opener.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+    f.detectChanges();
+    await frames();
+    const ov = f.nativeElement.querySelector('#OverlayCopyInfo') as HTMLElement;
+    expect(ov.getAttribute('role')).toBe('dialog');
+    expect(ov.getAttribute('aria-modal')).toBeNull();
+    expect(document.activeElement).toBe(opener);
+    expect(document.querySelectorAll('[inert]').length).toBe(0);
+  });
+
   it("Editors' Notes is a button that says whether the notes are shown; their close puts focus back on it", async () => {
     const toggle = Array.from(f.nativeElement.querySelectorAll('span') as NodeListOf<HTMLElement>).find(s => s.textContent!.trim() === "Editors' Notes")!;
     expect(toggle.getAttribute('role')).toBe('button');
