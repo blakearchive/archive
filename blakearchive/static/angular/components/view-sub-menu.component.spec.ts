@@ -1,6 +1,10 @@
-import { NavigationEnd } from '@angular/router';
-import { Subject, of } from 'rxjs';
+import { TestBed } from '@angular/core/testing';
+import { NavigationEnd, Router } from '@angular/router';
+import { BehaviorSubject, Subject, of } from 'rxjs';
 import { ViewSubMenuComponent } from './view-sub-menu.component';
+import { ApplicationStateService } from '../services/application-state.service';
+import { CompareObjectsService } from '../services/compare-objects.service';
+import { StaticModalService } from '../services/static-modal.service';
 
 describe('ViewSubMenuComponent', () => {
   const create = (state: any, url = '/copy/songsie.b?descId=songsie.b.illbk.03') => {
@@ -84,5 +88,50 @@ describe('ViewSubMenuComponent', () => {
       component.helpOpen();
       expect(modal.open).toHaveBeenCalledWith(url);
     });
+  });
+});
+
+describe('ViewSubMenuComponent for screen readers', () => {
+  afterEach(() => (document.body.innerHTML = ''));
+
+  function render(mode: 'gallery' | 'reading') {
+    const state$ = new BehaviorSubject<any>({ persistentMode: mode, view: { mode: 'object', scope: 'image' } });
+    const appState: any = {
+      getCurrentState: () => state$.value,
+      uiState$: state$,
+      setViewMode: jest.fn(), setViewScope: jest.fn(), setPersistentMode: jest.fn(), emitEvent: jest.fn(), updateState: jest.fn()
+    };
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: ApplicationStateService, useValue: appState },
+        { provide: CompareObjectsService, useValue: { resetComparisonObjects: jest.fn() } },
+        { provide: StaticModalService, useValue: { open: jest.fn() } },
+        { provide: Router, useValue: { url: '/work/thel', events: new Subject(), parseUrl: () => ({ queryParams: {} }) } }
+      ]
+    });
+    const fixture = TestBed.createComponent(ViewSubMenuComponent);
+    document.body.appendChild(fixture.nativeElement);
+    fixture.detectChanges();
+    const buttons = Array.from(fixture.nativeElement.querySelectorAll('button')) as HTMLElement[];
+    return { fixture, state$, buttons };
+  }
+
+  it('names G, R and ? by what they do, starting with the visible letter', () => {
+    const { buttons } = render('gallery');
+    expect(buttons.map(b => b.getAttribute('aria-label'))).toEqual(['Gallery mode', 'Reading mode', 'Help for this page']);
+    expect(buttons.map(b => b.textContent!.trim())).toEqual(['G', 'R', '?']);
+    expect(buttons[2].getAttribute('aria-haspopup')).toBe('dialog');
+    expect(buttons[2].hasAttribute('aria-pressed')).toBe(false);
+  });
+
+  it('G and R say which mode is on, as the active class shows it', () => {
+    const { fixture, state$, buttons } = render('gallery');
+    expect(buttons[0].getAttribute('aria-pressed')).toBe('true');
+    expect(buttons[1].getAttribute('aria-pressed')).toBe('false');
+    state$.next({ ...state$.value, persistentMode: 'reading' });
+    fixture.detectChanges();
+    expect(buttons[0].getAttribute('aria-pressed')).toBe('false');
+    expect(buttons[1].getAttribute('aria-pressed')).toBe('true');
+    expect(buttons[1].classList.contains('active')).toBe(true);
   });
 });

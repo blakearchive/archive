@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { Subject } from 'rxjs';
@@ -7,6 +7,8 @@ import { ApplicationState, ApplicationStateService } from '../services/applicati
 import { CartStorageService } from '../services/cart-storage.service';
 import { LightboxService } from '../services/lightbox.service';
 import { TooltipDirective } from '../directives/tooltip.directive';
+import { PressableDirective } from '../a11y/pressable.directive';
+import { AnnouncerService } from '../a11y/announcer.service';
 import { DpiComponent } from './dpi.component';
 import { NavMenuComponent } from './nav-menu.component';
 import { SearchBoxComponent } from './search-box.component';
@@ -29,6 +31,7 @@ import { WorkTitleComponent } from './work-title.component';
     CommonModule,
     RouterModule,
     TooltipDirective,
+    PressableDirective,
     DpiComponent,
     NavMenuComponent,
     SearchBoxComponent,
@@ -36,11 +39,20 @@ import { WorkTitleComponent } from './work-title.component';
     WorkTitleComponent
   ],
   template: `
-    <nav class="navbar navbar-default navbar-fixed-top"
+    <nav class="navbar navbar-default navbar-fixed-top" aria-label="Site"
       [class.menu-open]="state.worksNavState" [class.menu-closed]="!state.worksNavState">
       <div class="site-header-container">
         <div class="container-fluid site-header">
           <a class="navbar-brand" [routerLink]="state.showmePage ? null : '/'"><span class="name">The William Blake Archive</span><span class="sig"></span></a>
+          <!-- The lightbox comes before the Table of Contents button in the DOM (it
+               was after it), so that Tab goes from the button towards the menu
+               (DAO 3A). It is absolutely placed (override.css), so it is drawn
+               where it was. -->
+          <div class="lightbox hidden-xs" [class.hidden]="state.showmePage">
+            <a tooltip="Open Lightbox" tooltip-placement="bottom" class="lb-amount black-tooltip-arrow" target="_lightbox" href="/lightbox" [attr.aria-label]="'Open Lightbox, ' + cartCount + (cartCount == 1 ? ' item' : ' items') + ' (opens in a new window)'">
+              <span>{{ cartCount }}</span></a>
+            <a tooltip="Clear Lightbox" tooltip-placement="bottom" class="black-tooltip-arrow" id="clear-cart-link" a11yPressable aria-label="Clear Lightbox" (click)="clearCart()">X</a>
+          </div>
           <span *ngIf="state.persistentMode == 'gallery' && !state.showmePage" class="gr-display">GALLERY MODE</span>
           <span *ngIf="state.persistentMode == 'reading' && !state.showmePage" class="gr-display">READING MODE</span>
           <span *ngIf="state.showmePage && state.showmeType == 'text'" class="gr-display">DIPLOMATIC TRANSCRIPTION</span>
@@ -48,29 +60,34 @@ import { WorkTitleComponent } from './work-title.component';
           <span *ngIf="state.showmePage && state.showmeType == 'note'" class="gr-display">EDITORS' NOTES</span>
           <span *ngIf="state.showmePage && state.showmeType == 'enlargement'" class="gr-display">ENLARGEMENT</span>
           <span *ngIf="state.showmePage && state.showmeType == 'truesize'" class="gr-display">TRUE SIZE</span>
-          <button tooltip="Open/Close Table of Contents" tooltip-placement="bottom" (click)="toggleWorksNav()" type="button" class="collapse-archive" [class.hidden]="state.showmePage" [class.menu-open]="state.worksNavState" [class.menu-closed]="!state.worksNavState">
+          <button tooltip="Open/Close Table of Contents" tooltip-placement="bottom" (click)="toggleWorksNav()" type="button" class="collapse-archive" [class.hidden]="state.showmePage" [class.menu-open]="state.worksNavState" [class.menu-closed]="!state.worksNavState" [attr.aria-expanded]="!!state.worksNavState" aria-controls="works-menu">
 
-            <span class="sr-only">Toggle navigation</span>
+            <span class="sr-only">Table of Contents</span>
             <span class="icon-bar"></span>
             <span class="icon-bar"></span>
             <span class="icon-bar"></span>
           </button>
-
-
-          <div class="lightbox hidden-xs" [class.hidden]="state.showmePage">
-            <a tooltip="Open Lightbox" tooltip-placement="bottom" class="lb-amount black-tooltip-arrow" target="_lightbox" href="/lightbox">
-              <span>{{ cartCount }}</span></a>
-            <a tooltip="Clear Lightbox" tooltip-placement="bottom" class="black-tooltip-arrow" id="clear-cart-link" (click)="clearCart()">X</a>
-          </div>
+          <!-- Layout anchor, draws nothing. The lightbox, an absolutely placed box
+               with its own top, used to follow the floated button here; Chrome then
+               places the button (and the GALLERY MODE label) on the first line. With
+               nothing of the kind after the float, both drop by the work title's
+               15px top margin (measured: button at y 23 instead of 8, banner 57px
+               instead of 52px). This empty box keeps the layout exactly as it was. -->
+          <span aria-hidden="true" style="position:absolute; top:0; left:0; width:0; height:0; overflow:hidden"></span>
 
           <app-work-title *ngIf="state.showWorkTitle"></app-work-title>
         </div>
       </div>
-      <nav class="navbar navbar-default" role="navigation" [class.hidden]="state.showmePage">
+      <!-- The works menu comes first in the DOM (it came after G/R/? and the
+           search box), so that Tab from the Table of Contents button reaches
+           its headings next (DAO 3A). At 768px and wider G/R/? and the search
+           form are absolutely placed and do not move; below 768px they now sit
+           under the menu bar (decision D4, allowed by the site's owner). -->
+      <nav class="navbar navbar-default" role="navigation" aria-label="Table of Contents" [class.hidden]="state.showmePage">
         <div class="container-fluid">
+          <app-nav-menu></app-nav-menu>
           <app-view-sub-menu [class.hidden]="state.showmePage"></app-view-sub-menu>
           <app-search-box></app-search-box>
-          <app-nav-menu></app-nav-menu>
         </div>
       </nav>
 
@@ -83,6 +100,7 @@ export class BlakeMenuComponent implements OnInit, OnDestroy {
   cartCount = 0;
 
   private destroy$ = new Subject<void>();
+  private announcer = inject(AnnouncerService);
 
   constructor(
     private appState: ApplicationStateService,
@@ -122,6 +140,10 @@ export class BlakeMenuComponent implements OnInit, OnDestroy {
   }
 
   clearCart(): void {
-    this.lightbox.clearCart().subscribe(() => this.lightbox.listCartItems().subscribe());
+    this.lightbox.clearCart().subscribe(() => {
+      this.lightbox.listCartItems().subscribe();
+      // Screen readers hear that it worked (the count beside it changes silently).
+      this.announcer.announce('Lightbox cleared');
+    });
   }
 }

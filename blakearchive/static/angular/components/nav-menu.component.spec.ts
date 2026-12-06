@@ -1,5 +1,8 @@
-import { of, throwError } from 'rxjs';
+import { TestBed } from '@angular/core/testing';
+import { Router } from '@angular/router';
+import { Subject, of, throwError } from 'rxjs';
 import { NavMenuComponent } from './nav-menu.component';
+import { BlakeDataService } from '../services/blake-data.service';
 
 describe('NavMenuComponent', () => {
   beforeEach(() => sessionStorage.clear());
@@ -67,5 +70,55 @@ describe('NavMenuComponent', () => {
 
     expect(menu.style.width).toBe('1385px');
     expect(menu.style.left).toBe('-120px');
+  });
+});
+
+describe('NavMenuComponent for screen readers (disclosures, not ARIA menus)', () => {
+  beforeEach(() => sessionStorage.clear());
+  afterEach(() => (document.body.innerHTML = ''));
+
+  function render() {
+    const works = [
+      { bad_id: 'thel', medium: 'illbk', menuTitle: 'The Book of Thel', composition_date_value: 1789, composition_date_string: '1789' },
+      { bad_id: 'p1', medium: 'paint', menuTitle: 'A Painting', composition_date_value: 1800, composition_date_string: '1800' }
+    ];
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: BlakeDataService, useValue: { getWorks: () => of(works), getExhibits: () => of([]) } },
+        { provide: Router, useValue: { events: new Subject() } }
+      ]
+    });
+    const fixture = TestBed.createComponent(NavMenuComponent);
+    document.body.appendChild(fixture.nativeElement);
+    fixture.detectChanges();
+    return { fixture, el: fixture.nativeElement as HTMLElement };
+  }
+
+  it('gives the menu the id the Table of Contents button points at', () => {
+    const { el } = render();
+    expect(el.querySelector('ul.blake-menu')!.id).toBe('works-menu');
+  });
+
+  it('has no menu roles on the lists, and the scrolling column wrappers are presentation', () => {
+    const { el } = render();
+    const lists = Array.from(el.querySelectorAll('ul.dropdown-menu'));
+    expect(lists.length).toBe(8);
+    lists.forEach(list => expect(list.getAttribute('role')).toBeNull());
+    const columns = Array.from(el.querySelectorAll('ul.dropdown-menu > div'));
+    expect(columns.length).toBe(4);
+    columns.forEach(div => expect(div.getAttribute('role')).toBe('presentation'));
+  });
+
+  it('each heading is a collapsed button that controls its list and announces no pop-up menu', () => {
+    const { el } = render();
+    const heads = Array.from(el.querySelectorAll('ul.blake-menu > li > a[dropdown-toggle]'));
+    expect(heads.length).toBe(8);
+    heads.forEach(head => {
+      expect(head.getAttribute('role')).toBe('button');
+      expect(head.getAttribute('aria-expanded')).toBe('false');
+      expect(head.getAttribute('aria-haspopup')).toBeNull();
+      const list = head.parentElement!.querySelector('ul.dropdown-menu')!;
+      expect(head.getAttribute('aria-controls')).toBe(list.id);
+    });
   });
 });

@@ -1,5 +1,8 @@
+import { TestBed } from '@angular/core/testing';
 import { Subject, of, throwError } from 'rxjs';
 import { DRIFT_EASING, DRIFT_SPEEDS, HomeComponent, assignColumns, timeOnDriftCurve, worksInColumn } from './home.component';
+import { ApplicationStateService } from '../services/application-state.service';
+import { BlakeDataService } from '../services/blake-data.service';
 
 describe('home page columns', () => {
   const work = (bad_id: string, title = bad_id) => ({ bad_id, title });
@@ -285,5 +288,49 @@ describe('timeOnDriftCurve', () => {
       expect(t).toBeGreaterThan(last);
       last = t;
     }
+  });
+});
+
+describe('home page images for keyboard and screen-reader users', () => {
+  afterEach(() => (document.body.innerHTML = ''));
+
+  function render() {
+    const works = ['a', 'b', 'c', 'd'].map((bad_id, i) => ({ bad_id, title: 'Title ' + bad_id, desc_id: bad_id + '.1', dbi: 'dbi' + i, byline: 'Copy ' + i }));
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: BlakeDataService, useValue: { getFeaturedWorks: () => of(works), setSelectedWork: jest.fn() } },
+        { provide: ApplicationStateService, useValue: { updateState: jest.fn(), on: () => new Subject() } }
+      ]
+    });
+    const fixture = TestBed.createComponent(HomeComponent);
+    document.body.appendChild(fixture.nativeElement);
+    fixture.detectChanges();
+    return { fixture, el: fixture.nativeElement as HTMLElement };
+  }
+
+  it('each object is one Tab stop: the image link is out of the Tab order and hidden, the image has an empty alt', () => {
+    const { el } = render();
+    const containers = Array.from(el.querySelectorAll('span.object-container'));
+    expect(containers.length).toBe(4);
+    containers.forEach(c => {
+      const [imageLink, captionLink] = Array.from(c.querySelectorAll('a'));
+      expect(imageLink.getAttribute('tabindex')).toBe('-1');
+      expect(imageLink.getAttribute('aria-hidden')).toBe('true');
+      expect(imageLink.querySelector('img')!.getAttribute('alt')).toBe('');
+      expect(captionLink.hasAttribute('tabindex')).toBe(false);
+      expect(captionLink.hasAttribute('aria-hidden')).toBe(false);
+      expect(captionLink.getAttribute('href')).toBe(imageLink.getAttribute('href'));
+      expect(captionLink.textContent).toContain('Title');
+    });
+  });
+
+  it('the Pause button is named by its visible text only', () => {
+    const { fixture, el } = render();
+    fixture.componentInstance.moving = true;
+    fixture.detectChanges();
+    const button = el.querySelector('button') as HTMLElement;
+    expect(button.textContent!.trim()).toBe('Pause');
+    expect(button.hasAttribute('aria-label')).toBe(false);
+    expect(button.hasAttribute('aria-pressed')).toBe(false);
   });
 });

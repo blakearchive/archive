@@ -7,7 +7,13 @@ import { CompareObjectsService } from '../services/compare-objects.service';
 import { StaticModalService } from '../services/static-modal.service';
 import { TooltipDirective } from '../directives/tooltip.directive';
 
-/** The banner's G / R / ? buttons: Gallery Mode, Reading Mode and help for the current page. */
+/**
+ * The banner's G / R / ? buttons: Gallery Mode, Reading Mode and help for the
+ * current page. For screen readers they are named "Gallery mode", "Reading
+ * mode" (each starts with its visible letter) and "Help for this page"; G and
+ * R say which mode is on (aria-pressed, as class active shows it), "?" that it
+ * opens a dialog.
+ */
 @Component({
   selector: 'app-view-sub-menu',
   standalone: true,
@@ -15,14 +21,14 @@ import { TooltipDirective } from '../directives/tooltip.directive';
   template: `
     <form id="gr-selection" class="navbar-form" (submit)="$event.preventDefault()">
         <div class="btn-group">
-            <button tooltip="Gallery Mode: works open in Object View by default" tooltip-placement="bottom" class="btn btn-gr-selection black-tooltip-arrow" [class.active]="persistentMode == 'gallery'" (click)="changeView('object','image')">
+            <button tooltip="Gallery Mode: works open in Object View by default" tooltip-placement="bottom" class="btn btn-gr-selection black-tooltip-arrow" [class.active]="persistentMode == 'gallery'" aria-label="Gallery mode" [attr.aria-pressed]="persistentMode == 'gallery'" (click)="changeView('object','image')">
                 <span class="gr-abbreviation">G</span>
             </button>
-            <button tooltip="Reading Mode: works open in Reading View by default" tooltip-placement="bottom" class="btn btn-gr-selection black-tooltip-arrow" [class.active]="persistentMode == 'reading'" (click)="changeView('read','both')">
+            <button tooltip="Reading Mode: works open in Reading View by default" tooltip-placement="bottom" class="btn btn-gr-selection black-tooltip-arrow" [class.active]="persistentMode == 'reading'" aria-label="Reading mode" [attr.aria-pressed]="persistentMode == 'reading'" (click)="changeView('read','both')">
                 <span class="gr-abbreviation">R</span>
             </button>
         </div>
-            <button tooltip="Help for this page" tooltip-placement="bottom" style="background-color:rgb(61, 61, 60); color:#e9bc47" class="btn btn-gr-selection black-tooltip-arrow" (click)="helpOpen()">
+            <button tooltip="Help for this page" tooltip-placement="bottom" style="background-color:rgb(61, 61, 60); color:#e9bc47" class="btn btn-gr-selection black-tooltip-arrow" aria-label="Help for this page" aria-haspopup="dialog" (click)="helpOpen()">
                 <span class="gr-abbreviation">?</span>
             </button>
     </form>
