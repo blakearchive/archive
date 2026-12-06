@@ -218,6 +218,22 @@ describe('DropdownDirective and its toggle, for the keyboard', () => {
     expect(document.activeElement).not.toBe(toggle);
   });
 
+  it('finds the menu once for aria-controls and again when it is replaced', () => {
+    const { fixture, toc, toggle } = render();
+    const menu = toc.querySelector('.dropdown-menu') as HTMLElement;
+    expect(toggle.getAttribute('aria-controls')).toBe(menu.id);
+    const spy = jest.spyOn(toc, 'querySelector');
+    fixture.detectChanges();
+    expect(spy.mock.calls.filter(call => call[0] === '.dropdown-menu').length).toBe(0);
+    const other = document.createElement('ul');
+    other.className = 'dropdown-menu';
+    menu.replaceWith(other);
+    fixture.detectChanges();
+    expect(other.id).toMatch(/^a11y-dd-\d+$/);
+    expect(toggle.getAttribute('aria-controls')).toBe(other.id);
+    spy.mockRestore();
+  });
+
   it('takes the toggle tabindex away during a mouse press and puts it back', () => {
     jest.useFakeTimers();
     try {

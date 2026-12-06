@@ -59,9 +59,19 @@ export class DropdownDirective implements OnDestroy {
       .subscribe(() => this.toggle(false));
   }
 
-  /** The id of the menu (the first .dropdown-menu inside), given one if it has none; null without a menu. */
+  /** The menu found last (looked up again only when it is no longer inside). */
+  private menu: Element | null = null;
+
+  /**
+   * The id of the menu (the first .dropdown-menu inside), given one if it has none; null without a menu.
+   * Read by a host binding on every change detection: the menu is remembered, not searched for each time.
+   */
   get menuId(): string | null {
-    const menu = this.element.nativeElement.querySelector('.dropdown-menu');
+    const host = this.element.nativeElement;
+    let menu = this.menu;
+    if (!menu || !host.contains(menu)) {
+      menu = this.menu = host.querySelector('.dropdown-menu');
+    }
     if (!menu) {
       return null;
     }
