@@ -81,11 +81,22 @@ describe('TooltipDirective on keyboard focus', () => {
     expect(el('help').nextElementSibling!.classList.contains('in')).toBe(false);
   });
 
+  it('shown for keyboard focus, it lets mouse clicks through to what it covers; once hovered it is the mouse\'s', () => {
+    const el = render();
+    el('help').focus();
+    const tip = el('help').nextElementSibling as HTMLElement;
+    expect(tip.style.pointerEvents).toBe('none');
+    el('help').dispatchEvent(new MouseEvent('mouseenter'));
+    expect(el('help').nextElementSibling).toBe(tip);
+    expect(tip.style.pointerEvents).toBe('');
+  });
+
   it('on hover it still shows as before, describing the host', () => {
     const el = render();
     el('help').dispatchEvent(new MouseEvent('mouseenter'));
     const tip = el('help').nextElementSibling as HTMLElement;
     expect(tip.classList.contains('in')).toBe(true);
+    expect(tip.style.pointerEvents).toBe('');
     expect(el('help').getAttribute('aria-describedby')).toBe(tip.id);
     el('help').dispatchEvent(new MouseEvent('mouseleave'));
     expect(tip.classList.contains('in')).toBe(false);

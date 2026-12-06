@@ -15,7 +15,9 @@ let tipIds = 0;
  * For the keyboard (WCAG 1.4.13, 2.1.1): the tooltip also shows while the
  * host, or an element inside it (a link in an <li> host), has keyboard focus
  * (:focus-visible, so not after a mouse click), and goes when focus leaves.
- * Escape hides it. While it is shown it has an id (a11y-tip-<n>) that is added
+ * Escape hides it. Shown for keyboard focus it lets mouse clicks through
+ * (pointer-events: none), so it never stands between the mouse and the
+ * control it covers. While it is shown it has an id (a11y-tip-<n>) that is added
  * to aria-describedby of the focused element (on hover: of the host), and
  * taken away again when the tooltip leaves the page.
  */
@@ -41,6 +43,10 @@ export class TooltipDirective implements OnDestroy {
   @HostListener('mouseenter')
   onMouseEnter(): void {
     if (this.trigger !== 'click') {
+      if (this.tip && this.removeTimer === null) {
+        // Shown for keyboard focus; from now on it is the mouse's, as before.
+        this.tip.style.pointerEvents = '';
+      }
       this.show();
     }
   }
@@ -124,6 +130,13 @@ export class TooltipDirective implements OnDestroy {
     tip.style.top = '0';
     tip.style.left = '0';
     tip.style.display = 'block';
+    if (describe) {
+      // Shown for keyboard focus: it may lie over the next control (the 300
+      // DPI tooltip covers 100 DPI), and a mouse click there must reach that
+      // control, as it did when no tooltip was shown for the keyboard. Drawn
+      // the same; a tooltip shown by the mouse is left as it was.
+      tip.style.pointerEvents = 'none';
+    }
     host.insertAdjacentElement('afterend', tip);
 
     // As ui-bootstrap 0.12 ($position.positionElements) placed it: the side,
