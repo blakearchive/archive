@@ -76,7 +76,7 @@ import { AnnouncerService } from '../a11y/announcer.service';
 
                 <div style="height: 1%;background:#1d1d1d;"></div>
                 <div id="toolbar" #toolbar style="z-index:999;"></div>
-                <div style="width:20%; position:relative;margin:auto; margin-bottom:0%; z-index:999;background:none;border:#1d1d1d;" class="contrast-slider" range-slider min="0" max="200" show-values="false" [modelMax]="state.mycontrast" (modelMaxChange)="setContrast($event)" pin-handle="min" step="5" attach-handle-values="true"></div>
+                <div style="width:20%; position:relative;margin:auto; margin-bottom:0%; z-index:999;background:none;border:#1d1d1d;" class="contrast-slider" range-slider min="0" max="200" show-values="false" [modelMax]="state.mycontrast" (modelMaxChange)="setContrast($event)" pin-handle="min" step="5" attach-handle-values="true" label-max="Brightness" [valueText]="percent"></div>
 
 
 
@@ -87,7 +87,7 @@ import { AnnouncerService } from '../a11y/announcer.service';
 
 
 
-                    <seadragon id="seadragon" *ngIf="optionsSet" [options]="options"></seadragon>
+                    <seadragon id="seadragon" *ngIf="optionsSet" [options]="options" [label]="'Zoomable image: ' + (bds.copy?.title || 'work in preview')"></seadragon>
 
 
 
@@ -228,6 +228,9 @@ export class PreviewComponent implements OnInit, OnDestroy {
       mycontrastForMenu: mycontrast + 5
     });
   }
+
+  /** The brightness slider's value for a screen reader: "100 percent". */
+  readonly percent = (value: number) => value + ' percent';
 
   setContrast(value: number): void {
     this.appState.updateState({ mycontrast: value });
