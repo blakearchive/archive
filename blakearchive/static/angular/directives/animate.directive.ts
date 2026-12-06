@@ -4,9 +4,11 @@ import { Directive, ElementRef, EmbeddedViewRef, Input, OnDestroy, TemplateRef, 
  * ng-if and ng-show as they behaved on the AngularJS site, which loaded
  * ngAnimate: when an element with a CSS transition (the full-page overlays,
  * class "overlay", have 'transition: 0.5s') is taken away or hidden, it stays
- * on the screen for as long as the transition lasts, with ngAnimate's classes,
- * and only then leaves. Nothing about the overlay changes in that time, so it
- * simply stays half a second after its close button has been clicked.
+ * on the screen with ngAnimate's classes while the animation runs, and only
+ * then leaves. Nothing about the overlay changes in that time, so no
+ * transition ever ends and ngAnimate closed the animation after 1.5 times its
+ * length: the overlay stays 0.75 s after its close button has been clicked
+ * (and has the classes of an entering element for as long after opening).
  * Elements without a transition come and go at once.
  *
  *   <div id="Overlay" class="overlay" *animateIf="state.showOverlay">        (ng-if)
@@ -17,48 +19,82 @@ import { Directive, ElementRef, EmbeddedViewRef, Input, OnDestroy, TemplateRef, 
  * ng-hide-add / ng-hide-remove and their -active forms for ng-show.
  */
 
-/** How long ngAnimate waited for an element: its longest transition or animation, delay included. */
-export function animationTime(element: Element): number {
+/**
+ * The timings ngAnimate read from an element's computed style, in seconds:
+ * the longest delay, and the longest duration (a keyframe animation's times
+ * its iteration count), of its transitions and animations.
+ */
+export function animationTimings(element: Element): { delay: number; duration: number } {
   const styles = getComputedStyle(element);
-  const longest = (durations: string, delays: string): number => {
-    const d = durations.split(',').map(parseFloat);
-    const l = delays.split(',').map(parseFloat);
-    let max = 0;
-    d.forEach((duration, i) => {
-      const total = (duration || 0) + (l[i % l.length] || 0);
-      if (total > max) {
-        max = total;
-      }
-    });
-    return max;
+  const longest = (values: string): number => Math.max(0, ...(values || '0s').split(',').map(v => parseFloat(v) || 0));
+  return {
+    delay: Math.max(longest(styles.transitionDelay), longest(styles.animationDelay)),
+    duration: Math.max(
+      longest(styles.transitionDuration),
+      longest(styles.animationDuration) * (parseInt(styles.animationIterationCount, 10) || 1)
+    )
   };
-  const seconds = Math.max(
-    longest(styles.transitionDuration || '0s', styles.transitionDelay || '0s'),
-    longest(styles.animationDuration || '0s', styles.animationDelay || '0s') * (parseInt(styles.animationIterationCount, 10) || 1)
-  );
-  return seconds * 1000;
 }
 
 /**
- * Puts the classes of one ngAnimate animation on an element: the first set
- * at once, the -active ones a frame later (as ngAnimate did), and takes them
- * off again when it is over. Calls done() then. Returns a function that ends
- * it early.
+ * ngAnimate's CLOSING_TIME_BUFFER: when the element's transition never ends
+ * (nothing about it actually changes, as with the overlays), the animation is
+ * closed after its delay and one and a half times its duration.
  */
-function animate(element: HTMLElement, classes: string[], active: string[], done: () => void): () => void {
+const CLOSING_TIME_BUFFER = 1.5;
+
+/**
+ * Runs one ngAnimate (AngularJS 1.6 $animateCss) animation on an element:
+ * the preparation classes at once; a frame later the -active classes,
+ * together with the class change being animated (ng-hide added or taken
+ * away); it ends when the element's transition has run (transitionend /
+ * animationend on the element itself, at least as long as the duration), or
+ * else after the delay and 1.5 times the duration. Then the preparation and
+ * -active classes are taken off and done() is called. Returns a function that
+ * ends it early. An element without a transition or animation is changed at
+ * once.
+ */
+function animate(
+  element: HTMLElement,
+  classes: string[],
+  active: string[],
+  done: () => void,
+  change: { add?: string; remove?: string } = {}
+): () => void {
+  const applyChange = () => {
+    if (change.add) {
+      element.classList.add(change.add);
+    }
+    if (change.remove) {
+      element.classList.remove(change.remove);
+    }
+  };
+
   element.classList.add(...classes);
-  const time = animationTime(element);
-  if (!time) {
+  const { delay, duration } = animationTimings(element);
+  if (!duration) {
+    applyChange();
     element.classList.remove(...classes);
     done();
     return () => {};
   }
 
+  const start = Date.now();
+  const onEnd = (event: Event) => {
+    const elapsed = parseFloat(((event as TransitionEvent).elapsedTime || 0).toFixed(3));
+    if (event.target === element && Date.now() - start >= delay * 1000 && elapsed >= duration) {
+      finish();
+    }
+  };
+  element.addEventListener('transitionend', onEnd);
+  element.addEventListener('animationend', onEnd);
+
   let frame: any = requestAnimationFrame(() => {
     frame = null;
+    applyChange();
     element.classList.add(...active);
   });
-  let timer: any = setTimeout(finish, time);
+  const timer = setTimeout(finish, (delay + CLOSING_TIME_BUFFER * duration) * 1000);
   let finished = false;
 
   function finish(): void {
@@ -68,8 +104,12 @@ function animate(element: HTMLElement, classes: string[], active: string[], done
     finished = true;
     if (frame) {
       cancelAnimationFrame(frame);
+      frame = null;
+      applyChange();
     }
     clearTimeout(timer);
+    element.removeEventListener('transitionend', onEnd);
+    element.removeEventListener('animationend', onEnd);
     element.classList.remove(...classes, ...active);
     done();
   }
@@ -160,19 +200,18 @@ export class AnimateShowDirective implements OnDestroy {
       return;
     }
 
-    // Shown while it animates (AngularJS: .ng-hide.ng-hide-animate stays on screen).
+    // Shown while it animates (AngularJS: .ng-hide.ng-hide-animate stays on
+    // screen). ng-hide itself comes or goes with the -active classes.
     element.style.display = '';
     if (shown) {
-      element.classList.remove('ng-hide');
-      this.end = animate(element, ['ng-animate', 'ng-hide-animate', 'ng-hide-remove'], ['ng-hide-remove-active'], () => (this.end = null));
+      this.end = animate(element, ['ng-animate', 'ng-hide-animate', 'ng-hide-remove'], ['ng-hide-remove-active'], () => (this.end = null), { remove: 'ng-hide' });
     } else {
-      element.classList.add('ng-hide');
       this.end = animate(element, ['ng-animate', 'ng-hide-animate', 'ng-hide-add'], ['ng-hide-add-active'], () => {
         this.end = null;
         if (!this.shown) {
           element.style.display = 'none';
         }
-      });
+      }, { add: 'ng-hide' });
     }
   }
 

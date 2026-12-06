@@ -62,9 +62,9 @@ export class TooltipDirective implements OnDestroy {
     }
 
     const host = this.host.nativeElement;
+    // ui-bootstrap's template/tooltip/tooltip-popup.html: "tooltip {{placement}}", then "fade" and "in".
     const tip = document.createElement('div');
-    tip.className = `tooltip fade ${this.placement}`;
-    tip.setAttribute('role', 'tooltip');
+    tip.className = `tooltip ${this.placement} fade`;
 
     const arrow = document.createElement('div');
     arrow.className = 'tooltip-arrow';
@@ -80,12 +80,13 @@ export class TooltipDirective implements OnDestroy {
     tip.style.display = 'block';
     host.insertAdjacentElement('afterend', tip);
 
-    const { offsetTop: top, offsetLeft: left, offsetWidth: width, offsetHeight: height } = host;
-    // As ui-bootstrap placed it: the side, then where along that side
-    // ('top-right' is above the host, starting at its right edge).
+    // As ui-bootstrap 0.12 ($position.positionElements) placed it: the side,
+    // then where along that side ('top-right' is above the host, starting at
+    // its right edge), from the host's box relative to its positioned parent.
     const [side, align = 'center'] = this.placement.split('-');
 
     const place = (): void => {
+      const { top, left, width, height } = positionOf(host);
       const tipWidth = tip.offsetWidth;
       const tipHeight = tip.offsetHeight;
       const across: { [align: string]: number } = { center: left + width / 2 - tipWidth / 2, left, right: left + width };
@@ -131,4 +132,40 @@ export class TooltipDirective implements OnDestroy {
   ngOnDestroy(): void {
     this.remove();
   }
+}
+
+/**
+ * ui-bootstrap 0.12's $position.position(): the element's box (from
+ * getBoundingClientRect, so with fractions of a pixel) relative to the
+ * padding box of its nearest positioned ancestor, or to the document.
+ */
+function positionOf(element: HTMLElement): { top: number; left: number; width: number; height: number } {
+  const offset = (el: Element) => {
+    const box = el.getBoundingClientRect();
+    return {
+      top: box.top + (window.pageYOffset || document.documentElement.scrollTop),
+      left: box.left + (window.pageXOffset || document.documentElement.scrollLeft)
+    };
+  };
+  const isStatic = (el: Element) => (getComputedStyle(el).position || 'static') === 'static';
+
+  let parent = (element.offsetParent as HTMLElement | null) || null;
+  while (parent && isStatic(parent)) {
+    parent = parent.offsetParent as HTMLElement | null;
+  }
+
+  const own = offset(element);
+  let origin = { top: 0, left: 0 };
+  if (parent) {
+    origin = offset(parent);
+    origin.top += parent.clientTop - parent.scrollTop;
+    origin.left += parent.clientLeft - parent.scrollLeft;
+  }
+  const box = element.getBoundingClientRect();
+  return {
+    width: box.width || element.offsetWidth,
+    height: box.height || element.offsetHeight,
+    top: own.top - origin.top,
+    left: own.left - origin.left
+  };
 }
