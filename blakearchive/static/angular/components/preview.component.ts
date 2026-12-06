@@ -61,11 +61,11 @@ import { AnnouncerService } from '../a11y/announcer.service';
                         <p class="subhead" id="preview-work-info-subhead">WORK INFORMATION</p>
                         <h1 id="preview-work-info-title" style="color:rgba(233,188,71,1)">{{ bds.copy?.title }} (Composed {{ bds.copy?.composition_date_string }})</h1>
                     </header>
-                    <div id="archive-tabs" role="tabpanel">
+                    <div id="archive-tabs">
                         <div class="container-fluid overlaycopyinfo">
                             <div class="container">
                                 <div class="tab-content">
-                                    <div role="tabpanel" class="fadeinout tab-pane active in">
+                                    <div class="fadeinout tab-pane active in">
                                         <app-copy-information [copy]="bds.copy"></app-copy-information>
                                     </div>
                                 </div>
@@ -104,7 +104,7 @@ import { AnnouncerService } from '../a11y/announcer.service';
 
                 </div>
                 <span style="color:#e3b838;">|</span>
-                <a style="color:#e3b838;" scroll-to-top href="" (click)="addToLightBox()">Add to Lightbox</a>
+                <a style="color:#e3b838;" scroll-to-top href="" (click)="addToLightBox()" (keydown.enter)="addToLightBoxFromKeyboard($event)">Add to Lightbox</a>
                 <span style="color:#e3b838;">|</span>
                 <a style="color:#e3b838;" scroll-to-top href="javascript:toggleFullscreen();" (click)="toggleFullscreen($event)">Enter/Exit Full Screen</a>
 
@@ -264,6 +264,17 @@ export class PreviewComponent implements OnInit, OnDestroy {
     this.lightbox.listCartItems().subscribe(data => this.appState.setCartItems(data));
     // Nothing on the page shows it but the banner's counter: tell a screen reader (WCAG 4.1.3).
     this.announcer?.announce('Added to Lightbox');
+  }
+
+  /**
+   * Enter on "Add to Lightbox": adds without the click, so the link's scroll-to-top does not run and the focused
+   * link stays in view (WCAG 2.4.3, SEARCH-29). A mouse click still scrolls to the top, as before.
+   */
+  addToLightBoxFromKeyboard(event: Event): void {
+    event.preventDefault();
+    if (!(event as KeyboardEvent).repeat) {
+      this.addToLightBox();
+    }
   }
 
   /**

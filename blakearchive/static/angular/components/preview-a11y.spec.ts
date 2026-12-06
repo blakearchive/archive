@@ -91,6 +91,22 @@ describe('preview page: Work Information dialog and Editors\' Notes', () => {
     f.componentInstance.addToLightBox();
     expect(announce).toHaveBeenCalledWith('Added to Lightbox');
   });
+
+  it('Enter on Add to Lightbox adds without the click that scrolls the page to the top (C12)', () => {
+    const link = Array.from(f.nativeElement.querySelectorAll('a') as NodeListOf<HTMLElement>).find(a => a.textContent!.trim() === 'Add to Lightbox')!;
+    const clicked = jest.fn();
+    link.addEventListener('click', clicked);
+    const add = jest.spyOn(f.componentInstance, 'addToLightBox');
+    const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    link.dispatchEvent(enter);
+    expect(enter.defaultPrevented).toBe(true);
+    expect(add).toHaveBeenCalledTimes(1);
+    expect(clicked).not.toHaveBeenCalled();
+  });
+
+  it('has no tabpanel without tabs (C12)', () => {
+    expect(f.nativeElement.querySelector('[role=tabpanel]')).toBeNull();
+  });
 });
 
 describe('exhibition overlay as a dialog', () => {

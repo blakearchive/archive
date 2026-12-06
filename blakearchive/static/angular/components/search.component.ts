@@ -42,9 +42,10 @@ import { MediumSearchComponent } from './medium-search.component';
     </div><!-- /.container-fluid -->
 </div>
 
-<div id="archive-tabs" role="tabpanel">
-    
+<div id="archive-tabs">
+
     <div class="container-fluid main" id="search">
+        <h1 class="sr-only">Search results<ng-container *ngIf="s.queryString"> for {{ s.queryString }}</ng-container></h1>
 
         <div class="alert alert-info" role="note">
             To see all objects in a series or copy that responds to the term(s) searched, click on the first object.

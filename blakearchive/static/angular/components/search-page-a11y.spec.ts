@@ -39,6 +39,10 @@ describe('search page: rebuild and announcements', () => {
     await new Promise(r => setTimeout(r, 50));
     expect(typeButton()).not.toBe(before);
     expect(document.activeElement).toBe(typeButton());
+    // C12: a heading for the page, and no tabpanel without tabs.
+    const h1 = f.nativeElement.querySelector('#search h1.sr-only') as HTMLElement;
+    expect(h1.textContent!.trim()).toBe('Search results for tyger');
+    expect(f.nativeElement.querySelector('[role=tabpanel]')).toBeNull();
     document.body.innerHTML = '';
   });
 });

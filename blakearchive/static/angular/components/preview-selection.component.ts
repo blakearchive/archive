@@ -28,7 +28,8 @@ import { SearchService } from '../services/search.service';
     <br>
     <div class="object-img-container text-center" auto-height adjust="350" breakpoint="992">
         <a href="/{{s.getPreviewHref(tree, results) ?? ''}}">
-            <img [attr.src]="previewImage ? '/images/' + previewImage + '.100.jpg' : null">
+            <!-- alt="": the object's label below names the link (only with a picture: an <img> without src stays as it was). -->
+            <img [attr.src]="previewImage ? '/images/' + previewImage + '.100.jpg' : null" [attr.alt]="previewImage ? '' : null">
             <p></p>
             <p class="object-subtitle">
                 <!-- The AngularJS template printed ps.getPreviewTitle(...), which did not exist: only the line break showed. -->
