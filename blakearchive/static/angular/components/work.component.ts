@@ -39,7 +39,7 @@ import { AllKnownRelatedItemsComponent } from './all-known-related-items.compone
     <div class="container-bottom">
         <div class="container">
             <app-all-known-copies [work]="work" *ngIf="work.medium == 'illbk'"></app-all-known-copies>
-            <app-all-known-related-items [work]="work" [class.hidden]="!(work.related_works?.length > 0)"></app-all-known-related-items>
+            <app-all-known-related-items [work]="work" [hideSection]="!(work.related_works?.length > 0)"></app-all-known-related-items>
         </div>
     </div>
   `
@@ -56,7 +56,7 @@ export class WorkComponent implements OnInit, OnDestroy {
   ) {}
 
   // The selected work. As in AngularJS, the page shows the work selected
-  // before until the new one has loaded (or keeps it, if the id is unknown).
+  // before until the new one has loaded; an unknown id leaves it empty.
   get work(): any { return this.bds.work || {}; }
 
   ngOnInit(): void {

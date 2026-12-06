@@ -45,7 +45,7 @@ import { AnimateIfDirective, AnimateShowDirective } from '../directives/animate.
       </div>
         <div class="containerForRelatedInOverlay">
             <app-all-known-copies [work]="work" *ngIf="work.medium == 'illbk'"></app-all-known-copies>
-            <app-all-known-related-items [work]="work" [class.hidden]="!(work.related_works?.length > 0)"></app-all-known-related-items>
+            <app-all-known-related-items [work]="work" [hideSection]="!(work.related_works?.length > 0)"></app-all-known-related-items>
         </div>
 
     </div>

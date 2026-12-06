@@ -11,7 +11,7 @@ import { isCopy } from './all-known-copies.component';
   // The AngularJS directive replaced its element, so there was no wrapper.
   host: { style: 'display: contents' },
   template: `
-    <div class="section-group">
+    <div class="section-group" [class.hidden]="hideSection">
         <h3 style="font-weight:bold;">All Known Related Items</h3>
         <div class="row">
             <div class="col-xs-12">
@@ -31,6 +31,13 @@ import { isCopy } from './all-known-copies.component';
 })
 export class AllKnownRelatedItemsComponent {
   @Input() work: any;
+
+  /**
+   * The pages hid the list when the work has no related items, with
+   * ng-class="... 'hidden'" on <all-known-related-items>; the directive
+   * replaced its element, so the class ended up on div.section-group.
+   */
+  @Input() hideSection = false;
 
   get items(): any[] {
     return (this.work?.related_works || []).filter((item: any) => !isCopy(item));
