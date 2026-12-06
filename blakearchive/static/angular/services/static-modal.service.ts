@@ -24,7 +24,10 @@ let titleIds = 0;
  * past an embedded video player); the page behind (app-root) is inert while
  * it is open; Escape closes it. On close, focus goes back at once to the
  * element that opened it, unless the modal was closed with a mouse or finger
- * press (then, as on the AngularJS site, it is left alone). A link to a
+ * press, or was opened with one and closed with Escape before any Tab (then,
+ * as on the AngularJS site, it is left alone: focus put back on the opener
+ * after the key would draw the ring and the opener's :focus look for someone
+ * who used the mouse). A link to a
  * #name inside the fragment, followed from the keyboard, also moves focus there.
  */
 @Injectable({
@@ -105,7 +108,13 @@ export class StaticModalService {
     dialog.appendChild(content);
     modal.appendChild(dialog);
 
+    // Opened with a mouse or finger; a Tab in it later shows a keyboard user.
+    const openedByPointer = lastInputWasPointer();
+    let tabbed = false;
     const onKeydown = (event: KeyboardEvent) => {
+      if (event.key === 'Tab') {
+        tabbed = true;
+      }
       if (event.key === 'Escape') {
         event.preventDefault();
         close();
@@ -129,7 +138,7 @@ export class StaticModalService {
       closed = true;
       clearTimeout(labelTimer);
       // Focus goes back before the fade (not after a mouse close: see above).
-      trap?.deactivate({ restoreFocus: !lastInputWasPointer() });
+      trap?.deactivate({ restoreFocus: !lastInputWasPointer() && !(openedByPointer && !tabbed) });
       trap = null;
       document.removeEventListener('keydown', onKeydown);
       if (this.closeCurrent === close) {

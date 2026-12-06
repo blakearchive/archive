@@ -100,7 +100,7 @@ describe('DialogDirective', () => {
     expect(host.dismissed).toBe(1);
   });
 
-  it('opened with the mouse (press on a <span> inside the opener, focus on <body>), closed with Escape: focus back on the opener', () => {
+  it('opened with the mouse, Tab pressed in it, closed with Escape: focus back on the opener (press on a <span> inside it)', () => {
     // A second opener (not the a11yDialogReturnFocus fallback), pressed on the <span> inside it.
     const other = document.createElement('a');
     other.id = 'other';
@@ -117,9 +117,24 @@ describe('DialogDirective', () => {
     // Focus is inside (on the heading, which draws nothing), not on a control.
     expect(document.activeElement).toBe(el('t'));
     simulateInputForTests('key');
+    document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
     document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     fixture.detectChanges();
     expect(document.activeElement).toBe(other);
+  });
+
+  it('opened with the mouse and closed with Escape at once: focus is not put back on the opener (no ring for a mouse user)', () => {
+    (document.activeElement as HTMLElement | null)?.blur();
+    simulateInputForTests('pointer', el('opener'));
+    host.open = true;
+    fixture.detectChanges();
+    jest.advanceTimersByTime(200);
+    expect(document.activeElement).toBe(el('t'));
+    simulateInputForTests('key');
+    document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(host.dismissed).toBe(1);
+    expect(document.activeElement).not.toBe(el('opener'));
   });
 
   it('opened with the mouse and no heading inside: the dialog itself takes focus, not its first control', () => {

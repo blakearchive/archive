@@ -33,7 +33,11 @@ import { lastInputWasPointer, lastPointerTarget } from './input-modality';
  * element going away): the trap ends at once and focus goes back to the
  * element that had it when the dialog opened (else a11yDialogReturnFocus),
  * unless the dialog was closed with a mouse or finger: then focus is left
- * where the press put it, as on the AngularJS site.
+ * where the press put it, as on the AngularJS site. A dialog opened with a
+ * mouse or finger and closed with Escape before any Tab was pressed in it
+ * also leaves focus alone: on the AngularJS site focus was then on <body>, and
+ * focus put back on the opener after the key would draw the focus ring (and
+ * the opener's :focus look) for someone who used the mouse.
  * Non-modal ([a11yDialogModal]="false"): role and name only; no trap, no
  * inert, no focus move. Escape still emits (a11yDialogDismiss) while focus is
  * inside the host.
@@ -87,6 +91,11 @@ export class DialogDirective implements OnInit, OnChanges, OnDestroy {
   private leaveObserver: MutationObserver | null = null;
   private started = false;
   private escapeListener: ((event: KeyboardEvent) => void) | null = null;
+  /** The dialog was opened with a mouse or finger press. */
+  private openedByPointer = false;
+  /** Tab was pressed while the dialog was open (a keyboard user, even if the mouse opened it). */
+  private tabbed = false;
+  private tabListener: ((event: KeyboardEvent) => void) | null = null;
 
   constructor(private element: ElementRef<HTMLElement>) {}
 
@@ -157,6 +166,15 @@ export class DialogDirective implements OnInit, OnChanges, OnDestroy {
       ? active
       : (pressed && !this.host.contains(pressed) ? pressed : null);
     const byPointer = lastInputWasPointer();
+    this.openedByPointer = byPointer;
+    this.tabbed = false;
+    this.removeTabListener();
+    this.tabListener = (event: KeyboardEvent) => {
+      if (event.key === 'Tab') {
+        this.tabbed = true;
+      }
+    };
+    document.addEventListener('keydown', this.tabListener, true);
     this.cancelRender = afterRender(() => {
       this.cancelRender = null;
       if (!this.isOpen || !this.host.isConnected) {
@@ -188,14 +206,26 @@ export class DialogDirective implements OnInit, OnChanges, OnDestroy {
     });
   }
 
-  /** Ends the trap. Focus goes back unless the close came from a pointer press (or restore is false). */
+  /**
+   * Ends the trap. Focus goes back unless the close came from a pointer press, or the dialog was opened with a
+   * pointer and no Tab was pressed in it (or restore is false).
+   */
   close(restore = true): void {
     this.cancelRender?.();
     this.cancelRender = null;
+    this.removeTabListener();
     if (this.trap) {
       const trap = this.trap;
       this.trap = null;
-      trap.deactivate({ restoreFocus: restore && !lastInputWasPointer() });
+      const mouseUser = this.openedByPointer && !this.tabbed;
+      trap.deactivate({ restoreFocus: restore && !lastInputWasPointer() && !mouseUser });
+    }
+  }
+
+  private removeTabListener(): void {
+    if (this.tabListener) {
+      document.removeEventListener('keydown', this.tabListener, true);
+      this.tabListener = null;
     }
   }
 

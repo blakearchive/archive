@@ -165,6 +165,27 @@ describe('StaticModalService', () => {
       expect(root.hasAttribute('inert')).toBe(false);
     });
 
+    it('opened with the mouse and closed with Escape before any Tab: focus is not put back (no ring for a mouse user)', () => {
+      simulateInputForTests('pointer', opener);
+      service.openHtml(help);
+      jest.advanceTimersByTime(0);
+      simulateInputForTests('key');
+      document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      expect(modal()!.classList.contains('in')).toBe(false);
+      expect(document.activeElement).not.toBe(opener);
+      expect(root.hasAttribute('inert')).toBe(false);
+    });
+
+    it('opened with the mouse, Tab pressed in it, then Escape: focus goes back to the opener', () => {
+      simulateInputForTests('pointer', opener);
+      service.openHtml(help);
+      jest.advanceTimersByTime(0);
+      simulateInputForTests('key');
+      document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+      document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      expect(document.activeElement).toBe(opener);
+    });
+
     it('a #name link inside, followed from the keyboard, moves focus to its target', () => {
       (Element.prototype as any).scrollIntoView = jest.fn();
       // jsdom has no CSS.escape.
