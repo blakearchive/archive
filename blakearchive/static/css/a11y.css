@@ -1,10 +1,11 @@
 /*
  * Accessibility styles (keyboard focus), loaded last, after tei.css, by
- * html/main.html and html/lightbox.html. Nothing here applies to a mouse user:
- * every rule depends on :focus-visible (which a mouse click on a link or a
- * button does not give), on a class or attribute that only the accessibility
- * code sets, or on a state only the keyboard reaches. Remove the <link> line to
- * undo all of it; the old stylesheets are unchanged.
+ * html/main.html and html/lightbox.html. Sections 1-5 do not apply to a mouse
+ * user: every rule there depends on :focus-visible (which a mouse click on a
+ * link or a button does not give), on a class or attribute that only the
+ * accessibility code sets, or on a state only the keyboard reaches. Section 6
+ * is a visible change the site's owner allowed (D19, below 768px only).
+ * Remove the <link> line to undo all of it; the old stylesheets are unchanged.
  *
  * Every :focus-visible below is followed by :not(:where([data-a11y-pointer-focus])):
  * Chrome lets :focus-visible match an element focused by a mouse click as soon
@@ -272,5 +273,31 @@ nav.navbar.menu-closed ul.navbar-nav {
   }
   #object-container.a11y-tray-after > app-info-tray {
     order: -1;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * 6. Decision D19, allowed by the site's owner: below 768px the copy page's
+ *    information tray button ("Open/Close Tray", the "i" tab) was drawn under
+ *    the fixed banner, where it could not be seen and a click on it went to the
+ *    banner (the site name: home page). Below 768px the banner is fixed although
+ *    override.css 977 means it to be relative there (that rule sits inside the
+ *    min-width 768px block before it), so the page's top is under it.
+ *    The button keeps its place at the left and its size, colour and text; it
+ *    is only moved down, to below the lowest point the banner and its DPI
+ *    buttons reach over it at any width from 320 to 767px: 137px at 320-343px,
+ *    where the site name wraps and the DPI buttons take two rows (measured,
+ *    window at the top: 137, 125, 105, 94, 73 or 52px depending on the width;
+ *    reports/a11y-visible-tray-NOTES.md). 140px from the tray's top (window
+ *    y 141) leaves room for the focus ring (4px). The open tray starts at the
+ *    same height, so that its first heading and the close button under it are
+ *    not covered either. From 768px nothing changes.
+ * ------------------------------------------------------------------------- */
+@media (max-width: 767px) {
+  #archive .tray-closed .tray-toggle {
+    top: 140px;
+  }
+  #archive .tray-open #object-detail-tray {
+    margin-top: 140px;
   }
 }
