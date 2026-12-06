@@ -10,6 +10,7 @@ import { IllustrationDescriptionComponent } from './illustration-description.com
 import { EditorNotesComponent } from './editor-notes.component';
 import { ClientPpiModalService, getClientPpi } from './client-ppi.component';
 import { trueSize } from './reading-mode.component';
+import { PressableDirective } from '../a11y/pressable.directive';
 
 /**
  * The pop-up windows a copy page opens for one object (AngularJS
@@ -24,11 +25,15 @@ import { trueSize } from './reading-mode.component';
  * Previous and Next move through the objects of the copy (of the letter, for
  * the letters and Shakespeare watercolours). The window has no footer and a
  * reduced banner (showmePage and showmeType in the application state).
+ *
+ * Previous and Next are <a> without href, as on the AngularJS site; the
+ * a11yPressable directive makes them buttons in the Tab order that Enter and
+ * Space press, and keeps a mouse click from focusing them.
  */
 @Component({
   selector: 'app-showme',
   standalone: true,
-  imports: [CommonModule, TextTranscriptionComponent, IllustrationDescriptionComponent, EditorNotesComponent],
+  imports: [CommonModule, TextTranscriptionComponent, IllustrationDescriptionComponent, EditorNotesComponent, PressableDirective],
   template: `<div id="showme" class="container-fluid main">
 
     <div class="row showme-nav">
@@ -46,10 +51,10 @@ import { trueSize } from './reading-mode.component';
             <div class="row showme-nav" *ngIf="bds.copyObjects?.length > 1">
                 <ul class="nav nav-justified">
                     <li>
-                        <a (click)="changeObject(getPreviousObject())" *ngIf="getPreviousObject()">Previous</a>
+                        <a (click)="changeObject(getPreviousObject())" *ngIf="getPreviousObject()" a11yPressable>Previous</a>
                     </li>
                     <li>
-                        <a (click)="changeObject(getNextObject())" *ngIf="getNextObject()">Next</a>
+                        <a (click)="changeObject(getNextObject())" *ngIf="getNextObject()" a11yPressable>Next</a>
                     </li>
                 </ul>
             </div>
@@ -107,9 +112,9 @@ import { trueSize } from './reading-mode.component';
     <div class="row showme-nav" *ngIf="bds.copyObjects?.length > 1">
         <ul class="nav nav-justified">
             <li>
-                <a (click)="changeObject(getPreviousObject())" *ngIf="getPreviousObject()">Previous</a>
+                <a (click)="changeObject(getPreviousObject())" *ngIf="getPreviousObject()" a11yPressable>Previous</a>
             </li>
-            <li><a (click)="changeObject(getNextObject())" *ngIf="getNextObject()">Next</a></li>
+            <li><a (click)="changeObject(getNextObject())" *ngIf="getNextObject()" a11yPressable>Next</a></li>
         </ul>
     </div>
 

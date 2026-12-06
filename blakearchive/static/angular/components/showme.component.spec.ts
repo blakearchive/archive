@@ -1,4 +1,11 @@
+import { CUSTOM_ELEMENTS_SCHEMA } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { TestBed } from '@angular/core/testing';
+import { ActivatedRoute } from '@angular/router';
 import { of } from 'rxjs';
+import { BlakeDataService } from '../services/blake-data.service';
+import { PressableDirective } from '../a11y/pressable.directive';
+import { ClientPpiModalService } from './client-ppi.component';
 import { ApplicationStateService } from '../services/application-state.service';
 import { ShowmeComponent } from './showme.component';
 
@@ -74,5 +81,62 @@ describe('ShowmeComponent', () => {
     // the same object while nothing changes
     expect(showme.trueSize()).toBe(style);
     document.cookie = 'clientPpi=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
+  });
+});
+
+describe('ShowmeComponent Previous and Next for keyboard users', () => {
+  afterEach(() => (document.body.innerHTML = ''));
+
+  function render() {
+    const objects = [
+      { desc_id: 'thel.b.illbk.01', supplemental: null },
+      { desc_id: 'thel.b.illbk.02', supplemental: null },
+      { desc_id: 'thel.b.illbk.03', supplemental: null }
+    ];
+    const bds: any = {
+      work: { bad_id: 'thel', virtual: false },
+      copy: { bad_id: 'thel.b', archive_copy_id: 'B', header: { filedesc: { titlestmt: { title: { '@reg': 'Book of Thel, The' } } } } },
+      copyObjects: objects,
+      object: objects[1],
+      setSelectedCopy: jest.fn(() => of(undefined)),
+      changeObject: jest.fn(() => of(undefined))
+    };
+    const route: any = { params: of({ what: 'enlargement', copyId: 'thel.b' }), snapshot: { queryParams: { descId: 'thel.b.illbk.02' } } };
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: ActivatedRoute, useValue: route },
+        { provide: BlakeDataService, useValue: bds },
+        { provide: ApplicationStateService, useValue: new ApplicationStateService() },
+        { provide: ClientPpiModalService, useValue: { open: jest.fn() } }
+      ]
+    });
+    TestBed.overrideComponent(ShowmeComponent, {
+      set: { imports: [CommonModule, PressableDirective], schemas: [CUSTOM_ELEMENTS_SCHEMA] }
+    });
+    const fixture = TestBed.createComponent(ShowmeComponent);
+    document.body.appendChild(fixture.nativeElement);
+    fixture.detectChanges();
+    return { fixture, bds, el: fixture.nativeElement as HTMLElement, objects };
+  }
+
+  it('Previous and Next, at the top and at the bottom, are buttons in the Tab order', () => {
+    const { el } = render();
+    const links = Array.from(el.querySelectorAll('.showme-nav a')) as HTMLElement[];
+    expect(links.map(a => a.textContent!.trim())).toEqual(['Previous', 'Next', 'Previous', 'Next']);
+    links.forEach(a => {
+      expect(a.getAttribute('role')).toBe('button');
+      expect(a.getAttribute('tabindex')).toBe('0');
+      expect(a.hasAttribute('href')).toBe(false);
+    });
+  });
+
+  it('Enter on Next and Space on Previous move to that object', () => {
+    const { el, bds, objects } = render();
+    const [previous, next] = Array.from(el.querySelectorAll('.showme-nav a')) as HTMLElement[];
+    next.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    expect(bds.changeObject).toHaveBeenCalledWith(objects[2]);
+    previous.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }));
+    previous.dispatchEvent(new KeyboardEvent('keyup', { key: ' ', bubbles: true, cancelable: true }));
+    expect(bds.changeObject).toHaveBeenCalledWith(objects[0]);
   });
 });

@@ -229,12 +229,12 @@ describe('StaticpageComponent for keyboard and screen-reader users', () => {
     jest.useRealTimers();
   });
 
-  function render(p: string | null = null) {
+  function render(p: string | null = null, html = '<p>text</p>') {
     const snapshot = { paramMap: convertToParamMap({ initialPage: 'update' }), queryParamMap: convertToParamMap(p ? { p } : {}) };
     const route: any = { paramMap: new BehaviorSubject(snapshot.paramMap), queryParamMap: new BehaviorSubject(snapshot.queryParamMap), snapshot };
     const router: any = { getCurrentNavigation: jest.fn().mockReturnValue(null), navigate: jest.fn().mockReturnValue(Promise.resolve(true)) };
     const http: any = {
-      get: jest.fn((url: string) => url === '/static/controllers/staticpage/meta.json' ? of(meta) : of('<p>text</p>'))
+      get: jest.fn((url: string) => url === '/static/controllers/staticpage/meta.json' ? of(meta) : of(html))
     };
     const appState: any = { updateState: jest.fn(), setStaticPageTitle: jest.fn(), uiState$: new BehaviorSubject({}), on: () => new BehaviorSubject(null) };
     TestBed.configureTestingModule({
@@ -290,6 +290,36 @@ describe('StaticpageComponent for keyboard and screen-reader users', () => {
     expect(document.activeElement).toBe(answer);
     expect(answer.getAttribute('tabindex')).toBe('-1');
     expect(answer.classList.contains('a11y-focus-target')).toBe(true);
+    fixture.destroy();
+  });
+
+  it('the clickable paragraphs of All Updates become links that Enter follows; a mouse press does not focus them', () => {
+    jest.useFakeTimers();
+    jest.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    const html =
+      '<p ng-click="staticpage.changeContent(\'update\')" scroll-to-top><a>November 2026</a>: Etchings</p>' +
+      '<p ng-click="somethingElse()">other</p><p>plain</p>';
+    const { fixture, el, router } = render('all-updates', html);
+    jest.advanceTimersByTime(200);
+    const [entry, other, plain] = Array.from(el.querySelectorAll('#content p')) as HTMLElement[];
+    expect(entry.getAttribute('role')).toBe('link');
+    expect(entry.getAttribute('tabindex')).toBe('0');
+    expect(other.hasAttribute('role')).toBe(false);
+    expect(other.hasAttribute('tabindex')).toBe(false);
+    expect(plain.hasAttribute('tabindex')).toBe(false);
+
+    // A mouse press: the tabindex is off while the browser decides on focus.
+    entry.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    expect(entry.hasAttribute('tabindex')).toBe(false);
+    jest.advanceTimersByTime(1);
+    expect(entry.getAttribute('tabindex')).toBe('0');
+
+    entry.focus();
+    entry.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    expect(router.navigate.mock.calls.slice(-1)[0][1].queryParams).toEqual({ p: 'update' });
+    // The new text is on show: focus goes to its start.
+    fixture.componentInstance.enhanceContent();
+    expect(document.activeElement).toBe(el.querySelector('#content'));
     fixture.destroy();
   });
 });
