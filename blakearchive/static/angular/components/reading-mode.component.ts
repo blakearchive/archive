@@ -1,5 +1,5 @@
 import { AnimateShowDirective } from '../directives/animate.directive';
-import { CUSTOM_ELEMENTS_SCHEMA, Component, DoCheck, OnDestroy, OnInit } from '@angular/core';
+import { CUSTOM_ELEMENTS_SCHEMA, Component, DoCheck, ElementRef, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { Subject } from 'rxjs';
@@ -455,7 +455,10 @@ export class ReadingModeComponent implements OnInit, DoCheck, OnDestroy {
   illumHtml: string | null = null;
   private illumRequested = false;
 
-  private groupCache: { source: any; length: number; group: any; result: any[] } | null = null;
+  /** Counts the copies chosen in "Compare with": only the answer for the last one is announced. */
+  private compareRequest = 0;
+
+  private groupCache:{ source: any; length: number; group: any; result: any[] } | null = null;
   private mainCache: { source: any; length: number; result: any[] } | null = null;
   private destroy$ = new Subject<void>();
 
@@ -467,7 +470,8 @@ export class ReadingModeComponent implements OnInit, DoCheck, OnDestroy {
     private clientPpiModal: ClientPpiModalService,
     private http: HttpClient,
     private focusRestore: FocusRestoreService,
-    private announcer: AnnouncerService
+    private announcer: AnnouncerService,
+    private host: ElementRef<HTMLElement>
   ) {
     this.state = this.appState.getCurrentState();
   }
@@ -776,6 +780,12 @@ export class ReadingModeComponent implements OnInit, DoCheck, OnDestroy {
    * copy that has the same Bentley number.
    */
   showCompareWithFaster(badId: string): void {
+    // Chosen with the keyboard or a screen reader (D15): the list closes and its button is replaced by the
+    // one that names the copy, so focus would be left on the page itself. It goes to that button, and the
+    // copy is announced once it is known. Not after a mouse or finger press (D18: nothing changes there).
+    const byKey = this.focusRestore.keyboardInitiated();
+    const request = ++this.compareRequest;
+
     this.compareCopyObjects = {};
     this.apparatusArray = [];
 
@@ -784,6 +794,9 @@ export class ReadingModeComponent implements OnInit, DoCheck, OnDestroy {
         this.compareCopy = resultingCopy;
         this.compareCopyId = this.compareCopy.archive_copy_id;
         this.compareCopyPrintDateString = this.compareCopy.print_date_string;
+        if (byKey && request === this.compareRequest) {
+          this.announcer.announce(compareAnnouncement(this.compareCopyId, this.compareCopyPrintDateString));
+        }
       },
       error: () => {}
     });
@@ -806,6 +819,15 @@ export class ReadingModeComponent implements OnInit, DoCheck, OnDestroy {
       this.appState.updateState({ truesize: false });
       this.reverseTrueSize();
     }
+
+    if (byKey) {
+      this.focusRestore.focusIfLost(() => this.compareButton());
+    }
+  }
+
+  /** The "Compare with" button under the strip (one of two, by whether a copy is compared). */
+  private compareButton(): HTMLElement | null {
+    return this.host.nativeElement.querySelector<HTMLElement>('.dropdown [dropdown-toggle]');
   }
 
   showIllustrationDescriptions(): void {
@@ -946,6 +968,15 @@ export class ReadingModeComponent implements OnInit, DoCheck, OnDestroy {
     });
     this.focusGallery();
   }
+}
+
+/**
+ * What a screen reader is told after a copy was chosen in "Compare with" from the keyboard: the copy (as
+ * the button under the strip names it) and what changed on the page.
+ */
+export function compareAnnouncement(copyId: string, printDate: string): string {
+  const copy = 'copy ' + (copyId || '').trim() + (printDate ? ' (Printed ' + printDate + ')' : '');
+  return 'Comparing with ' + copy + ': its objects are shown beside the objects of this copy';
 }
 
 /**

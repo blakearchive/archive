@@ -8,6 +8,7 @@ import { LightboxService } from '../services/lightbox.service';
 import { WorkTitleService } from '../services/worktitle.service';
 import { ReadingModeComponent } from './reading-mode.component';
 import { resetInputModalityForTests, simulateInputForTests } from '../a11y/input-modality';
+import { chromeScreenReaderClick } from '../a11y/virtual-press.testing';
 
 // B13: Reading Mode rendered, read as a screen reader and a keyboard would.
 describe('ReadingModeComponent (rendered, keyboard and screen readers)', () => {
@@ -175,6 +176,104 @@ describe('ReadingModeComponent (rendered, keyboard and screen readers)', () => {
     images[0].parentElement!.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
     fixture.detectChanges();
     expect(link().textContent!.replace(/\s+/g, ' ').trim()).toBe('The Book of Thel, Copy D Object 1');
+  });
+
+  describe('"Compare with": focus after a copy is chosen (D15)', () => {
+    // Bootstrap's rule: a closed list is not drawn, so a focused item in it has lost focus (Chrome moves it to <body>).
+    let style: HTMLStyleElement;
+    beforeEach(() => {
+      style = document.createElement('style');
+      style.textContent = '.dropdown-menu { display: none; } .open > .dropdown-menu { display: block; }';
+      document.head.appendChild(style);
+      jest.useFakeTimers();
+      resetInputModalityForTests();
+    });
+    afterEach(() => {
+      style.remove();
+      jest.useRealTimers();
+      resetInputModalityForTests();
+      document.getElementById('a11y-announcer')?.remove();
+    });
+
+    const toggle = (root: HTMLElement) => root.querySelector('.dropdown [dropdown-toggle]') as HTMLElement;
+    // Opens the list from the keyboard and puts focus on its first item, as Enter on the button and Tab do.
+    function openList(fixture: any): HTMLElement {
+      simulateInputForTests('key');
+      toggle(fixture.nativeElement).focus();
+      toggle(fixture.nativeElement).click();
+      fixture.detectChanges();
+      const item = fixture.nativeElement.querySelector('.dropdown.open .dropdown-menu a') as HTMLElement;
+      item.focus();
+      expect(document.activeElement).toBe(item);
+      return item;
+    }
+    function settle(fixture: any): void {
+      fixture.detectChanges();
+      jest.advanceTimersByTime(200);
+      fixture.detectChanges();
+    }
+
+    it('Enter on a copy: focus goes to the button that now names the copy, which is announced', () => {
+      const { fixture } = render();
+      const first = toggle(fixture.nativeElement);
+      const item = openList(fixture);
+      item.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      settle(fixture);
+      expect(bds.getCopy).toHaveBeenCalledWith('thel.d');
+      const now = toggle(fixture.nativeElement);
+      expect(now).not.toBe(first);
+      expect(now.textContent).toContain('Copy D');
+      expect(now.getAttribute('aria-expanded')).toBe('false');
+      expect(document.activeElement).toBe(now);
+      expect(document.getElementById('a11y-announcer')!.textContent).toBe('Comparing with copy D: its objects are shown beside the objects of this copy');
+    });
+
+    it('Space on a copy does the same', () => {
+      const { fixture } = render();
+      const item = openList(fixture);
+      item.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }));
+      item.dispatchEvent(new KeyboardEvent('keyup', { key: ' ', bubbles: true, cancelable: true }));
+      settle(fixture);
+      expect(bds.getCopy).toHaveBeenCalledWith('thel.d');
+      expect(document.activeElement).toBe(toggle(fixture.nativeElement));
+    });
+
+    it('another copy chosen while comparing: focus goes back to the button (it stays, the list closes)', () => {
+      bds.workCopies.push({ bad_id: 'thel.e', archive_copy_id: 'E', print_date_string: '1789' });
+      const { fixture } = render();
+      openList(fixture).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      settle(fixture);
+      const button = toggle(fixture.nativeElement);
+      openList(fixture);
+      const second = fixture.nativeElement.querySelectorAll('.dropdown.open .dropdown-menu a')[1] as HTMLElement;
+      second.focus();
+      second.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      settle(fixture);
+      expect(bds.getCopy).toHaveBeenCalledWith('thel.e');
+      expect(toggle(fixture.nativeElement)).toBe(button);
+      expect(document.activeElement).toBe(button);
+    });
+
+    it('a screen reader\'s press (Chrome) counts as the keyboard', () => {
+      const { fixture } = render();
+      const item = openList(fixture);
+      chromeScreenReaderClick(item);
+      settle(fixture);
+      expect(bds.getCopy).toHaveBeenCalledWith('thel.d');
+      expect(document.activeElement).toBe(toggle(fixture.nativeElement));
+    });
+
+    it('a mouse press: focus is not moved and nothing is announced (D18)', () => {
+      const { fixture } = render();
+      const item = openList(fixture);
+      (document.activeElement as HTMLElement).blur();
+      simulateInputForTests('pointer', item);
+      item.click();
+      settle(fixture);
+      expect(bds.getCopy).toHaveBeenCalledWith('thel.d');
+      expect(document.activeElement).toBe(document.body);
+      expect(document.getElementById('a11y-announcer')?.textContent || '').toBe('');
+    });
   });
 
   it('the close buttons of the copy-information overlays work with Space (role button promises it)', () => {

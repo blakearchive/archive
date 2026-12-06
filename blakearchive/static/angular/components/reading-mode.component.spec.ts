@@ -1,4 +1,4 @@
-import { of } from 'rxjs';
+import { Subject, of } from 'rxjs';
 import { ApplicationStateService } from '../services/application-state.service';
 import { ReadingModeComponent, trueSize } from './reading-mode.component';
 
@@ -7,8 +7,9 @@ describe('ReadingModeComponent', () => {
   let bds: any;
   let lightbox: any;
   let reading: ReadingModeComponent;
-  let focusRestore: { focusIfLost: jest.Mock };
+  let focusRestore: { focusIfLost: jest.Mock; keyboardInitiated: jest.Mock };
   let announcer: { announce: jest.Mock };
+  let host: HTMLElement;
 
   const o1 = { desc_id: 'thel.b.illbk.01', bentley_id: 1, supplemental: null, object_group: 'A', physical_description: { objsize: { '#text': '15.4 x 11.0 cm.' } } };
   const o2 = { desc_id: 'thel.b.illbk.02', bentley_id: 2, supplemental: null, object_group: 'A' };
@@ -31,10 +32,11 @@ describe('ReadingModeComponent', () => {
         { desc_id: 'thel.d.illbk.09', bentley_id: 1 }
       ]))
     };
-    focusRestore = { focusIfLost: jest.fn() };
+    focusRestore = { focusIfLost: jest.fn(), keyboardInitiated: jest.fn(() => false) };
+    host = document.createElement("div");
     announcer = { announce: jest.fn() };
     lightbox = { addToCart: jest.fn(() => of([])), listCartItems: jest.fn(() => of([{ url: 'x' }])) };
-    reading = new ReadingModeComponent(bds, appState, { getFullTitle: () => 'T', getCaptionFromReading: () => 'C' } as any, lightbox, { open: jest.fn() } as any, {} as any, focusRestore as any, announcer as any);
+    reading = new ReadingModeComponent(bds, appState, { getFullTitle: () => 'T', getCaptionFromReading: () => 'C' } as any, lightbox, { open: jest.fn() } as any, {} as any, focusRestore as any, announcer as any, { nativeElement: host } as any);
     reading.ngOnInit();
   });
 
@@ -56,6 +58,33 @@ describe('ReadingModeComponent', () => {
     it('a related entry without a copy leads nowhere and moves nothing', () => {
       reading.changeCopy('', undefined);
       expect(focusRestore.focusIfLost).not.toHaveBeenCalled();
+    });
+
+    it('a copy chosen in "Compare with" from the keyboard: focus goes to the list\'s button if it was lost, and the copy is announced', () => {
+      focusRestore.keyboardInitiated.mockReturnValue(true);
+      host.innerHTML = '<span class="dropdown"><button dropdown-toggle>Compare with Copy D</button></span>';
+      reading.showCompareWithFaster('thel.d');
+      expect(focusRestore.focusIfLost).toHaveBeenCalledTimes(1);
+      expect((focusRestore.focusIfLost.mock.calls[0][0] as () => HTMLElement)()).toBe(host.querySelector('button'));
+      expect(announcer.announce).toHaveBeenCalledWith('Comparing with copy D (Printed c. 1789): its objects are shown beside the objects of this copy');
+    });
+
+    it('a copy chosen in "Compare with" with the mouse moves no focus and announces nothing (D18)', () => {
+      focusRestore.keyboardInitiated.mockReturnValue(false);
+      reading.showCompareWithFaster('thel.d');
+      expect(focusRestore.focusIfLost).not.toHaveBeenCalled();
+      expect(announcer.announce).not.toHaveBeenCalled();
+    });
+
+    it('only the copy chosen last is announced when an earlier answer comes late', () => {
+      focusRestore.keyboardInitiated.mockReturnValue(true);
+      const answers: { [id: string]: Subject<any> } = { 'thel.d': new Subject<any>(), 'thel.e': new Subject<any>() };
+      bds.getCopy = jest.fn((id: string) => answers[id]);
+      reading.showCompareWithFaster('thel.d');
+      reading.showCompareWithFaster('thel.e');
+      answers['thel.e'].next({ archive_copy_id: 'E', print_date_string: '1789' });
+      answers['thel.d'].next({ archive_copy_id: 'D', print_date_string: 'c. 1789' });
+      expect(announcer.announce.mock.calls.map(c => c[0])).toEqual(['Comparing with copy E (Printed 1789): its objects are shown beside the objects of this copy']);
     });
 
     it('Add to lightbox is announced', () => {
