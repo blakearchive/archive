@@ -74,14 +74,25 @@ export class StaticModalService {
       }
     };
 
+    // As ui-bootstrap 0.12 closed a modal: the dialog fades out and leaves
+    // (when its transition ends, at most 300 ms), then the page loses
+    // "modal-open" and the backdrop fades out the same way (150 ms).
+    let closed = false;
     const close = () => {
+      if (closed) {
+        return;
+      }
+      closed = true;
       document.removeEventListener('keydown', onKeydown);
-      modal.remove();
-      backdrop.remove();
-      document.body.classList.remove('modal-open');
       if (this.closeCurrent === close) {
         this.closeCurrent = null;
       }
+      removeAfterAnimate(modal, 300, () => {
+        if (!this.closeCurrent) {
+          document.body.classList.remove('modal-open');
+        }
+        removeAfterAnimate(backdrop, 150);
+      });
     };
 
     content.querySelectorAll('[ng-click="close()"]').forEach(button => {
@@ -117,7 +128,28 @@ export class StaticModalService {
     void modal.offsetWidth;
     backdrop.classList.add('in');
     modal.classList.add('in');
+    // ui-bootstrap gave the dialog the focus, unless something in it asks for it.
+    if (!modal.querySelector('[autofocus]')) {
+      modal.focus();
+    }
 
     this.closeCurrent = close;
   }
+}
+
+/** Takes away the "in" class and removes the element when its transition has ended, or after emulateTime ms. */
+function removeAfterAnimate(element: HTMLElement, emulateTime: number, done?: () => void): void {
+  let finished = false;
+  const finish = () => {
+    if (finished) {
+      return;
+    }
+    finished = true;
+    clearTimeout(timer);
+    element.remove();
+    done?.();
+  };
+  const timer = setTimeout(finish, emulateTime);
+  element.addEventListener('transitionend', finish);
+  element.classList.remove('in');
 }

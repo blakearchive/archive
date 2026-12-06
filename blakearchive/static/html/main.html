@@ -41,94 +41,12 @@
     <div class="message" style="color:white">The mobile view for the William Blake Archive is under construction. Please enjoy the Archive on your desktop.</div>
     <span class="no-view">
     -->
-    <!-- Angular 17 Application Root -->
-    <app-root>Loading Blake Archive...</app-root>
+    <!-- The application: banner, loading bar, the current page, back-to-top button and footer (angular/app.component.ts) -->
+    <app-root></app-root>
 
-    <!-- Fallback footer for non-JavaScript users -->
-    <div class="container" id="fallback-footer" style="display:none;">
-
-  <footer>
-
-    <br>
-
-    <div class="row">
-      <div class="span12 text-center" style="margin-left:5px;">
-        <ul class="list-unstyled list-inline" id="external-links">
-          <li class="hidden-xs">|</li>
-          <li><a href="https://blake-frontend-grantg.apps.cloudapps.unc.edu/" target="_blank">BIBLIOGRAPHY</a></li>
-          <li class="hidden-xs">|</li>
-          <li><a href="https://blog.blakearchive.org" target="_blank">BLOG</a></li>
-          <li class="hidden-xs">|</li>
-          <li><span style="color:rgba(233,188,71,1)">BLAKE / AN ILLUSTRATED QUARTERLY: </span><a href="https://blake.lib.rochester.edu/blakeojs/index.php/blake" target="_blank">Current</a><span style="color:rgba(233,188,71,1)">;</span> <a href="https://bq.blakearchive.org" target="_blank">Issue Archive</a></li>
-          <li class="hidden-xs">|</li>
-          <li><a href="https://erdman.blakearchive.org" target="_blank"><span class="hidden-xs hidden-sm">THE COMPLETE POETRY AND PROSE OF WILLIAM BLAKE, ED. </span>ERDMAN</a></li>
-          <li class="hidden-xs">|</li>
-        </ul>
-      </div>
-    </div>
-
-    <br>
-
-    <div class="row">
-      <div class="span12 text-center">
-        <ul class="nav nav-pills">
-          <li><a href="/staticpage/update">What's New?</a></li>
-          <li><a href="/staticpage/biography">About Blake</a></li>
-          <li><a href="/staticpage/resources?p=collectionlists">Collection Lists</a></li>
-          <li><a href="/staticpage/archiveataglance">About the Archive</a></li>
-          <li><a href="/staticpage/permissionsNEW">Copyright and Permissions</a></li>
-          <li><a href="/staticpage/comment">Contact the Archive</a></li>
-          <li><a href="/staticpage/relatedsites">Related Sites</a></li>
-        </ul>
-      </div>
-    </div>
-
-    <hr>
-
-    <div class="row">
-
-      <div class="col-sm-12 col-md-7 subscribe">
-
-        <form class="form-inline" role="form" action="https://bbb0ebf6.sibforms.com/serve/MUIFAGdL_mCUq8QGExoy3qb0czZUQYfrQP2BKbyPiZUDOofUUjRwc7l0HyfoKQj-8mgeo607VTAH_OSgGyaZLlEfjbSiNb_UVlIFD43cU1WoY-3ZyyTe63oN_ysJxfBaiiIsWD3ldi1hUfeVyfvn5qjaHSARfGuBjEHPvBa_wbitZ3UgNs0ty5VxmfeeOFt031UBY9JyoeR2IsOdYQ==" method="POST">
-          <div class="form-group">
-            <div class="input-group">
-              <label class="sr-only" for="inputEmail">Subscribe</label>
-              <input type="email" class="form-control" id="inputEmail" name="EMAIL" placeholder="Enter email address." required>
-              <input type="hidden" name="locale" value="en">
-              <input type="hidden" name="email_address_check" value="">
-            </div>
-          </div>
-          <button type="submit" class="btn btn-default">Subscribe</button><p style="color:rgba(233,188,71,1)"> to The William Blake Archive Newsletter.</p>
-        </form>
-      </div>
-
-      <div class="col-sm-12 col-md-5 copyright" style="text-align: right">
-        <p>© Copyright 2024, The William Blake Archive<br></p>
-
-        <p><a href="https://www.instagram.com/williamblakearchive" target="_blank" style="font-size:14px;color:rgb(98, 98, 98)"><img src="images/instagram.png" style="width:30px"> Follow us on Instagram</a></p>
-
-      </div>
-
-    </div>
-
-  </footer>
-
-</div>
 <!-- /container -->
 <!--</span>-->
 </body>
-<!-- Pure Angular 17 Application Bundle -->
 <script src="/static/build/bundle.js"></script>
-
-<!-- Show fallback footer if JavaScript fails -->
-<script>
-  // Show fallback footer if Angular doesn't load
-  setTimeout(function() {
-    const appRoot = document.querySelector('app-root');
-    if (!appRoot || appRoot.innerHTML === 'Loading Blake Archive...') {
-      document.getElementById('fallback-footer').style.display = 'block';
-    }
-  }, 5000);
-</script>
 
 </html>

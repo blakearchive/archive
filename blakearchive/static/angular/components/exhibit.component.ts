@@ -1,3 +1,4 @@
+import { AnimateIfDirective } from '../directives/animate.directive';
 import { Component, ElementRef, HostListener, NgZone, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
@@ -51,7 +52,8 @@ import {
     LeftOnBroadcastDirective,
     MagnifyImageDirective,
     TooltipDirective,
-    SlideBoxComponent
+    SlideBoxComponent,
+    AnimateIfDirective
   ],
   template: `<div *ngIf="exId != 'illuminatingvala' && exId != 'fakeblakes' && exId != 'absorbedbythepoets'" id="archive" class="container-fluid archive-top">
   <div id="object-container" class="row" >
@@ -216,7 +218,7 @@ import {
 
     <div id="object-view" class="reading-view">
 
-      <div id="Overlay" class="overlay" *ngIf="state.showArticle == true" style="position:absolute">
+      <div id="Overlay" class="overlay" *animateIf="state.showArticle == true" style="position:absolute">
 
         <a style="text-decoration: none;z-index:999" href="" class="closebtnleft" (click)="setShowArticle(false)">&times;</a>
         <div (click)="onArticleClick($event)" [innerHTML]="exhibit_article_content | safeHtml"></div>

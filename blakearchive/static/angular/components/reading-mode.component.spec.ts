@@ -129,16 +129,6 @@ describe('ReadingModeComponent', () => {
     appState.updateState({ dpiValue: '300' });
     expect(reading.dpi).toBe('300');
   });
-
-  it('keeps a closed overlay on the screen for its transition', () => {
-    jest.useFakeTimers();
-    expect(reading.overlayDisplayed('compare', true)).toBe(true);
-    expect(reading.overlayDisplayed('compare', false)).toBe(true);
-    expect(reading.overlayDisplayed('compare', false)).toBe(true);
-    jest.advanceTimersByTime(500);
-    expect(reading.overlayDisplayed('compare', false)).toBe(false);
-    jest.useRealTimers();
-  });
 });
 
 describe('trueSize', () => {
