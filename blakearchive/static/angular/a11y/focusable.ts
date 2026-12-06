@@ -78,11 +78,31 @@ export function focusableIn(container: Element): HTMLElement[] {
  * Makes an element that cannot take focus focusable by script only
  * (tabindex="-1") and marks it with the class a11y-focus-target, which
  * css/a11y.css draws without a ring.
+ *
+ * The tabindex is taken away again when the element loses focus (not when
+ * only the window does): an element with tabindex="-1" takes the focus of
+ * every mouse click on non-focusable content inside it (a click in the text
+ * of <main> would focus <main> instead of leaving focus on <body>, and the
+ * next Tab would then start from the top of <main>, not from the click).
  */
 export function makeFocusTarget(el: HTMLElement): HTMLElement {
   if (!canTakeFocus(el)) {
     el.setAttribute('tabindex', '-1');
     el.classList.add('a11y-focus-target');
+    const onBlur = () => {
+      setTimeout(() => {
+        if (document.activeElement === el) {
+          // Only the window lost focus (another window or tab): the element
+          // is still the page's focused element and gets focus back with it.
+          return;
+        }
+        el.removeEventListener('blur', onBlur);
+        if (el.getAttribute('tabindex') === '-1') {
+          el.removeAttribute('tabindex');
+        }
+      }, 0);
+    };
+    el.addEventListener('blur', onBlur);
   }
   return el;
 }

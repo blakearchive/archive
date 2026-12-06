@@ -32,6 +32,29 @@ describe('FocusRestoreService', () => {
     expect(service.focus('#missing')).toBe(false);
   });
 
+  it('a focus target is focusable only while it has focus: the tabindex goes when focus leaves', () => {
+    service.focus('#heading');
+    const heading = document.getElementById('heading')!;
+    document.getElementById('a')!.focus();
+    jest.advanceTimersByTime(0);
+    expect(heading.hasAttribute('tabindex')).toBe(false);
+    expect(heading.classList.contains('a11y-focus-target')).toBe(true);
+    // And again the next time.
+    service.focus('#heading');
+    expect(document.activeElement).toBe(heading);
+    expect(heading.getAttribute('tabindex')).toBe('-1');
+  });
+
+  it('a tabindex the page set itself is left alone', () => {
+    const own = document.getElementById('heading')!;
+    own.setAttribute('tabindex', '-1');
+    service.focus(own);
+    document.getElementById('a')!.focus();
+    jest.advanceTimersByTime(0);
+    expect(own.getAttribute('tabindex')).toBe('-1');
+    expect(own.classList.contains('a11y-focus-target')).toBe(false);
+  });
+
   it('focusIfLost(): only when focus is on <body> or on an element that left the page', () => {
     document.getElementById('a')!.focus();
     service.focusIfLost('#fallback');

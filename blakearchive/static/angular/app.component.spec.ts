@@ -138,7 +138,7 @@ describe('AppComponent accessibility: skip link, main landmark, focus on a new p
     const event = new MouseEvent('click', { cancelable: true });
     app.skipToMain(event);
     expect(event.defaultPrevented).toBe(true);
-    expect(routeFocus.focusMain).toHaveBeenCalledWith({ preventScroll: false });
+    expect(routeFocus.focusMain).toHaveBeenCalledWith({ preventScroll: true });
   });
 
   it('a #name link followed from the keyboard moves focus to its target; after a mouse click it does not', async () => {
@@ -186,7 +186,8 @@ describe('AppComponent template: skip link and <main>', () => {
     expect(first.className).toBe('sr-only sr-only-focusable a11y-skip-link');
     expect(first.textContent).toBe('Skip to main content');
     const main = el.querySelector('main#main-content') as HTMLElement;
-    expect(main.getAttribute('tabindex')).toBe('-1');
+    // Focusable only while focused by script (makeFocusTarget): a mouse click inside must not focus it.
+    expect(main.hasAttribute('tabindex')).toBe(false);
     expect(main.classList.contains('a11y-focus-target')).toBe(true);
     expect(main.querySelector('router-outlet')).not.toBeNull();
     expect(el.querySelector('app-blake-menu')!.closest('main')).toBeNull();

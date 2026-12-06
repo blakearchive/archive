@@ -71,7 +71,7 @@ import { lastInputWasPointer } from './a11y/input-modality';
       <app-blake-menu></app-blake-menu>
 
       <div class="loading-bar-container"></div>
-      <main id="main-content" tabindex="-1" class="a11y-focus-target"><router-outlet></router-outlet></main>
+      <main id="main-content" class="a11y-focus-target"><router-outlet></router-outlet></main>
       <span class="back-top" scroll-to-top to-top-button>Back to top</span>
 
       <!-- Footer -->
@@ -138,7 +138,7 @@ import { lastInputWasPointer } from './a11y/input-modality';
 
       <!-- The lightbox and cropper windows: the page alone (AngularJS html/lightbox.html) -->
       <ng-template #bare>
-        <div class="container-fluid" style="padding:0px;margin:0px;"><main id="main-content" tabindex="-1" class="a11y-focus-target"><router-outlet></router-outlet></main></div>
+        <div class="container-fluid" style="padding:0px;margin:0px;"><main id="main-content" class="a11y-focus-target"><router-outlet></router-outlet></main></div>
       </ng-template>
   `
 })
@@ -187,10 +187,14 @@ export class AppComponent implements OnInit, OnDestroy {
     @Optional() private routeFocus?: RouteFocusService
   ) {}
 
-  /** The skip link: focus (and show) the start of the page's content, without changing the address. */
+  /**
+   * The skip link: focus the start of the page's content, without changing
+   * the address and without scrolling (scrolling <main> into view moved the
+   * page 50px under the fixed banner; the next Tab scrolls to what it reaches).
+   */
   skipToMain(event: Event): void {
     event.preventDefault();
-    this.routeFocus?.focusMain({ preventScroll: false });
+    this.routeFocus?.focusMain({ preventScroll: true });
   }
 
   ngOnInit(): void {
