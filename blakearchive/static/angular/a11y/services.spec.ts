@@ -173,6 +173,17 @@ describe('RouteFocusService', () => {
     expect(document.activeElement!.id).toBe('link');
   });
 
+  it('not when no key has been pressed (a page that redirects itself while loading), nor long after the last key', () => {
+    service.pageChanged({ popstate: false, first: false });
+    jest.advanceTimersByTime(200);
+    expect(document.activeElement!.id).toBe('link');
+    simulateInputForTests('key');
+    jest.advanceTimersByTime(RouteFocusService.KEY_WINDOW_MS + 1);
+    service.pageChanged({ popstate: false, first: false });
+    jest.advanceTimersByTime(200);
+    expect(document.activeElement!.id).toBe('link');
+  });
+
   it('setPageTitle() sets the window title and announces it', () => {
     service.setPageTitle('The Book of Thel');
     expect(document.title).toBe('The Book of Thel | The William Blake Archive');

@@ -15,6 +15,7 @@
 let installed = false;
 let lastPointer = -1;
 let lastKey = -1;
+let lastKeyTime = -1;
 let pointerTarget: Element | null = null;
 let pointerTargetTime = -1;
 let pointerIsDown = false;
@@ -52,6 +53,7 @@ export function installInputModality(): void {
   window.addEventListener('keydown', (event: KeyboardEvent) => {
     if (event.isTrusted) {
       lastKey = stamp();
+      lastKeyTime = Date.now();
     }
   }, true);
 }
@@ -60,6 +62,12 @@ export function installInputModality(): void {
 export function lastInputWasPointer(): boolean {
   installInputModality();
   return lastPointer > lastKey;
+}
+
+/** Milliseconds since the last real key press (Infinity when there has been none). */
+export function msSinceLastKey(): number {
+  installInputModality();
+  return lastKeyTime < 0 ? Infinity : Date.now() - lastKeyTime;
 }
 
 /** True while a mouse button or a finger is down (between press and release). */
@@ -78,6 +86,7 @@ export function lastPointerTarget(withinMs = 1500): Element | null {
 export function resetInputModalityForTests(): void {
   lastPointer = -1;
   lastKey = -1;
+  lastKeyTime = -1;
   pointerTarget = null;
   pointerTargetTime = -1;
   pointerIsDown = false;
@@ -91,5 +100,6 @@ export function simulateInputForTests(kind: 'pointer' | 'key', target: Element |
     pointerTargetTime = Date.now();
   } else {
     lastKey = stamp();
+    lastKeyTime = Date.now();
   }
 }
