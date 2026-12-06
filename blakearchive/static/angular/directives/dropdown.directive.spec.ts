@@ -4,6 +4,7 @@ import { NavigationEnd, Router } from '@angular/router';
 import { Subject } from 'rxjs';
 import { DropdownDirective, DropdownToggleDirective } from './dropdown.directive';
 import { resetInputModalityForTests, simulateInputForTests } from '../a11y/input-modality';
+import { chromeScreenReaderClick } from '../a11y/virtual-press.testing';
 
 @Component({
   standalone: true,
@@ -138,6 +139,40 @@ describe('DropdownDirective and its toggle, for the keyboard', () => {
     fixture.detectChanges();
     expect(toc.classList.contains('open')).toBe(true);
     expect(document.activeElement).not.toBe(toggle);
+  });
+
+  it('a screen reader click on an <a> toggle (after a mouse click) gives it the focus, as a key does', () => {
+    const { fixture, toc, toggle } = render();
+    simulateInputForTests('pointer', toggle);
+    chromeScreenReaderClick(toggle);
+    fixture.detectChanges();
+    expect(toc.classList.contains('open')).toBe(true);
+    expect(document.activeElement).toBe(toggle);
+  });
+
+  it('opened by a screen reader click, closed when its focus leaves the drop-down (no press is held)', () => {
+    const { fixture, el, toc, toggle } = render();
+    chromeScreenReaderClick(toggle);
+    fixture.detectChanges();
+    expect(toc.classList.contains('open')).toBe(true);
+    // Chrome focuses the next element it activates before the press's events.
+    const elsewhere = el.querySelector('#elsewhere') as HTMLElement;
+    elsewhere.focus();
+    fixture.detectChanges();
+    expect(toc.classList.contains('open')).toBe(false);
+    expect(document.activeElement).toBe(elsewhere);
+  });
+
+  it('keeps the toggle tabindex during a screen reader press (Chrome has focused the toggle first)', () => {
+    jest.useFakeTimers();
+    try {
+      const { toggle } = render();
+      chromeScreenReaderClick(toggle);
+      expect(toggle.getAttribute('tabindex')).toBe('0');
+      expect(document.activeElement).toBe(toggle);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('closes when keyboard focus leaves the drop-down, without moving focus', () => {

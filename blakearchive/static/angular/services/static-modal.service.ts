@@ -78,8 +78,9 @@ export class StaticModalService {
     backdrop.className = 'modal-backdrop fade';
     backdrop.style.zIndex = '1040';
 
-    // The element that opened the modal: what has focus, else (a mouse click on
-    // something that does not take focus) what the press landed on.
+    // The element that opened the modal: what has focus, else (a mouse click,
+    // or a screen reader's press, on something that does not take focus) what
+    // the press landed on.
     const active = document.activeElement as HTMLElement | null;
     const pressed = lastPointerTarget()?.closest('a, button, [tabindex], [role=button]') as HTMLElement | null;
     const opener = active && active !== document.body ? active : pressed;

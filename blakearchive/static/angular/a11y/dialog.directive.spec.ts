@@ -1,7 +1,8 @@
 import { Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { DialogDirective } from './dialog.directive';
-import { resetInputModalityForTests, simulateInputForTests } from './input-modality';
+import { POINTER_FOCUS_ATTR, resetInputModalityForTests, simulateInputForTests } from './input-modality';
+import { chromeScreenReaderClick, firefoxScreenReaderClick } from './virtual-press.testing';
 
 @Component({
   standalone: true,
@@ -181,6 +182,64 @@ describe('DialogDirective', () => {
     fixture.detectChanges();
     openWithKeyboard();
     expect(document.activeElement).toBe(el('t'));
+  });
+
+  describe('a screen reader in browse mode (the browser makes the press: counts as the keyboard)', () => {
+    it('Chrome: opened by its click on the opener after an earlier mouse click: focus moves in, page inert, Escape gives focus back', () => {
+      simulateInputForTests('pointer', el('main-content'));
+      chromeScreenReaderClick(el('opener'));
+      fixture.detectChanges();
+      jest.advanceTimersByTime(200);
+      expect(el('opener').hasAttribute(POINTER_FOCUS_ATTR)).toBe(false);
+      expect(document.activeElement).toBe(el('t'));
+      expect(el('main-content').hasAttribute('inert')).toBe(true);
+      document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      fixture.detectChanges();
+      expect(host.dismissed).toBe(1);
+      expect(el('main-content').hasAttribute('inert')).toBe(false);
+      expect(document.activeElement).toBe(el('opener'));
+    });
+
+    it('Firefox: the same', () => {
+      simulateInputForTests('pointer', el('main-content'));
+      firefoxScreenReaderClick(el('opener'));
+      fixture.detectChanges();
+      jest.advanceTimersByTime(200);
+      expect(document.activeElement).toBe(el('t'));
+      document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      fixture.detectChanges();
+      expect(document.activeElement).toBe(el('opener'));
+    });
+
+    it('closed by its click on the close button: focus back on the opener', () => {
+      chromeScreenReaderClick(el('opener'));
+      fixture.detectChanges();
+      jest.advanceTimersByTime(200);
+      chromeScreenReaderClick(el('close'));
+      fixture.detectChanges();
+      expect(el('main-content').hasAttribute('inert')).toBe(false);
+      expect(document.activeElement).toBe(el('opener'));
+    });
+
+    it('a press on a <span> that does not take focus (focus on <body>): the opener is found from the press target', () => {
+      const other = document.createElement('a');
+      other.id = 'other';
+      other.setAttribute('href', '/y');
+      const span = document.createElement('span');
+      span.textContent = 'Open';
+      other.appendChild(span);
+      el('main-content').appendChild(other);
+      (document.activeElement as HTMLElement | null)?.blur();
+      chromeScreenReaderClick(span);
+      expect(document.activeElement).toBe(document.body);
+      host.open = true;
+      fixture.detectChanges();
+      jest.advanceTimersByTime(200);
+      expect(document.activeElement).toBe(el('t'));
+      document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      fixture.detectChanges();
+      expect(document.activeElement).toBe(other);
+    });
   });
 
   function openWithKeyboardAgain(): void {

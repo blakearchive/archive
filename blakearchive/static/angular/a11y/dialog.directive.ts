@@ -158,9 +158,11 @@ export class DialogDirective implements OnInit, OnChanges, OnDestroy {
       return;
     }
     const active = document.activeElement as HTMLElement | null;
-    // The opener: what has focus, else (a mouse click on something that does
-    // not take focus) the control the press landed in, not the <span> or
-    // <img> inside it, which could not take focus back.
+    // The opener: what has focus, else (a mouse click, or a screen reader's
+    // press, on something that does not take focus) the control the press
+    // landed in, not the <span> or <img> inside it, which could not take
+    // focus back. A screen reader's press counts as a key (input-modality):
+    // focus moves in, and goes back to the opener on close.
     const pressed = lastPointerTarget()?.closest('a, button, input, select, textarea, [tabindex], [role=button]') as HTMLElement | null;
     this.opener = active && active !== document.body && !this.host.contains(active)
       ? active

@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { HttpClientTestingModule, HttpTestingController } from '@angular/common/http/testing';
 import { StaticModalService } from './static-modal.service';
 import { resetInputModalityForTests, simulateInputForTests } from '../a11y/input-modality';
+import { chromeScreenReaderClick } from '../a11y/virtual-press.testing';
 
 describe('StaticModalService', () => {
   let service: StaticModalService;
@@ -184,6 +185,38 @@ describe('StaticModalService', () => {
       document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
       document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
       expect(document.activeElement).toBe(opener);
+    });
+
+    it('opened by a screen reader click (Chrome) after a mouse click, closed with Escape: focus goes back to the opener', () => {
+      simulateInputForTests('pointer', root);
+      opener.addEventListener('click', () => service.openHtml(help), { once: true });
+      chromeScreenReaderClick(opener);
+      jest.advanceTimersByTime(0);
+      expect(document.activeElement).toBe(document.querySelector('.modal .modal-title'));
+      expect(root.hasAttribute('inert')).toBe(true);
+      document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      expect(document.activeElement).toBe(opener);
+      expect(root.hasAttribute('inert')).toBe(false);
+    });
+
+    it('closed by a screen reader click on its close button: focus goes back to the opener', () => {
+      service.openHtml(help);
+      jest.advanceTimersByTime(0);
+      chromeScreenReaderClick(document.querySelector('.modal .close') as HTMLElement);
+      expect(document.activeElement).toBe(opener);
+      expect(root.hasAttribute('inert')).toBe(false);
+    });
+
+    it('a #name link inside, followed by a screen reader click, moves focus to its target', () => {
+      (Element.prototype as any).scrollIntoView = jest.fn();
+      if (typeof (window as any).CSS === 'undefined') {
+        (window as any).CSS = { escape: (value: string) => value };
+      }
+      simulateInputForTests('pointer', root);
+      service.openHtml(help);
+      jest.advanceTimersByTime(0);
+      chromeScreenReaderClick(document.getElementById('to-figure') as HTMLElement);
+      expect(document.activeElement).toBe(document.getElementById('figure'));
     });
 
     it('a #name link inside, followed from the keyboard, moves focus to its target', () => {

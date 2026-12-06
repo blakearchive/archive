@@ -2,6 +2,7 @@ import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ApplicationStateService } from '../services/application-state.service';
 import { resetInputModalityForTests, simulateInputForTests } from '../a11y/input-modality';
+import { chromeScreenReaderClick } from '../a11y/virtual-press.testing';
 import { MagnifyImageDirective } from './magnify-image.directive';
 
 @Component({
@@ -79,6 +80,17 @@ describe('MagnifyImageDirective (keyboard)', () => {
     expect(kbGlass.style.top).toBe('200px');
     expect(kbGlass.style.backgroundImage).toContain('/images/a.300.jpg');
     expect(el('plain').hasAttribute('tabindex')).toBe(false);
+  });
+
+  it('switched on by a screen reader click on Magnify (after a mouse click): the glass shows at once, as for a key', () => {
+    const { state, on } = render();
+    simulateInputForTests('pointer');
+    const magnify = document.createElement('button');
+    document.body.appendChild(magnify);
+    chromeScreenReaderClick(magnify);
+    state.updateState({ zoom: true });
+    expect(on().length).toBe(2);
+    magnify.remove();
   });
 
   it('switched on with the mouse, no glass appears until the mouse moves over the image', () => {

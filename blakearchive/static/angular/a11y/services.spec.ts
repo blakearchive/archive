@@ -1,6 +1,7 @@
 import { AnnouncerService } from './announcer.service';
 import { FocusRestoreService } from './focus-restore.service';
 import { resetInputModalityForTests, simulateInputForTests } from './input-modality';
+import { chromeScreenReaderClick } from './virtual-press.testing';
 import { RouteFocusService } from './route-focus.service';
 
 describe('FocusRestoreService', () => {
@@ -73,6 +74,17 @@ describe('FocusRestoreService', () => {
     service.focusIfLost('#fallback');
     jest.advanceTimersByTime(200);
     expect(document.activeElement).toBe(document.body);
+  });
+
+  it('focusIfLost() and keyboardInitiated() after a screen reader click count it as a key', () => {
+    simulateInputForTests('pointer');
+    const a = document.getElementById('a')!;
+    chromeScreenReaderClick(a);
+    expect(service.keyboardInitiated()).toBe(true);
+    a.remove();
+    service.focusIfLost('#fallback');
+    jest.advanceTimersByTime(200);
+    expect(document.activeElement!.id).toBe('fallback');
   });
 
   it('keyOfFocused() and restoreByKey() across a rebuild', () => {
@@ -171,6 +183,14 @@ describe('RouteFocusService', () => {
     service.pageChanged({ popstate: false, first: false });
     jest.advanceTimersByTime(200);
     expect(document.activeElement!.id).toBe('link');
+  });
+
+  it('a new page reached by a screen reader click on a link (after an earlier mouse click): focus to <main>', () => {
+    simulateInputForTests('pointer');
+    chromeScreenReaderClick(document.getElementById('link')!);
+    service.pageChanged({ popstate: false, first: false });
+    jest.advanceTimersByTime(200);
+    expect(document.activeElement!.id).toBe('main-content');
   });
 
   it('not when no key has been pressed (a page that redirects itself while loading), nor long after the last key', () => {
