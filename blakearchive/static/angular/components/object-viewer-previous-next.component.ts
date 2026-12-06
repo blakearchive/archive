@@ -1,7 +1,7 @@
 import { Component } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { BlakeDataService } from '../services/blake-data.service';
-import { ObjectViewerService } from '../services/object-viewer.service';
+import { ObjectViewerService, objectLabel } from '../services/object-viewer.service';
 import { ScrollToTopDirective } from '../directives/scroll-to-top.directive';
 import { PressableDirective } from '../a11y/pressable.directive';
 import { FocusRestoreService } from '../a11y/focus-restore.service';
@@ -60,9 +60,7 @@ export class ObjectViewerPreviousNextComponent {
 
   /** The spoken name: what the arrow does, then the words its preview shows. */
   label(what: string, object: any): string {
-    // Some titles end with a comma of their own ("THEL's Motto,").
-    const title = (object?.title || '').replace(/[\s,]+$/, '');
-    return what + ': ' + (title ? title + ', ' : '') + (object?.full_object_id ?? '');
+    return what + ': ' + objectLabel(object);
   }
 
   change(object: any): void {

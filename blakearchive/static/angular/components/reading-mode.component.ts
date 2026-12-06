@@ -20,6 +20,7 @@ import { IllustrationDescriptionComponent } from './illustration-description.com
 import { EditorNotesComponent } from './editor-notes.component';
 import { CopyInformationComponent } from './copy-information.component';
 import { ClientPpiModalService, getClientPpi } from './client-ppi.component';
+import { objectLabel } from '../services/object-viewer.service';
 
 /** What can be shown under the objects, or under one of them (AngularJS vm.apparatus / vm.apparatusArray). */
 const APPARATUS = [
@@ -137,7 +138,7 @@ const LETTER_APPARATUS = ['transcriptions', 'illustrationdescriptions', 'editors
                         </button>
                     </div>
                 <div class="reading-wrapper" auto-height adjust="150" breakpoint="768" [id]="cssSafeId(o.desc_id)">
-                    <img magnify-image src="/images/{{ o.dbi }}.{{dpi}}.jpg" (click)="changeObject(o)">
+                    <img magnify-image src="/images/{{ o.dbi }}.{{dpi}}.jpg" [attr.alt]="label(o)" (click)="changeObject(o)">
                     <div class="reading-copy">
                         <div class="reading-copy-inner" style="width:90vh" [class.ng-hide]="!letterShows('transcriptions', $index)" [style.display]="letterShows('transcriptions', $index) ? null : 'none'">
                             <h4 *ngIf="o.title" (click)="changeObject(o)">{{o.title}}<br><span>{{ o.full_object_id }}</span></h4>
@@ -201,7 +202,7 @@ const LETTER_APPARATUS = ['transcriptions', 'illustrationdescriptions', 'editors
 
 
                 <div class="reading-wrapper" auto-height adjust="150" breakpoint="768" [id]="cssSafeId(o.desc_id)">
-                    <img [id]="getStrippedDescId(o.desc_id)" magnify-image (mouseover)="hover = true;" (mouseleave)="hover = false;" src="/images/{{ o.dbi }}.{{dpi}}.jpg" (click)="changeObject(o)">
+                    <img [id]="getStrippedDescId(o.desc_id)" magnify-image (mouseover)="hover = true;" (mouseleave)="hover = false;" src="/images/{{ o.dbi }}.{{dpi}}.jpg" [attr.alt]="label(o)" (click)="changeObject(o)">
 
                     <div class="reading-copy">
                         <div class="reading-copy-inner" style="width:90vh" [class.ng-hide]="!shows('transcriptions', $index)" [style.display]="shows('transcriptions', $index) ? null : 'none'">
@@ -242,7 +243,7 @@ const LETTER_APPARATUS = ['transcriptions', 'illustrationdescriptions', 'editors
                         <div auto-height adjust="150 " breakpoint="768 " class="reading-copy-inner" style="width:90vh" [class.ng-hide]="!shows('samematrix', $index)" [style.display]="shows('samematrix', $index) ? null : 'none'">
 
                             <ng-container *ngIf="objectsSameMatrix != null && done1 == true"><div (mouseover)="HoveredObject = sm" style="height:100%" *ngFor="let sm of list(objectsSameMatrix)">
-                            <img style="margin-bottom:10%" [attr.src]="src('/images/', sm.dbi, '.', dpi, '.jpg')" (click)="changeCopy(sm.copy_bad_id,sm.desc_id)">
+                            <img style="margin-bottom:10%" [attr.src]="src('/images/', sm.dbi, '.', dpi, '.jpg')" [attr.alt]="relatedLabel(sm)" (click)="changeCopy(sm.copy_bad_id,sm.desc_id)">
                             </div></ng-container>
 
                             <div *ngIf="isBlank(objectsSameMatrix) && done1 == true">
@@ -254,7 +255,7 @@ const LETTER_APPARATUS = ['transcriptions', 'illustrationdescriptions', 'editors
                         <div auto-height adjust="150 " breakpoint="768 " class="reading-copy-inner" style="width:90vh" [class.ng-hide]="!shows('motif', $index)" [style.display]="shows('motif', $index) ? null : 'none'">
 
                             <ng-container *ngIf="objectsWithSameMotif != null && done2 == true"><div (mouseover)="HoveredObject = owsm" style="height:100%" *ngFor="let owsm of list(objectsWithSameMotif)">
-                            <img style="margin-bottom:10%" [attr.src]="src('/images/', owsm.dbi, '.', dpi, '.jpg')" (click)="changeCopy(owsm.copy_bad_id,undefined)">
+                            <img style="margin-bottom:10%" [attr.src]="src('/images/', owsm.dbi, '.', dpi, '.jpg')" [attr.alt]="relatedLabel(owsm)" (click)="changeCopy(owsm.copy_bad_id,undefined)">
                             </div></ng-container>
 
                             <div *ngIf="isBlank(objectsWithSameMotif) && done2 == true">
@@ -266,7 +267,7 @@ const LETTER_APPARATUS = ['transcriptions', 'illustrationdescriptions', 'editors
                          <div auto-height adjust="150 " breakpoint="768 " class="reading-copy-inner" style="width:90vh" [class.ng-hide]="!shows('productionsequence', $index)" [style.display]="shows('productionsequence', $index) ? null : 'none'">
 
                             <ng-container *ngIf="objectsProductionSequence != null && done3 == true"><div (mouseover)="HoveredObject = ps" style="height:100%" *ngFor="let ps of list(objectsProductionSequence)">
-                            <img style="margin-bottom:10%" [attr.src]="src('/images/', ps.dbi, '.', dpi, '.jpg')" (click)="changeCopy(ps.copy_bad_id,undefined)">
+                            <img style="margin-bottom:10%" [attr.src]="src('/images/', ps.dbi, '.', dpi, '.jpg')" [attr.alt]="relatedLabel(ps)" (click)="changeCopy(ps.copy_bad_id,undefined)">
                             </div></ng-container>
 
                             <div *ngIf="isBlank(objectsProductionSequence) && done3 == true">
@@ -278,13 +279,13 @@ const LETTER_APPARATUS = ['transcriptions', 'illustrationdescriptions', 'editors
                          <div class="reading-copy-inner" style="width:90vh" [class.ng-hide]="!shows('textreference', $index)" [style.display]="shows('textreference', $index) ? null : 'none'">
 
                             <ng-container *ngIf="!isBlank(objectsTextReference?.objects) && done4 == true"><div (mouseover)="HoveredObject = tr" style="height:100%" *ngFor="let tr of list(objectsTextReference?.objects)">
-                            <img style="margin-bottom:10%" [attr.src]="src('/images/', tr.dbi, '.', dpi, '.jpg')" (click)="changeCopy(tr.copy_bad_id,undefined)">
+                            <img style="margin-bottom:10%" [attr.src]="src('/images/', tr.dbi, '.', dpi, '.jpg')" [attr.alt]="relatedLabel(tr)" (click)="changeCopy(tr.copy_bad_id,undefined)">
                             </div></ng-container>
                             <ng-container *ngIf="!isBlank(objectsTextReference?.copies) && done4 == true"><div (mouseover)="HoveredObject = tr" style="height:100%" *ngFor="let tr of list(objectsTextReference?.copies)">
-                            <img style="margin-bottom:10%" [attr.src]="src('/images/', tr.image, '.100.jpg')" (click)="changeCopy(tr.copy_bad_id,undefined)">
+                            <img style="margin-bottom:10%" [attr.src]="src('/images/', tr.image, '.100.jpg')" [attr.alt]="relatedLabel(tr)" (click)="changeCopy(tr.copy_bad_id,undefined)">
                             </div></ng-container>
                             <ng-container *ngIf="!isBlank(objectsTextReference?.works) && done4 == true"><div (mouseover)="HoveredObject = tr" style="height:100%" *ngFor="let tr of list(objectsTextReference?.works)">
-                            <img style="margin-bottom:10%" [attr.src]="src('/images/', tr.image, '.jpg')" (click)="changeCopy(tr.copy_bad_id,undefined)">
+                            <img style="margin-bottom:10%" [attr.src]="src('/images/', tr.image, '.jpg')" [attr.alt]="relatedLabel(tr)" (click)="changeCopy(tr.copy_bad_id,undefined)">
                             </div></ng-container>
 
                             <div *ngIf="isBlank(objectsTextReference?.objects) && isBlank(objectsTextReference?.copies) && isBlank(objectsTextReference?.works) && done4 == true">
@@ -299,8 +300,8 @@ const LETTER_APPARATUS = ['transcriptions', 'illustrationdescriptions', 'editors
 
 
                     </div>
-                    <img [id]="getStrippedDescId(compareCopyObjects[o.desc_id]?.desc_id)" magnify-image style="padding-left:10px" *ngIf="apparatus == 'comparewith' && compareCopyObjects[o.desc_id] != null" (mouseover)="hover = true;" (mouseleave)="hover = false;" src="/images/{{ compareCopyObjects[o.desc_id]?.dbi }}.{{dpi}}.jpg" (click)="changeCopy(compareCopyObjects[o.desc_id]?.copy_bad_id,compareCopyObjects[o.desc_id]?.desc_id)">
-                    <img style="padding-left:10px" *ngIf="apparatus == 'comparewith' && compareCopyObjects[o.desc_id] == null || apparatusArray[$index] == 'samematrix' || apparatusArray[$index] == 'motif' || apparatusArray[$index] == 'productionsequence' || apparatusArray[$index] == 'textreference'">
+                    <img [id]="getStrippedDescId(compareCopyObjects[o.desc_id]?.desc_id)" magnify-image style="padding-left:10px" *ngIf="apparatus == 'comparewith' && compareCopyObjects[o.desc_id] != null" (mouseover)="hover = true;" (mouseleave)="hover = false;" src="/images/{{ compareCopyObjects[o.desc_id]?.dbi }}.{{dpi}}.jpg" [attr.alt]="label(compareCopyObjects[o.desc_id])" (click)="changeCopy(compareCopyObjects[o.desc_id]?.copy_bad_id,compareCopyObjects[o.desc_id]?.desc_id)">
+                    <img style="padding-left:10px" alt="" *ngIf="apparatus == 'comparewith' && compareCopyObjects[o.desc_id] == null || apparatusArray[$index] == 'samematrix' || apparatusArray[$index] == 'motif' || apparatusArray[$index] == 'productionsequence' || apparatusArray[$index] == 'textreference'">
 
                     <div style="color:white; font-size:7px;" *ngIf="apparatus == 'comparewith' && compareCopyObjects[o.desc_id] != null || apparatusArray[$index] == 'samematrix' || apparatusArray[$index] == 'motif' || apparatusArray[$index] == 'productionsequence' || apparatusArray[$index] == 'textreference'"><span style="float:left">{{o.full_object_id}}</span><span *ngIf="state.truesize == true" style="float:left">, {{o.physical_description?.objsize?.['#text'] }}</span><span *ngIf="apparatus == 'comparewith' && compareCopyObjects[o.desc_id] != null && state.truesize == true" style="color:yellow;float:right;">{{compareCopyObjects[o.desc_id]?.full_object_id}}, {{ compareCopyObjects[o.desc_id]?.physical_description?.objsize?.['#text'] }}</span><span *ngIf="apparatus == 'comparewith' && compareCopyObjects[o.desc_id] != null && state.truesize == false" style="color:yellow;float:right;">{{compareCopyObjects[o.desc_id]?.full_object_id}}</span></div>
 
@@ -326,7 +327,7 @@ const LETTER_APPARATUS = ['transcriptions', 'illustrationdescriptions', 'editors
         <div class="compare-inner ">
             <ng-container *ngIf="bds.copy?.bad_id !='letters' && bds.copy?.bad_id !='shakespearewc'"><div class="item " *ngFor="let o of mainObjects()">
                 <div class="reading-wrapper " auto-height adjust="150 " breakpoint="768 " [id]="cssSafeId(o.desc_id) + ' '">
-                    <img magnify-image src="/images/{{ o.dbi }}.{{dpi}}.jpg " (click)="changeObject(o)">
+                    <img magnify-image src="/images/{{ o.dbi }}.{{dpi}}.jpg " [attr.alt]="label(o)" (click)="changeObject(o)">
                     <div class="reading-copy ">
                         <div class="reading-copy-inner ">
                             <h4 *ngIf="o.title " (click)="changeObject(o)">{{o.title}}<br><span>{{ o.full_object_id }}</span></h4>
@@ -562,6 +563,21 @@ export class ReadingModeComponent implements OnInit, DoCheck, OnDestroy {
 
   trackByIndex(index: number): number {
     return index;
+  }
+
+  /** An object's alt text: its title and number (objectLabel). */
+  label(object: any): string {
+    return objectLabel(object);
+  }
+
+  /**
+   * The alt text of a related object (same matrix, production sequence,
+   * similar design, textual reference): its copy and the object, as the
+   * yellow line above the strip shows them on hover.
+   */
+  relatedLabel(object: any): string {
+    const parts = [String(object?.copy_title ?? object?.title ?? '').trim(), String(object?.full_object_id ?? '').trim()];
+    return parts.filter(part => part).join(', ') || 'Related object';
   }
 
   /** A list to repeat over; anything else repeats nothing. */

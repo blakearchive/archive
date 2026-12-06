@@ -5,6 +5,7 @@ import { takeUntil } from 'rxjs/operators';
 import { ApplicationState, ApplicationStateService } from '../services/application-state.service';
 import { BlakeDataService } from '../services/blake-data.service';
 import { CompareObjectsService } from '../services/compare-objects.service';
+import { objectLabel } from '../services/object-viewer.service';
 import { AutoHeightDirective } from '../directives/auto-height.directive';
 import { MagnifyImageDirective } from '../directives/magnify-image.directive';
 import { OvpImageDirective } from '../directives/ovp-image.directive';
@@ -43,7 +44,7 @@ declare const require: any;
                 <p [ngClass]="{active:cof.isMain(o)}" class="object-title"><a href="/copy/{{o.copy_bad_id}}">{{ o.copy_title }}</a></p>
                 <div class="compare-wrapper flex" auto-height adjust="270" breakpoint="768">
                     <div class="object-img-container" [ngClass]="{hidden: state.view.scope == 'text'}" ovp-image>
-                        <img src="/images/{{ o.dbi }}.{{dpi}}.jpg" magnify-image>
+                        <img src="/images/{{ o.dbi }}.{{dpi}}.jpg" [attr.alt]="label(o)" magnify-image>
                     </div>
                     <div class="reading-copy" [ngClass]="{hidden: state.view.scope == 'image'}">
                         <div class="reading-copy-inner">
@@ -80,6 +81,11 @@ export class ObjectComparisonComponent implements OnInit, DoCheck, AfterViewInit
     private zone: NgZone
   ) {
     this.state = this.appState.getCurrentState();
+  }
+
+  /** An object's alt text: its title and number (objectLabel). */
+  label(object: any): string {
+    return objectLabel(object);
   }
 
   ngOnInit(): void {

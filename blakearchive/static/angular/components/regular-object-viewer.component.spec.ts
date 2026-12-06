@@ -44,4 +44,19 @@ describe('RegularObjectViewerComponent (keyboard and screen readers)', () => {
     c.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
     expect(ovs.userestrictOpen).toHaveBeenCalledWith(bds.copy, bds.object);
   });
+
+  it('the image names the object and says the link opens the full-size image in a new tab', () => {
+    const { fixture, $ } = render();
+    const img = $('a.object-img-container img');
+    expect(img.getAttribute('alt')).toBe('THE BOOK of THEL, Object 2 (Bentley 2) (full-size image, opens in a new tab)');
+    // No object yet: no alt text (and no image).
+    bds.object = undefined;
+    fixture.detectChanges();
+    expect(img.hasAttribute('alt')).toBe(false);
+  });
+
+  it('the image is marked for Magnify from the keyboard', () => {
+    const { $ } = render();
+    expect($('a.object-img-container img').hasAttribute('magnify-keyboard')).toBe(true);
+  });
 });
