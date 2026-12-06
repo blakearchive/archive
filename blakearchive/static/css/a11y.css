@@ -34,15 +34,16 @@
 /* Inside a container that clips (overflow hidden or scrolling), the ring is
    drawn inside the element instead: white at its edge, blue within. The class
    a11y-ring-inset may be put on any such container; the containers the audits
-   name have it here already. */
-.a11y-ring-inset:focus-visible:not(#a11y-x):not(:where(input:not([type]), input[type=text], input[type=search], textarea, .a11y-focus-target, [data-a11y-sentinel])),
-.a11y-ring-inset :focus-visible:not(#a11y-x):not(:where(input:not([type]), input[type=text], input[type=search], textarea, .a11y-focus-target, [data-a11y-sentinel])),
-#object-detail-tray-inner :focus-visible:not(#a11y-x):not(:where(input:not([type]), input[type=text], input[type=search], textarea, .a11y-focus-target, [data-a11y-sentinel])),
-.slide-box-viewport :focus-visible:not(#a11y-x):not(:where(input:not([type]), input[type=text], input[type=search], textarea, .a11y-focus-target, [data-a11y-sentinel])),
-#home :focus-visible:not(#a11y-x):not(:where(input:not([type]), input[type=text], input[type=search], textarea, .a11y-focus-target, [data-a11y-sentinel])),
-nav.navbar ul.dropdown-menu > div :focus-visible:not(#a11y-x):not(:where(input:not([type]), input[type=text], input[type=search], textarea, .a11y-focus-target, [data-a11y-sentinel])),
-.reading-copy :focus-visible:not(#a11y-x):not(:where(input:not([type]), input[type=text], input[type=search], textarea, .a11y-focus-target, [data-a11y-sentinel])),
-#compare :focus-visible:not(#a11y-x):not(:where(input:not([type]), input[type=text], input[type=search], textarea, .a11y-focus-target, [data-a11y-sentinel])) {
+   name have it here already. The same elements are left out as above (a text,
+   number, e-mail ... field matches :focus-visible on a mouse click too). */
+.a11y-ring-inset:focus-visible:not(#a11y-x):not(:where(input:not([type]), input[type=text], input[type=search], input[type=email], input[type=number], input[type=password], input[type=url], input[type=tel], textarea, [contenteditable]:not([contenteditable=false]), .a11y-focus-target, [data-a11y-sentinel])),
+.a11y-ring-inset :focus-visible:not(#a11y-x):not(:where(input:not([type]), input[type=text], input[type=search], input[type=email], input[type=number], input[type=password], input[type=url], input[type=tel], textarea, [contenteditable]:not([contenteditable=false]), .a11y-focus-target, [data-a11y-sentinel])),
+#object-detail-tray-inner :focus-visible:not(#a11y-x):not(:where(input:not([type]), input[type=text], input[type=search], input[type=email], input[type=number], input[type=password], input[type=url], input[type=tel], textarea, [contenteditable]:not([contenteditable=false]), .a11y-focus-target, [data-a11y-sentinel])),
+.slide-box-viewport :focus-visible:not(#a11y-x):not(:where(input:not([type]), input[type=text], input[type=search], input[type=email], input[type=number], input[type=password], input[type=url], input[type=tel], textarea, [contenteditable]:not([contenteditable=false]), .a11y-focus-target, [data-a11y-sentinel])),
+#home :focus-visible:not(#a11y-x):not(:where(input:not([type]), input[type=text], input[type=search], input[type=email], input[type=number], input[type=password], input[type=url], input[type=tel], textarea, [contenteditable]:not([contenteditable=false]), .a11y-focus-target, [data-a11y-sentinel])),
+nav.navbar ul.dropdown-menu > div :focus-visible:not(#a11y-x):not(:where(input:not([type]), input[type=text], input[type=search], input[type=email], input[type=number], input[type=password], input[type=url], input[type=tel], textarea, [contenteditable]:not([contenteditable=false]), .a11y-focus-target, [data-a11y-sentinel])),
+.reading-copy :focus-visible:not(#a11y-x):not(:where(input:not([type]), input[type=text], input[type=search], input[type=email], input[type=number], input[type=password], input[type=url], input[type=tel], textarea, [contenteditable]:not([contenteditable=false]), .a11y-focus-target, [data-a11y-sentinel])),
+#compare :focus-visible:not(#a11y-x):not(:where(input:not([type]), input[type=text], input[type=search], input[type=email], input[type=number], input[type=password], input[type=url], input[type=tel], textarea, [contenteditable]:not([contenteditable=false]), .a11y-focus-target, [data-a11y-sentinel])) {
   outline: 2px solid #168bc1 !important;
   outline-offset: -4px !important;
   box-shadow: inset 0 0 0 2px #fff !important;
