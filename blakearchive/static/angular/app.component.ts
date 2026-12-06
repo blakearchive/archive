@@ -147,9 +147,27 @@ export class AppComponent implements OnInit, OnDestroy {
     return /^\/(lightbox|cropper)(\/|$)/.test(path);
   }
 
+  /**
+   * AngularJS $anchorScroll: to the element with that id, else the first one
+   * with that name; to the top for no #name; nowhere if there is no such
+   * element.
+   */
+  private static scrollToHash(hash: string): void {
+    let name = hash;
+    try {
+      name = decodeURIComponent(hash);
+    } catch (error) {}
+    if (!name) {
+      window.scrollTo(0, 0);
+      return;
+    }
+    (document.getElementById(name) || document.getElementsByName(name)[0])?.scrollIntoView();
+  }
+
   private destroy$ = new Subject<void>();
   private lastPath: string | null = null;
   private lastUrl: string | null = null;
+  private lastHash = '';
 
   constructor(
     private appState: ApplicationStateService,
@@ -183,15 +201,24 @@ export class AppComponent implements OnInit, OnDestroy {
           return;
         }
         // The #name of a place on the page is not part of what page it is.
-        const url = event.urlAfterRedirects.split('#')[0];
+        const [url, hash = ''] = event.urlAfterRedirects.split('#');
         const path = url.split('?')[0];
         const newPage = this.lastPath !== null &&
           (path !== this.lastPath || (url !== this.lastUrl && !AppComponent.keepsPageOnSearch(path)));
+        const hashChanged = this.lastPath !== null && url === this.lastUrl && hash !== this.lastHash;
         this.lastPath = path;
         this.lastUrl = url;
+        this.lastHash = hash;
         this.bareShell = AppComponent.isBareShell(path);
         if (newPage && !fromHistory) {
           window.scrollTo(0, 0);
+        } else if (hashChanged) {
+          // AngularJS $anchorScroll watched the #name of the address: when
+          // only that changed (a link to #name, Back or Forward between such
+          // places on one page) it scrolled to that element, or to the top
+          // when the address no longer had one, whatever the browser had
+          // restored.
+          AppComponent.scrollToHash(hash);
         }
       });
 
