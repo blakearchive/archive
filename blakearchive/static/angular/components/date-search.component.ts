@@ -28,18 +28,18 @@ import { RangeSliderComponent } from './range-slider.component';
     '(click)': '$event.stopPropagation()'
   },
   template: `
-    <a dropdown-toggle role="button" aria-expanded="false">Date <span class="caret"></span></a>
-    <ul class="dropdown-menu" role="menu" (click)="$event.stopPropagation()">
+    <a dropdown-toggle role="button">Date <span class="caret"></span></a>
+    <ul class="dropdown-menu" role="group" aria-label="Date filter" (click)="$event.stopPropagation()">
         <li class="list-header">Restrict Date Range:</li>
         <li>
-            <div range-slider min="1772" max="1827" show-values="true" [(modelMin)]="s.searchConfig.minDate" [(modelMax)]="s.searchConfig.maxDate" (onHandleUp)="s.searchingFromFilter = true; s.search()"></div>
+            <div range-slider min="1772" max="1827" show-values="true" label-min="Earliest year" label-max="Latest year" [(modelMin)]="s.searchConfig.minDate" [(modelMax)]="s.searchConfig.maxDate" (onHandleUp)="s.searchingFromFilter = true; s.search()"></div>
         </li>
         <li class="divider" role="separator"></li>
         <li>
-            <input type="checkbox" [(ngModel)]="s.searchConfig.useCompDate" (ngModelChange)="s.searchingFromFilter = true; s.search();"> Composition Date
+            <input type="checkbox" aria-label="Composition Date" [(ngModel)]="s.searchConfig.useCompDate" (ngModelChange)="s.searchingFromFilter = true; s.search();"> Composition Date
         </li>
         <li>
-            <input type="checkbox" [(ngModel)]="s.searchConfig.usePrintDate" (ngModelChange)="s.searchingFromFilter = true; s.search()"> Printing Date
+            <input type="checkbox" aria-label="Printing Date" [(ngModel)]="s.searchConfig.usePrintDate" (ngModelChange)="s.searchingFromFilter = true; s.search()"> Printing Date
         </li>
     </ul>
   `
