@@ -99,6 +99,48 @@ describe('DialogDirective', () => {
     expect(host.dismissed).toBe(1);
   });
 
+  it('opened with the mouse (press on a <span> inside the opener, focus on <body>), closed with Escape: focus back on the opener', () => {
+    // A second opener (not the a11yDialogReturnFocus fallback), pressed on the <span> inside it.
+    const other = document.createElement('a');
+    other.id = 'other';
+    other.setAttribute('href', '/y');
+    const span = document.createElement('span');
+    span.textContent = 'Open';
+    other.appendChild(span);
+    el('main-content').appendChild(other);
+    (document.activeElement as HTMLElement | null)?.blur();
+    simulateInputForTests('pointer', span);
+    host.open = true;
+    fixture.detectChanges();
+    jest.advanceTimersByTime(200);
+    // Focus is inside (on the heading, which draws nothing), not on a control.
+    expect(document.activeElement).toBe(el('t'));
+    simulateInputForTests('key');
+    document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(other);
+  });
+
+  it('opened with the mouse and no heading inside: the dialog itself takes focus, not its first control', () => {
+    el('t').remove();
+    (document.activeElement as HTMLElement | null)?.blur();
+    simulateInputForTests('pointer', el('opener'));
+    host.open = true;
+    fixture.detectChanges();
+    jest.advanceTimersByTime(200);
+    expect(document.activeElement).toBe(el('overlay'));
+    expect(el('overlay').classList.contains('a11y-focus-target')).toBe(true);
+    // From the keyboard the first control is the first stop (Tab from the dialog itself).
+    openWithKeyboardAgain();
+    expect(document.activeElement).toBe(el('one'));
+  });
+
+  function openWithKeyboardAgain(): void {
+    host.open = false;
+    fixture.detectChanges();
+    openWithKeyboard();
+  }
+
   it('a leaving *animateIf element (class ng-leave) counts as closed at once', async () => {
     openWithKeyboard();
     el('overlay').classList.add('ng-leave');

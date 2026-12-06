@@ -1,8 +1,8 @@
 import {
   Directive, ElementRef, EventEmitter, HostBinding, Input, OnChanges, OnDestroy, OnInit, Output, SimpleChanges
 } from '@angular/core';
-import { FocusTrapHandle, trapFocus } from './focus-trap';
-import { afterRender, resolveElement } from './focusable';
+import { FocusTrapHandle, initialFocusTarget, trapFocus } from './focus-trap';
+import { afterRender, canTakeFocus, makeFocusTarget, resolveElement } from './focusable';
 import { lastInputWasPointer, lastPointerTarget } from './input-modality';
 
 /**
@@ -23,7 +23,11 @@ import { lastInputWasPointer, lastPointerTarget } from './input-modality';
  * When it opens: after the next render, trapFocus(host) with the inputs below
  * (focus moves in, Tab wraps inside when modal, Escape emits
  * (a11yDialogDismiss) with the KeyboardEvent). The page closes the dialog
- * itself; the directive never changes state.
+ * itself; the directive never changes state. Opened with a mouse or finger,
+ * focus still moves in, without scrolling, but onto the heading (or the
+ * dialog itself), never onto a link or button, whose :focus look the
+ * AngularJS site did not show after a click. The opener is the focused
+ * element, else the link or button the press landed in.
  * When it closes (input false, the *animateIf leave animation starting, or the
  * element going away): the trap ends at once and focus goes back to the
  * element that had it when the dialog opened (else a11yDialogReturnFocus),
@@ -134,21 +138,42 @@ export class DialogDirective implements OnInit, OnChanges, OnDestroy {
       return;
     }
     const active = document.activeElement as HTMLElement | null;
+    // The opener: what has focus, else (a mouse click on something that does
+    // not take focus) the control the press landed in, not the <span> or
+    // <img> inside it, which could not take focus back.
+    const pressed = lastPointerTarget()?.closest('a, button, input, select, textarea, [tabindex], [role=button]') as HTMLElement | null;
     this.opener = active && active !== document.body && !this.host.contains(active)
       ? active
-      : (lastPointerTarget() as HTMLElement | null);
+      : (pressed && !this.host.contains(pressed) ? pressed : null);
+    const byPointer = lastInputWasPointer();
     this.cancelRender = afterRender(() => {
       this.cancelRender = null;
       if (!this.isOpen || !this.host.isConnected) {
         return;
       }
+      const initialFocus = this.a11yDialogInitialFocus || null;
       this.trap = trapFocus(this.host, {
-        initialFocus: this.a11yDialogInitialFocus || null,
+        initialFocus,
         returnFocus: this.opener,
         fallbackFocus: () => resolveElement(this.a11yDialogReturnFocus || null),
         inert: this.a11yDialogInert || [],
-        onEscape: event => this.a11yDialogDismiss.emit(event)
+        onEscape: event => this.a11yDialogDismiss.emit(event),
+        focusOnActivate: !byPointer
       });
+      if (byPointer) {
+        // Opened with the mouse: focus still moves in (a screen reader that
+        // follows the mouse reads the dialog), but never onto a control, whose
+        // :focus look (.overlay a:focus, a:focus) the AngularJS site did not
+        // show after such a click, and without scrolling.
+        const target = initialFocusTarget(this.host, initialFocus);
+        const isControl = target !== this.host && canTakeFocus(target) && !target.classList.contains('a11y-focus-target');
+        const el = makeFocusTarget(isControl ? this.host : target);
+        try {
+          el.focus({ preventScroll: true });
+        } catch (error) {
+          el.focus();
+        }
+      }
     });
   }
 
