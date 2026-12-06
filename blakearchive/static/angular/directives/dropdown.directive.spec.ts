@@ -203,6 +203,21 @@ describe('DropdownDirective and its toggle, for the keyboard', () => {
     expect(document.activeElement).toBe(toggle);
   });
 
+  it('Escape after a mouse click in the menu closes it and does not move focus to the toggle', () => {
+    const { fixture, el, toc, toggle } = render();
+    simulateInputForTests('pointer', toggle);
+    toggle.click();
+    fixture.detectChanges();
+    const item = el.querySelector('#item') as HTMLElement;
+    simulateInputForTests('pointer', item);
+    item.focus();
+    expect(item.hasAttribute('data-a11y-pointer-focus')).toBe(true);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    fixture.detectChanges();
+    expect(toc.classList.contains('open')).toBe(false);
+    expect(document.activeElement).not.toBe(toggle);
+  });
+
   it('takes the toggle tabindex away during a mouse press and puts it back', () => {
     jest.useFakeTimers();
     try {

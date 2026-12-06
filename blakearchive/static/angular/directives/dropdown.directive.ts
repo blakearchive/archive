@@ -5,7 +5,7 @@ import { NavigationEnd, Router } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { filter } from 'rxjs/operators';
 import { isNativelyFocusable, preventMouseFocus } from '../a11y/focusable';
-import { lastInputWasPointer, pointerIsPressed } from '../a11y/input-modality';
+import { POINTER_FOCUS_ATTR, lastInputWasPointer, pointerIsPressed } from '../a11y/input-modality';
 
 let menuIds = 0;
 
@@ -126,9 +126,14 @@ export class DropdownDirective implements OnDestroy {
     if (this.isOpen) {
       const toggle = this.toggleElement();
       const host = this.element.nativeElement;
-      // Back to the toggle when focus was in the drop-down (a keyboard user),
-      // or when the toggle could take focus anyway (as ui-bootstrap did).
-      if (toggle && (host.contains(document.activeElement) || toggleFocusableByItself(toggle))) {
+      const active = document.activeElement;
+      // Back to the toggle when keyboard focus was in the drop-down, or when
+      // the toggle could take focus anyway (as ui-bootstrap did). Focus that a
+      // mouse press put in the menu (a filter checkbox that was clicked) is
+      // left alone: on the AngularJS site the closing menu took it away (to
+      // <body>), and focus moved to the toggle by a key would draw the ring.
+      const keyboardFocusInside = !!active && host.contains(active) && !active.hasAttribute(POINTER_FOCUS_ATTR);
+      if (toggle && (keyboardFocusInside || toggleFocusableByItself(toggle))) {
         this.focusToggle();
       }
     }
