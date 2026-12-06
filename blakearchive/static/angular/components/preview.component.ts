@@ -18,6 +18,7 @@ import { DialogDirective } from '../a11y/dialog.directive';
 import { PressableDirective } from '../a11y/pressable.directive';
 import { FocusRestoreService } from '../a11y/focus-restore.service';
 import { AnnouncerService } from '../a11y/announcer.service';
+import { isKeyboardLikeClick } from '../a11y/input-modality';
 
 /**
  * A work in preview, /preview/:previewId (AngularJS PreviewController and
@@ -258,7 +259,7 @@ export class PreviewComponent implements OnInit, OnDestroy {
   /** The notes' &times;. Closed from the keyboard, focus goes back to "Editors' Notes" (it was on the hidden &times;). */
   closeEditorsNotes(toggle: HTMLElement, event?: MouseEvent): void {
     this.showEditorsNotes = false;
-    if (!event || event.detail === 0) {
+    if (!event || isKeyboardLikeClick(event)) {
       this.focusRestore.focusIfLost(() => (toggle.isConnected ? toggle : null));
     }
   }

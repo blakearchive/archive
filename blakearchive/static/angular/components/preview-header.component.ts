@@ -5,6 +5,7 @@ import { ScrollToElementDirective } from '../directives/scroll-to-element.direct
 import { SearchService } from '../services/search.service';
 import { PressableDirective } from '../a11y/pressable.directive';
 import { FocusRestoreService } from '../a11y/focus-restore.service';
+import { isKeyboardLikeClick } from '../a11y/input-modality';
 
 /**
  * The top of a search preview box (AngularJS previewHeader): the button that
@@ -54,7 +55,7 @@ export class PreviewHeaderComponent {
    */
   chooseCopy(index: number, toggle: HTMLElement, event?: MouseEvent): void {
     this.s.showObjects(index);
-    if (!event || event.detail === 0) {
+    if (!event || isKeyboardLikeClick(event)) {
       this.focusRestore.focusIfLost(() => (toggle.isConnected ? toggle : null));
     }
   }
@@ -67,7 +68,7 @@ export class PreviewHeaderComponent {
   close(event?: MouseEvent): void {
     const closed = this.s.selectedWork;
     this.s.selectedWork = -1;
-    if (!event || event.detail === 0) {
+    if (!event || isKeyboardLikeClick(event)) {
       const type = this.type;
       this.focusRestore.focusIfLost(() =>
         document.querySelector<HTMLElement>(`[data-a11y-key="work-${type}-${closed}"]`) ||

@@ -6,6 +6,7 @@ import { ApplicationStateService } from '../services/application-state.service';
 import { PressableDirective } from '../a11y/pressable.directive';
 import { OutOfTabOrderDirective } from '../a11y/out-of-tab-order.directive';
 import { FocusRestoreService } from '../a11y/focus-restore.service';
+import { isKeyboardLikeClick } from '../a11y/input-modality';
 
 /**
  * A row of items that slides left and right when it is wider than the page:
@@ -135,7 +136,7 @@ export class SlideBoxComponent implements OnInit, OnDestroy {
       this.leftOffset = newOffset;
     }
     this.reAdjust();
-    if (event && event.detail === 0 && !this.scrollerRight) {
+    if (event && isKeyboardLikeClick(event) && !this.scrollerRight) {
       // The arrow pressed from the keyboard is gone (the end is in view): focus goes to the last item.
       this.focusRestore.focusIfLost(() => this.itemControl('last'));
     }
@@ -150,7 +151,7 @@ export class SlideBoxComponent implements OnInit, OnDestroy {
       this.leftOffset = newOffset;
     }
     this.reAdjust();
-    if (event && event.detail === 0 && !this.scrollerLeft) {
+    if (event && isKeyboardLikeClick(event) && !this.scrollerLeft) {
       // The arrow pressed from the keyboard is gone (the start is in view): focus goes to the first item.
       this.focusRestore.focusIfLost(() => this.itemControl('first'));
     }

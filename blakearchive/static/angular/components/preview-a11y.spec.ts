@@ -10,6 +10,7 @@ import { LightboxService } from '../services/lightbox.service';
 import { WorkTitleService } from '../services/worktitle.service';
 import { AnnouncerService } from '../a11y/announcer.service';
 import { resetInputModalityForTests, simulateInputForTests } from '../a11y/input-modality';
+import { chromeScreenReaderClick, firefoxScreenReaderClick } from '../a11y/virtual-press.testing';
 
 // The viewer is not made in these tests (no work is loaded); jsdom cannot run OpenSeadragon's start-up checks.
 jest.mock('openseadragon', () => ({ __esModule: true, default: jest.fn() }));
@@ -168,6 +169,24 @@ describe('exhibition overlay as a dialog', () => {
     simulateInputForTests('key', x);
     x.focus();
     x.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 0 }));
+    expect(f.componentInstance.state.showArticle).toBe(false);
+    expect(document.activeElement).toBe(info);
+  });
+
+  it('closed by a screen reader click (Chrome: detail 1, focus first), focus goes to Exhibition Info', () => {
+    const x = f.nativeElement.querySelector('#Overlay .closebtnleft') as HTMLElement;
+    const info = f.nativeElement.querySelector('#exhibition-info-button') as HTMLElement;
+    simulateInputForTests('pointer', info);
+    chromeScreenReaderClick(x);
+    expect(f.componentInstance.state.showArticle).toBe(false);
+    expect(document.activeElement).toBe(info);
+  });
+
+  it('closed by a screen reader click in Firefox (mozInputSource 0), focus goes to Exhibition Info', () => {
+    const x = f.nativeElement.querySelector('#Overlay .closebtnleft') as HTMLElement;
+    const info = f.nativeElement.querySelector('#exhibition-info-button') as HTMLElement;
+    simulateInputForTests('pointer', info);
+    firefoxScreenReaderClick(x);
     expect(f.componentInstance.state.showArticle).toBe(false);
     expect(document.activeElement).toBe(info);
   });

@@ -11,6 +11,7 @@ import { scrollToElement } from '../directives/scroll-to-element.directive';
 import { SafeHtmlPipe } from '../pipes/safe-html.pipe';
 import { PressableDirective } from '../a11y/pressable.directive';
 import { afterRender, makeFocusTarget, preventMouseFocus } from '../a11y/focusable';
+import { isKeyboardLikeClick } from '../a11y/input-modality';
 
 /** The page shown before the list of pages has arrived, and for a page that is not in it. */
 const EMPTY = 'empty';
@@ -315,10 +316,10 @@ export class StaticpageComponent implements OnInit, OnDestroy {
     const scroller = closest('scroll-to-element');
     if (scroller) {
       scrollToElement(scroller, scroller.getAttribute('scroll-to-element'), scroller.getAttribute('offset'));
-      // Followed from the keyboard (a click with detail 0), focus goes to the
+      // Followed from the keyboard or a screen reader (isKeyboardLikeClick), focus goes to the
       // part scrolled to, so that the next Tab goes on from there and a screen
       // reader reads it. Not after a mouse click, as on the AngularJS site.
-      if (event.detail === 0) {
+      if (isKeyboardLikeClick(event)) {
         StaticpageComponent.focusScrollTarget(scroller.getAttribute('scroll-to-element'));
       }
     }

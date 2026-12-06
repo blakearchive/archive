@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { SearchService } from '../services/search.service';
 import { PressableDirective } from '../a11y/pressable.directive';
 import { FocusRestoreService } from '../a11y/focus-restore.service';
+import { isKeyboardLikeClick } from '../a11y/input-modality';
 
 /**
  * The arrows at the sides of a search preview box that open the previous or
@@ -59,7 +60,7 @@ export class PreviousNextComponent {
 
   /** After a key press: if the pressed arrow has gone, the other arrow, else the box's heading. */
   private keepFocus(event: MouseEvent | undefined, other: 'left' | 'right'): void {
-    if (event && event.detail !== 0) {
+    if (event && !isKeyboardLikeClick(event)) {
       return;
     }
     const type = this.type;

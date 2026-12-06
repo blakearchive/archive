@@ -4,6 +4,8 @@ import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { BehaviorSubject, of, throwError } from 'rxjs';
 import { StaticpageComponent, changeContentTarget, chooseSubSelection } from './staticpage.component';
 import { ApplicationStateService } from '../services/application-state.service';
+import { resetInputModalityForTests } from '../a11y/input-modality';
+import { chromeScreenReaderClick } from '../a11y/virtual-press.testing';
 
 describe('static pages', () => {
   const meta = {
@@ -290,6 +292,22 @@ describe('StaticpageComponent for keyboard and screen-reader users', () => {
     expect(document.activeElement).toBe(answer);
     expect(answer.getAttribute('tabindex')).toBe('-1');
     expect(answer.classList.contains('a11y-focus-target')).toBe(true);
+    fixture.destroy();
+  });
+
+  it('a question link followed by a screen reader (Chrome: click detail 1) moves focus to its answer', () => {
+    jest.useFakeTimers();
+    jest.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    resetInputModalityForTests();
+    const { fixture, el } = render();
+    const content = el.querySelector('#content') as HTMLElement;
+    content.innerHTML = '<a href="" offset="55" scroll-to-element="#q1" id="ask">Question</a><p>gap</p><h4 id="q1">Answer</h4>';
+    const ask = content.querySelector('#ask') as HTMLElement;
+    const answer = content.querySelector('#q1') as HTMLElement;
+    chromeScreenReaderClick(ask);
+    jest.advanceTimersByTime(400);
+    expect(document.activeElement).toBe(answer);
+    resetInputModalityForTests();
     fixture.destroy();
   });
 

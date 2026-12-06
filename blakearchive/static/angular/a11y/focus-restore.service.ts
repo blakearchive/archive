@@ -27,8 +27,9 @@ export interface RestoreOptions {
  * was a mouse or finger press (pass { evenAfterPointer: true } to override).
  * On the AngularJS site focus stayed on <body> after such a click, and moving
  * it could change what is drawn (a:focus). focus() is unconditional: call it
- * only after a keyboard action (keyboardInitiated(), or a click event with
- * detail === 0).
+ * only after a keyboard action (keyboardInitiated(), or a click event for
+ * which isKeyboardLikeClick() is true: detail 0, or a screen reader's click).
+ * A screen reader's press counts as a key here (see input-modality.ts).
  */
 @Injectable({
   providedIn: 'root'

@@ -18,6 +18,7 @@ import { OutOfTabOrderDirective } from '../a11y/out-of-tab-order.directive';
 import { DialogDirective } from '../a11y/dialog.directive';
 import { PressableDirective } from '../a11y/pressable.directive';
 import { FocusRestoreService } from '../a11y/focus-restore.service';
+import { isKeyboardLikeClick } from '../a11y/input-modality';
 import {
   articleMenuItems,
   articleMenuTarget,
@@ -583,7 +584,7 @@ export class ExhibitComponent implements OnInit, OnDestroy {
     if (event instanceof KeyboardEvent && this.closeFocusedDropdown()) {
       return;
     }
-    const byKeyboard = !event || !(event instanceof MouseEvent) || event.detail === 0;
+    const byKeyboard = !event || !(event instanceof MouseEvent) || isKeyboardLikeClick(event);
     const overlay = this.host.nativeElement.querySelector('#Overlay');
     const focusInside = !!overlay && overlay.contains(document.activeElement);
     this.setShowArticle(false);
@@ -671,7 +672,7 @@ export class ExhibitComponent implements OnInit, OnDestroy {
     // overlay, and the focused link with it: focus goes to the gallery item the link brought into view
     // (WCAG 2.4.3), without scrolling again. A mouse click moves nothing.
     const target = scrolledTo;
-    if (target !== null && event.detail === 0 && this.appState.getCurrentState().showArticle != true) {
+    if (target !== null && isKeyboardLikeClick(event) && this.appState.getCurrentState().showArticle != true) {
       this.later(() => {
         const item = document.getElementById(String(target));
         if (item && this.host.nativeElement.contains(item)) {
@@ -684,7 +685,7 @@ export class ExhibitComponent implements OnInit, OnDestroy {
     // with it, so focus goes to the chapter the entry scrolled to (WCAG 2.4.3), without scrolling again; the
     // entry's javascript: address runs after this click. A mouse click moves nothing.
     const item = (event.target as Element | null)?.closest?.('.dropdown-menu a[href]');
-    if (item && container.contains(item) && event.detail === 0) {
+    if (item && container.contains(item) && isKeyboardLikeClick(event)) {
       const toggle = item.closest('[dropdown]')?.querySelector<HTMLElement>('[dropdown-toggle]') || null;
       this.later(() => {
         const chapter = articleMenuTarget(item);
