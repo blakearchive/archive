@@ -1,6 +1,7 @@
 import {
-  Component, ElementRef, EventEmitter, HostBinding, HostListener, Input, NgZone, OnChanges, OnDestroy, Output
+  AfterViewInit, Component, ElementRef, EventEmitter, HostBinding, HostListener, Input, NgZone, OnChanges, OnDestroy, Output
 } from '@angular/core';
+import { preventMouseFocus } from '../a11y/focusable';
 
 /**
  * A slider with a handle at each end of a range (the AngularJS angular-rangeslider
@@ -41,7 +42,7 @@ import {
   standalone: true,
   template: `<div class="ngrs-runner"><div class="ngrs-handle ngrs-handle-min" [class.ngrs-down]="down === 0" [class.ngrs-over]="over === 0" [style.left]="handlePos[0]" [style.display]="handleDisplay(0)" [style.z-index]="handleZ[0]" (mousedown)="grab(0, $event)" (touchstart)="grab(0, $event)" (mouseover)="over = 0" (mouseout)="out(0)" role="slider" aria-orientation="horizontal" [attr.tabindex]="handleTabindex(0)" [attr.aria-label]="labelMin || null" [attr.aria-valuemin]="bounds(0)[0]" [attr.aria-valuemax]="bounds(0)[1]" [attr.aria-valuenow]="modelMin" [attr.aria-valuetext]="text(modelMin)" [attr.aria-disabled]="isDisabled ? 'true' : null" (keydown)="onKey(0, $event)" (blur)="onBlur()"><i></i></div><div class="ngrs-handle ngrs-handle-max" [class.ngrs-down]="down === 1" [class.ngrs-over]="over === 1" [style.left]="handlePos[1]" [style.display]="handleDisplay(1)" [style.z-index]="handleZ[1]" (mousedown)="grab(1, $event)" (touchstart)="grab(1, $event)" (mouseover)="over = 1" (mouseout)="out(1)" role="slider" aria-orientation="horizontal" [attr.tabindex]="handleTabindex(1)" [attr.aria-label]="labelMax || null" [attr.aria-valuemin]="bounds(1)[0]" [attr.aria-valuemax]="bounds(1)[1]" [attr.aria-valuenow]="modelMax" [attr.aria-valuetext]="text(modelMax)" [attr.aria-disabled]="isDisabled ? 'true' : null" (keydown)="onKey(1, $event)" (blur)="onBlur()"><i></i></div><div class="ngrs-join" [style.left]="joinPos[0]" [style.right]="joinPos[1]"></div></div><div class="ngrs-value-runner" [class.ngrs-attached-handles]="attached"><div class="ngrs-value ngrs-value-min" [class.ng-hide]="!values" [style.display]="values ? null : 'none'" [style.left]="attached ? handlePos[0] : null"><div>{{filteredModelMin}}</div></div><div class="ngrs-value ngrs-value-max" [class.ng-hide]="!values" [style.display]="values ? null : 'none'" [style.left]="attached ? handlePos[1] : null" [style.right]="attached ? 'auto' : null"><div>{{filteredModelMax}}</div></div></div>`
 })
-export class RangeSliderComponent implements OnChanges, OnDestroy {
+export class RangeSliderComponent implements OnChanges, AfterViewInit, OnDestroy {
   @HostBinding('class.ngrs-range-slider') readonly sliderClass = true;
 
   @Input() min: any;
@@ -79,6 +80,7 @@ export class RangeSliderComponent implements OnChanges, OnDestroy {
   /** A keyboard change waiting for its (onHandleUp). */
   private keyUpTimer: any = null;
   private keyChanged = false;
+  private removeMouseGuards: Array<() => void> = [];
 
   constructor(private element: ElementRef<HTMLElement>, private zone: NgZone) {}
 
@@ -123,7 +125,17 @@ export class RangeSliderComponent implements OnChanges, OnDestroy {
     this.setModelMinMax();
   }
 
+  ngAfterViewInit(): void {
+    // A mouse press on a handle does not focus it (the handles had no
+    // tabindex on the AngularJS site, so a press left focus on <body>): the
+    // tabindex is off for the press and back in the next task (S2's rule).
+    const handles = Array.from(this.element.nativeElement.querySelectorAll<HTMLElement>('.ngrs-runner > .ngrs-handle'));
+    this.removeMouseGuards = handles.map((handle, index) =>
+      preventMouseFocus(handle, () => true, () => String(this.handleTabindex(index))));
+  }
+
   ngOnDestroy(): void {
+    this.removeMouseGuards.forEach(remove => remove());
     this.removeDocumentListeners?.();
     clearTimeout(this.keyUpTimer);
   }

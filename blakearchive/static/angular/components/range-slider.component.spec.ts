@@ -195,5 +195,19 @@ describe('RangeSliderComponent', () => {
         jest.useRealTimers();
       }
     });
+
+    it('a mouse press on a handle does not focus it: no tabindex during the press, back in the next task', () => {
+      jest.useFakeTimers();
+      try {
+        const { lo } = renderKeys();
+        lo.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 10, clientY: 0 }));
+        expect(lo.hasAttribute('tabindex')).toBe(false);
+        document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+        jest.advanceTimersByTime(0);
+        expect(lo.getAttribute('tabindex')).toBe('0');
+      } finally {
+        jest.useRealTimers();
+      }
+    });
   });
 });
