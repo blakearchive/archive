@@ -1,0 +1,56 @@
+import { of } from 'rxjs';
+import { NavMenuComponent } from './nav-menu.component';
+
+describe('NavMenuComponent', () => {
+  beforeEach(() => sessionStorage.clear());
+
+  const work = (bad_id: string, medium: string, menuTitle: string, composition_date_value: number, image?: string) =>
+    ({ bad_id, medium, menuTitle, title: menuTitle, composition_date_value, composition_date_string: String(composition_date_value), image });
+
+  const create = (works: any[], exhibits: any[] = []) => {
+    const bds: any = { getWorks: jest.fn().mockReturnValue(of(works)), getExhibits: jest.fn().mockReturnValue(of(exhibits)) };
+    const component = new NavMenuComponent(bds);
+    component.ngOnInit();
+    return { component, bds };
+  };
+
+  it('sorts each list by composition date and puts works in their categories', () => {
+    const { component } = create([
+      work('b', 'illbk', 'B', 1795),
+      work('a', 'illbk', 'A', 1789),
+      work('p', 'penc', 'Sketch', 1780, 'preview'),
+      work('x', 'unknown', 'X', 1700)
+    ], [{ exhibit_id: 'ex', title: 'Exhibit', composition_date_string: '2020' }, { exhibit_id: 'illuminatingvala', title: 'Hidden' }]);
+
+    expect(component.lists.illuminated_books.map(w => w.bad_id)).toEqual(['a', 'b']);
+    expect(component.lists.drawings_pencil.map(w => w.bad_id)).toEqual(['p']);
+    expect(component.lists.exhibits.map(w => w.bad_id)).toEqual(['ex']);
+    expect(component.allWorksCompDateValue.map(w => w.bad_id)).toEqual(['x', 'p', 'a', 'b', 'ex']);
+  });
+
+  it('files titles without leading articles and quotation marks, keeping works of the same title in date order', () => {
+    const { component } = create([
+      work('late', 'ltr', 'Letter', 1805),
+      work('the', 'illbk', 'The Book of Thel', 1789),
+      work('early', 'ltr', 'Letter', 1791),
+      work('q', 'ms', '"An Island in the Moon"', 1784)
+    ]);
+
+    expect(component.allWorksAlpha.map(w => w.bad_id)).toEqual(['the', 'q', 'early', 'late']);
+  });
+
+  it('stretches the list of a clicked heading across the window', () => {
+    const { component } = create([]);
+    const item = document.createElement('li');
+    const menu = document.createElement('ul');
+    menu.className = 'dropdown-menu';
+    item.appendChild(menu);
+    item.getBoundingClientRect = () => ({ left: 120 } as DOMRect);
+    Object.defineProperty(document.documentElement, 'clientWidth', { configurable: true, value: 1385 });
+
+    component.stretch(item);
+
+    expect(menu.style.width).toBe('1385px');
+    expect(menu.style.left).toBe('-120px');
+  });
+});

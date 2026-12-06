@@ -113,8 +113,7 @@ import { OvpImageDirective } from './directives/ovp-image.directive';
                     <input type="hidden" name="email_address_check" value="">
                   </div>
                 </div>
-                <button type="submit" class="btn btn-default">Subscribe</button>
-                <p style="color:rgba(233,188,71,1)"> to The William Blake Archive Newsletter.</p>
+                <button type="submit" class="btn btn-default">Subscribe</button><p style="color:rgba(233,188,71,1)"> to The William Blake Archive Newsletter.</p>
               </form>
             </div>
             

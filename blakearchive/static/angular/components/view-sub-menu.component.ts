@@ -13,16 +13,16 @@ import { TooltipDirective } from '../directives/tooltip.directive';
   standalone: true,
   imports: [TooltipDirective],
   template: `
-    <form id="gr-selection" class="navbar-form">
+    <form id="gr-selection" class="navbar-form" (submit)="$event.preventDefault()">
         <div class="btn-group">
-            <button type="button" tooltip="Gallery Mode: works open in Object View by default" tooltip-placement="bottom" class="btn btn-gr-selection black-tooltip-arrow" [class.active]="persistentMode == 'gallery'" (click)="changeView('object','image')">
+            <button tooltip="Gallery Mode: works open in Object View by default" tooltip-placement="bottom" class="btn btn-gr-selection black-tooltip-arrow" [class.active]="persistentMode == 'gallery'" (click)="changeView('object','image')">
                 <span class="gr-abbreviation">G</span>
             </button>
-            <button type="button" tooltip="Reading Mode: works open in Reading View by default" tooltip-placement="bottom" class="btn btn-gr-selection black-tooltip-arrow" [class.active]="persistentMode == 'reading'" (click)="changeView('read','both')">
+            <button tooltip="Reading Mode: works open in Reading View by default" tooltip-placement="bottom" class="btn btn-gr-selection black-tooltip-arrow" [class.active]="persistentMode == 'reading'" (click)="changeView('read','both')">
                 <span class="gr-abbreviation">R</span>
             </button>
         </div>
-            <button type="button" tooltip="Help for this page" tooltip-placement="bottom" style="background-color:rgb(61, 61, 60); color:#e9bc47" class="btn btn-gr-selection black-tooltip-arrow" (click)="helpOpen()">
+            <button tooltip="Help for this page" tooltip-placement="bottom" style="background-color:rgb(61, 61, 60); color:#e9bc47" class="btn btn-gr-selection black-tooltip-arrow" (click)="helpOpen()">
                 <span class="gr-abbreviation">?</span>
             </button>
     </form>
@@ -64,9 +64,20 @@ export class ViewSubMenuComponent implements OnInit, OnDestroy {
     }
 
     if (mode === 'read') {
-      // Reading view opens at the object the page is on. (The AngularJS version
-      // also took the object over from an open comparison; nothing in this
-      // application records one yet.)
+      // Reading view opens at the object last chosen in Compare, or else at
+      // the one last chosen from "compare with" in reading view, or else at
+      // the object in the address. The first two are used once.
+      const state = this.appState.getCurrentState();
+      for (const key of ['descIDFromCompare', 'descIdFromReadingCompare'] as const) {
+        const fromCompare = state[key];
+        if (fromCompare != null) {
+          const target = fromCompare ? '#' + String(fromCompare).replace(/\./g, '-') : '';
+          this.appState.emitEvent('viewSubMenu::readingMode', { target });
+          this.appState.updateState({ persistentMode: 'reading', [key]: undefined });
+          return;
+        }
+      }
+
       const descId = this.router.parseUrl(this.router.url).queryParams['descId'];
       const target = descId ? '#' + String(descId).replace(/\./g, '-') : '';
       this.appState.emitEvent('viewSubMenu::readingMode', { target });

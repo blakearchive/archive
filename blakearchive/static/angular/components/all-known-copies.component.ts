@@ -24,7 +24,7 @@ import { MarkdownPipe } from '../pipes/markdown.pipe';
                         <span style="font-weight:bold;" *ngIf="!copy.link && copy.displayTitle" [innerHTML]="copy.displayTitle.trim() | markdown"></span>
                         <span *ngFor="let info of getInfo(copy.info)" [innerHTML]="info.trim() | markdown"></span>
                     </div>
-                    <div [hidden]="copies.length">There are no traced copies of the original work.</div>
+                    <div [class.ng-hide]="copies.length" [style.display]="copies.length ? 'none' : null">There are no traced copies of the original work.</div>
                 </div>
             </div>
         </div>
