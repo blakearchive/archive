@@ -19,7 +19,7 @@ import { HandprintBlockComponent } from './handprint-block.component';
   preserveWhitespaces: true,
   template: `
     <!-- TEXTUAL REFERENCES -->
-    <div role="tabpanel" class="fadeinout tab-pane active in" id="text-reference" aria-labelledby="a11y-tab-text-reference">
+    <div role="tabpanel" class="fadeinout tab-pane active in" id="text-reference" [attr.aria-labelledby]="hasRefs ? 'a11y-tab-text-reference' : null">
         <!-- OBJECTS -->
         <div class="row" *ngIf="textRef.objects?.length > 0">
             <h3>Objects</h3>
@@ -72,4 +72,14 @@ export class TextualReferenceTabComponent {
   constructor(private bds: BlakeDataService) {}
 
   get textRef(): any { return this.bds.object?.text_ref || {}; }
+
+  /**
+   * Whether the copy page shows this panel's tab (the same test as the tab
+   * list in CopyTabsComponent). Without the tab the panel names no label:
+   * aria-labelledby must not point at an id that is not on the page.
+   */
+  get hasRefs(): boolean {
+    const r = this.textRef;
+    return r.objects?.length > 0 || r.copies?.length > 0 || r.works?.length > 0;
+  }
 }

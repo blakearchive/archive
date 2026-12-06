@@ -261,6 +261,26 @@ describe('CopyTabsComponent', () => {
       expect(tabs().map(t => t.getAttribute('aria-selected'))).toEqual(['false', 'false', 'false', 'true', 'false']);
     });
 
+    it('a panel whose tab is not shown names no label (aria-labelledby never points at a missing id)', () => {
+      const labelled = (): string[] => Array.from(el().querySelectorAll('[role=tabpanel][aria-labelledby]'))
+        .map(p => p.getAttribute('aria-labelledby')!);
+      // Only the three tabs every copy has: the four hidden panels of related objects name nothing.
+      expect(labelled().length).toBe(3);
+      for (const id of labelled()) {
+        expect(el().querySelector('#' + id)).not.toBeNull();
+      }
+      expect(el().querySelector('#objects-from-same-matrix')!.hasAttribute('aria-labelledby')).toBe(false);
+      expect(el().querySelector('#text-reference')!.hasAttribute('aria-labelledby')).toBe(false);
+      bds.object = object(2, { matrix: [related(1)], text_ref: { objects: [], copies: [], works: [{ bad_id: 'milton', title: 'Milton', image: 'm' }] } });
+      fixture.detectChanges();
+      expect(labelled().length).toBe(5);
+      // An exhibition has neither information tab, so neither information panel is labelled.
+      bds.work = { bad_id: 'fakeblakes', medium: 'exhibit' };
+      bds.object = object(1);
+      fixture.detectChanges();
+      expect(labelled()).toEqual(['a11y-tab-objects-in-copy']);
+    });
+
     it('every tab stays a Tab stop (a link), and Space chooses a tab as Enter does', () => {
       const info = tabs()[1];
       expect(info.hasAttribute('href')).toBe(true);

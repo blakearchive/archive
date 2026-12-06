@@ -158,21 +158,21 @@ export class TabShownDirective implements OnChanges, OnDestroy {
                 <app-objects-in-copy-tab [tabShown]="selectedTab == '#objects-in-copy'"></app-objects-in-copy-tab>
 
                 <!-- SAME MATRIX -->
-                <div role="tabpanel" class="fadeinout tab-pane active in" [tabShown]="selectedTab == '#objects-from-same-matrix'" id="objects-from-same-matrix" aria-labelledby="a11y-tab-objects-from-same-matrix">
+                <div role="tabpanel" class="fadeinout tab-pane active in" [tabShown]="selectedTab == '#objects-from-same-matrix'" id="objects-from-same-matrix" [attr.aria-labelledby]="object.matrix?.length > 0 ? 'a11y-tab-objects-from-same-matrix' : null">
                     <header class="page-header">
                     </header>
                     <app-objects-from-same type="matrix"></app-objects-from-same>
                 </div>
 
                 <!-- SAME SEQUENCE -->
-                <div role="tabpanel" class="fadeinout tab-pane active in" [tabShown]="selectedTab == '#objects-from-same-production-sequence'" id="objects-from-same-production-sequence" aria-labelledby="a11y-tab-objects-from-same-production-sequence">
+                <div role="tabpanel" class="fadeinout tab-pane active in" [tabShown]="selectedTab == '#objects-from-same-production-sequence'" id="objects-from-same-production-sequence" [attr.aria-labelledby]="object.sequence?.length > 0 ? 'a11y-tab-objects-from-same-production-sequence' : null">
                     <header class="page-header">
                     </header>
                     <app-objects-from-same type="sequence"></app-objects-from-same>
                 </div>
 
                 <!-- SAME MOTIF -->
-                <div role="tabpanel" class="fadeinout tab-pane active in" [tabShown]="selectedTab == '#objects-with-same-motif'" id="objects-with-same-motif" aria-labelledby="a11y-tab-objects-with-same-motif">
+                <div role="tabpanel" class="fadeinout tab-pane active in" [tabShown]="selectedTab == '#objects-with-same-motif'" id="objects-with-same-motif" [attr.aria-labelledby]="object.motif?.length > 0 ? 'a11y-tab-objects-with-same-motif' : null">
                     <header class="page-header">
                     </header>
                     <app-objects-from-same type="motif"></app-objects-from-same>
@@ -181,7 +181,7 @@ export class TabShownDirective implements OnChanges, OnDestroy {
                 <app-textual-reference-tab [tabShown]="selectedTab == '#text-reference'"></app-textual-reference-tab>
 
                 <!-- TEXT MATCHES -->
-                <div role="tabpanel" class="fadeinout tab-pane active in" [tabShown]="selectedTab == '#objects-with-text-matches'" id="objects-with-text-matches" aria-labelledby="a11y-tab-objects-with-text-matches">
+                <div role="tabpanel" class="fadeinout tab-pane active in" [tabShown]="selectedTab == '#objects-with-text-matches'" id="objects-with-text-matches" [attr.aria-labelledby]="object.textmatch?.length > 0 ? 'a11y-tab-objects-with-text-matches' : null">
                     <header class="page-header">
                     </header>
                     <app-objects-from-same type="textmatch"></app-objects-from-same>
@@ -189,7 +189,7 @@ export class TabShownDirective implements OnChanges, OnDestroy {
 
 
                 <!-- COPY INFO -->
-                <div role="tabpanel" class="fadeinout tab-pane active in" [tabShown]="selectedTab == '#copy-info'" id="copy-info" aria-labelledby="a11y-tab-copy-info">
+                <div role="tabpanel" class="fadeinout tab-pane active in" [tabShown]="selectedTab == '#copy-info'" id="copy-info" [attr.aria-labelledby]="work.medium != 'exhibit' ? 'a11y-tab-copy-info' : null">
                     <header class="page-header">
                     </header>
                     <app-copy-information [copy]="bds.copy" [object]="bds.object"></app-copy-information>
