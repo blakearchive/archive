@@ -7,6 +7,7 @@ import { BlakeDataService } from '../services/blake-data.service';
 import { LightboxService } from '../services/lightbox.service';
 import { WorkTitleService } from '../services/worktitle.service';
 import { ReadingModeComponent } from './reading-mode.component';
+import { resetInputModalityForTests, simulateInputForTests } from '../a11y/input-modality';
 
 // B13: Reading Mode rendered, read as a screen reader and a keyboard would.
 describe('ReadingModeComponent (rendered, keyboard and screen readers)', () => {
@@ -99,6 +100,29 @@ describe('ReadingModeComponent (rendered, keyboard and screen readers)', () => {
       expect(heading && heading.tagName).toBe('H1');
       expect(overlay.querySelector('a.closebtnleft')!.getAttribute('aria-label')).toBe('Close copy information');
       expect(overlay.querySelector('[role=tabpanel]')).toBeNull();
+    }
+  });
+
+  it('a copy-information overlay opened with the mouse leaves focus on the clicked link (its underline stays, as before)', () => {
+    jest.useFakeTimers();
+    try {
+      resetInputModalityForTests();
+      const { fixture } = render();
+      const component = fixture.componentInstance as any;
+      const link = document.createElement('a');
+      link.setAttribute('href', '');
+      link.textContent = 'Copy C (Printed 1789, 1794)';
+      fixture.nativeElement.appendChild(link);
+      link.focus();
+      simulateInputForTests('pointer', link);
+      component.state.showOverlayCompareCopyInfo = true;
+      fixture.detectChanges();
+      jest.advanceTimersByTime(200);
+      expect(fixture.nativeElement.querySelector('#OverlayCopyInfo').getAttribute('aria-modal')).toBe('true');
+      expect(document.activeElement).toBe(link);
+    } finally {
+      jest.useRealTimers();
+      resetInputModalityForTests();
     }
   });
 
