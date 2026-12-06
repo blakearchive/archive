@@ -8,7 +8,7 @@ import { resetInputModalityForTests, simulateInputForTests } from './input-modal
   imports: [DialogDirective],
   template: `
     <div id="main-content"><button id="opener" (click)="open = true">Open</button></div>
-    <div id="overlay" [a11yDialog]="open" [a11yDialogModal]="modal" a11yDialogLabelledby="t" a11yDialogReturnFocus="#opener"
+    <div id="overlay" [a11yDialog]="open" [a11yDialogModal]="modal" [a11yDialogPointerFocus]="pointerFocus" a11yDialogLabelledby="t" a11yDialogReturnFocus="#opener"
          [style.display]="open ? 'block' : 'none'" (a11yDialogDismiss)="dismissed = dismissed + 1; open = false">
       <h1 id="t">Work information</h1>
       <a href="/x" id="one">one</a>
@@ -20,6 +20,7 @@ import { resetInputModalityForTests, simulateInputForTests } from './input-modal
 class HostComponent {
   open = false;
   modal = true;
+  pointerFocus: 'move' | 'stay' = 'move';
   dismissed = 0;
 }
 
@@ -133,6 +134,38 @@ describe('DialogDirective', () => {
     // From the keyboard the first control is the first stop (Tab from the dialog itself).
     openWithKeyboardAgain();
     expect(document.activeElement).toBe(el('one'));
+  });
+
+  it('a11yDialogPointerFocus "stay": opened with the mouse, focus stays on the opener but the dialog is modal', () => {
+    host.pointerFocus = 'stay';
+    fixture.detectChanges();
+    el('opener').focus();
+    simulateInputForTests('pointer', el('opener'));
+    host.open = true;
+    fixture.detectChanges();
+    jest.advanceTimersByTime(200);
+    expect(document.activeElement).toBe(el('opener'));
+    expect(el('overlay').getAttribute('aria-modal')).toBe('true');
+    expect(el('main-content').hasAttribute('inert')).toBe(true);
+    // Tab from outside comes in.
+    simulateInputForTests('key');
+    const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+    el('opener').dispatchEvent(tab);
+    expect(tab.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(el('one'));
+    // Escape closes it; focus goes back to the opener.
+    document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(host.dismissed).toBe(1);
+    expect(el('main-content').hasAttribute('inert')).toBe(false);
+    expect(document.activeElement).toBe(el('opener'));
+  });
+
+  it('a11yDialogPointerFocus "stay" changes nothing for a keyboard open', () => {
+    host.pointerFocus = 'stay';
+    fixture.detectChanges();
+    openWithKeyboard();
+    expect(document.activeElement).toBe(el('t'));
   });
 
   function openWithKeyboardAgain(): void {

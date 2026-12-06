@@ -7,6 +7,7 @@ import { ScrollToTopDirective } from '../directives/scroll-to-top.directive';
 import { AnimateIfDirective, AnimateShowDirective } from '../directives/animate.directive';
 import { DialogDirective } from '../a11y/dialog.directive';
 import { PressableDirective } from '../a11y/pressable.directive';
+import { simulateInputForTests } from '../a11y/input-modality';
 import { ApplicationStateService } from '../services/application-state.service';
 import { BlakeDataService } from '../services/blake-data.service';
 
@@ -104,25 +105,19 @@ describe('WorkTitleComponent overlays for keyboard and screen-reader users', () 
     expect(close.getAttribute('role')).toBe('button');
   });
 
-  it('opened with a mouse, the overlays keep role and name but are not modal (focus stays on the link, as before)', () => {
+  it('opened with a mouse, the overlays are modal dialogs but leave focus on the link (as before)', () => {
     const { fixture, $, component } = render();
-    component.setOverlay(true, new MouseEvent('click', { detail: 1 }));
+    const opener = $('#a11y-copy-info-opener');
+    opener.focus();
+    simulateInputForTests('pointer', opener);
     component.setCopyInfo(true, new MouseEvent('click', { detail: 1 }));
     fixture.detectChanges();
-    expect(component.overlayModal).toBe(false);
-    expect(component.copyInfoModal).toBe(false);
-    expect($('#Overlay').getAttribute('role')).toBe('dialog');
-    expect($('#Overlay').hasAttribute('aria-modal')).toBe(false);
-    expect($('#OverlayCopyInfo').hasAttribute('aria-modal')).toBe(false);
-  });
-
-  it('a keyboard opening after a mouse one is modal again; closing keeps the last choice', () => {
-    const { component } = render();
-    component.setCopyInfo(true, new MouseEvent('click', { detail: 1 }));
-    component.setCopyInfo(false, new MouseEvent('click', { detail: 1 }));
-    expect(component.copyInfoModal).toBe(false);
-    component.setCopyInfo(true, new KeyboardEvent('keydown', { key: 'Enter' }));
-    expect(component.copyInfoModal).toBe(true);
+    return new Promise<void>(resolve => setTimeout(() => requestAnimationFrame(() => setTimeout(() => {
+      expect($('#OverlayCopyInfo').getAttribute('role')).toBe('dialog');
+      expect($('#OverlayCopyInfo').getAttribute('aria-modal')).toBe('true');
+      expect(document.activeElement).toBe(opener);
+      resolve();
+    }, 20))));
   });
 
   it('Escape in an open dialog closes it through the page (a11yDialogDismiss)', () => {

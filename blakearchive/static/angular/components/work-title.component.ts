@@ -25,6 +25,11 @@ import { PressableDirective } from '../a11y/pressable.directive';
  * link that opened it. The page content and the footer are inert meanwhile;
  * the overlays cover the whole window, so a mouse user cannot reach them then
  * either. The banner cannot be made inert, since the overlays live in it.
+ * Opened with a mouse or finger they are modal too, but focus stays on the
+ * title link the press put it on (a11yDialogPointerFocus="stay"), as on the
+ * AngularJS site: moving it into the overlay takes the link's a:focus
+ * underline away, which shows through the 90% black overlay (measured: 107
+ * pixels of the work-information screen at 1400px).
  * The title links that open them are buttons that announce a dialog, and the
  * "×" links are named "Close work information" / "Close copy information".
  */
@@ -33,7 +38,7 @@ import { PressableDirective } from '../a11y/pressable.directive';
   standalone: true,
   imports: [CommonModule, ScrollToTopDirective, AllKnownCopiesComponent, AllKnownRelatedItemsComponent, CopyInformationComponent, WorkCopiesComponent, AnimateIfDirective, AnimateShowDirective, DialogDirective, PressableDirective],
   template: `
-    <div id="Overlay" class="overlay" *animateIf="state.showOverlay == true" a11yDialog [a11yDialogModal]="overlayModal" a11yDialogLabelledby="a11y-overlay-title" a11yDialogReturnFocus="#a11y-work-info-opener" (a11yDialogDismiss)="setOverlay(false, $event)">
+    <div id="Overlay" class="overlay" *animateIf="state.showOverlay == true" a11yDialog a11yDialogPointerFocus="stay" a11yDialogLabelledby="a11y-overlay-title" a11yDialogReturnFocus="#a11y-work-info-opener" (a11yDialogDismiss)="setOverlay(false, $event)">
 
         <div>
         <a style="text-decoration: none" href="" class="closebtnleft" role="button" a11yPressable aria-label="Close work information" (click)="setOverlay(false, $event)">&times;</a>
@@ -61,7 +66,7 @@ import { PressableDirective } from '../a11y/pressable.directive';
 
     </div>
 
-    <div id="OverlayCopyInfo" class="overlay" [animateShow]="state.showOverlayCopyInfo == true" [a11yDialog]="state.showOverlayCopyInfo == true" [a11yDialogModal]="copyInfoModal" a11yDialogLabelledby="a11y-copy-info-title" a11yDialogReturnFocus="#a11y-copy-info-opener" (a11yDialogDismiss)="setCopyInfo(false, $event)">
+    <div id="OverlayCopyInfo" class="overlay" [animateShow]="state.showOverlayCopyInfo == true" [a11yDialog]="state.showOverlayCopyInfo == true" a11yDialogPointerFocus="stay" a11yDialogLabelledby="a11y-copy-info-title" a11yDialogReturnFocus="#a11y-copy-info-opener" (a11yDialogDismiss)="setCopyInfo(false, $event)">
 
         <a style="text-decoration: none" href="" class="closebtnleft" role="button" a11yPressable aria-label="Close copy information" (click)="setCopyInfo(false, $event)">&times;</a>
         <header *ngIf="copy.archive_set_id == null && work.bad_id != 'bb134'" class="page-header">
@@ -150,18 +155,6 @@ export class WorkTitleComponent implements OnInit, OnDestroy {
   /** The last title worked out; kept between calls, as in AngularJS, while a copy has no title yet. */
   private title = '';
 
-  /**
-   * Whether each overlay is a modal dialog (focus moved in, Tab kept inside,
-   * page behind inert) this time. Yes when it was opened from the keyboard (or
-   * by a screen reader, whose click has detail 0); no when it was opened with a
-   * mouse or finger, so that focus stays on the title link the press put it
-   * on, as on the AngularJS site: moving it into the overlay takes the
-   * link's a:focus underline away, which shows through the 90% black overlay
-   * (measured: 107 pixels of the work-information screen at 1400px). It keeps
-   * its role and name either way.
-   */
-  overlayModal = true;
-  copyInfoModal = true;
 
   constructor(
     private appState: ApplicationStateService,
@@ -256,23 +249,12 @@ export class WorkTitleComponent implements OnInit, OnDestroy {
 
   setOverlay(open: boolean, event: Event): void {
     event.preventDefault();
-    if (open) {
-      this.overlayModal = !WorkTitleComponent.byPointer(event);
-    }
     this.appState.setShowOverlay(open);
   }
 
   setCopyInfo(open: boolean, event: Event): void {
     event.preventDefault();
-    if (open) {
-      this.copyInfoModal = !WorkTitleComponent.byPointer(event);
-    }
     this.appState.setShowOverlayCopyInfo(open);
-  }
-
-  /** A click made with a mouse or finger (keyboard and screen-reader clicks have detail 0). */
-  private static byPointer(event: Event): boolean {
-    return typeof MouseEvent !== 'undefined' && event instanceof MouseEvent && event.detail > 0;
   }
 
   showArticle(event: Event): void {

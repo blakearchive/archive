@@ -26,7 +26,8 @@ import { lastInputWasPointer, lastPointerTarget } from './input-modality';
  * itself; the directive never changes state. Opened with a mouse or finger,
  * focus still moves in, without scrolling, but onto the heading (or the
  * dialog itself), never onto a link or button, whose :focus look the
- * AngularJS site did not show after a click. The opener is the focused
+ * AngularJS site did not show after a click (with a11yDialogPointerFocus
+ * 'stay', focus is not moved at all). The opener is the focused
  * element, else the link or button the press landed in.
  * When it closes (input false, the *animateIf leave animation starting, or the
  * element going away): the trap ends at once and focus goes back to the
@@ -53,6 +54,16 @@ export class DialogDirective implements OnInit, OnChanges, OnDestroy {
   @Input() a11yDialogInert: string[] = ['#main-content', 'footer'];
   /** A selector: where focus goes on close when the opener is gone (for example the opener's id). */
   @Input() a11yDialogReturnFocus?: string | null;
+  /**
+   * Opened with a mouse or finger: 'move' (default) puts focus on the heading
+   * (or the dialog itself); 'stay' leaves it where the press put it (on the
+   * opener), while the dialog is still modal: aria-modal, the page behind
+   * inert, Tab from outside comes in, Escape closes it. For an opener that
+   * stays in sight behind the dialog and whose :focus look the AngularJS site
+   * kept after the click. The opener must not be inside a11yDialogInert
+   * (an element made inert loses focus).
+   */
+  @Input() a11yDialogPointerFocus: 'move' | 'stay' | null | undefined = 'move';
 
   @Output() a11yDialogDismiss = new EventEmitter<KeyboardEvent>();
 
@@ -160,7 +171,7 @@ export class DialogDirective implements OnInit, OnChanges, OnDestroy {
         onEscape: event => this.a11yDialogDismiss.emit(event),
         focusOnActivate: !byPointer
       });
-      if (byPointer) {
+      if (byPointer && this.a11yDialogPointerFocus !== 'stay') {
         // Opened with the mouse: focus still moves in (a screen reader that
         // follows the mouse reads the dialog), but never onto a control, whose
         // :focus look (.overlay a:focus, a:focus) the AngularJS site did not
