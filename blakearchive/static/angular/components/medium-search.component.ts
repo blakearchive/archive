@@ -25,27 +25,27 @@ import { SearchService } from '../services/search.service';
   template: `
     <a dropdown-toggle role="button" data-a11y-key="filter-medium">Medium <span class="caret"></span></a>
     <ul class="dropdown-menu" role="group" aria-label="Medium filter">
-        <li>
+        <li role="none">
             <input type="checkbox" [(ngModel)]="s.searchConfig.searchAllTypes" aria-label="Any medium" (ngModelChange)="s.allTypes()"> Any
         </li>
-        <li>
+        <li role="none">
             <input type="checkbox" [(ngModel)]="s.searchConfig.searchIlluminatedBooks" aria-label="Illuminated Books" (ngModelChange)="s.changeType()"> Illuminated Books
         </li>
-        <li>
+        <li role="none">
             <input type="checkbox" [(ngModel)]="s.searchConfig.searchCommercialBookIllustrations" aria-label="Commercial Book Illustrations" (ngModelChange)="s.changeType()"> Commercial Book Illustrations
         </li>
-        <li>
+        <li role="none">
             <input type="checkbox" [(ngModel)]="s.searchConfig.searchSeparatePrints" aria-label="Separate Prints" (ngModelChange)="s.changeType()"> Separate Prints
         </li>
-        <li>
+        <li role="none">
             <input type="checkbox" [(ngModel)]="s.searchConfig.searchDrawingsPaintings" aria-label="Drawings and Paintings" (ngModelChange)="s.changeType()"> Drawings and
             Paintings
         </li>
-        <li>
+        <li role="none">
             <input type="checkbox" [(ngModel)]="s.searchConfig.searchManuscripts" aria-label="Manuscripts and Typographic Works" (ngModelChange)="s.changeType()"> Manuscripts and
             Typographic Works
         </li>
-        <li>
+        <li role="none">
             <input type="checkbox" [(ngModel)]="s.searchConfig.searchRelatedMaterials" aria-label="Related Materials" (ngModelChange)="s.changeType()"> Related Materials
         </li>
     </ul>

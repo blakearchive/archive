@@ -49,6 +49,8 @@ describe('search box and filters: names and roles', () => {
       expect(menu.getAttribute('role')).toBe('group');
       expect(menu.getAttribute('aria-label')).toBe(groupName);
       expect(el.querySelector('[role=menu]')).toBeNull();
+      // A group holds no list items: its <li> are role="none" (axe listitem), the divider a separator.
+      expect([...menu.querySelectorAll(':scope > li')].every(li => ['none', 'separator'].includes(li.getAttribute('role') || ''))).toBe(true);
       const inputs = [...menu.querySelectorAll('input[type=checkbox]')];
       expect(inputs.length).toBe(boxes);
       for (const input of inputs) {
