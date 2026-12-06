@@ -4,7 +4,7 @@ import { filter, takeUntil } from 'rxjs/operators';
 import { ApplicationStateService } from './services/application-state.service';
 import { WindowSizeService } from './services/window-size.service';
 import { CommonModule } from '@angular/common';
-import { NavigationEnd, Router, RouterOutlet, RouterModule } from '@angular/router';
+import { NavigationEnd, NavigationStart, Router, RouterOutlet, RouterModule } from '@angular/router';
 
 // Import all components that might be used in templates
 import { BlakeMenuComponent } from './components/blake-menu.component';
@@ -147,9 +147,27 @@ export class AppComponent implements OnInit, OnDestroy {
     return /^\/(lightbox|cropper)(\/|$)/.test(path);
   }
 
+  /**
+   * AngularJS $anchorScroll: to the element with that id, else the first one
+   * with that name; to the top for no #name; nowhere if there is no such
+   * element.
+   */
+  private static scrollToHash(hash: string): void {
+    let name = hash;
+    try {
+      name = decodeURIComponent(hash);
+    } catch (error) {}
+    if (!name) {
+      window.scrollTo(0, 0);
+      return;
+    }
+    (document.getElementById(name) || document.getElementsByName(name)[0])?.scrollIntoView();
+  }
+
   private destroy$ = new Subject<void>();
   private lastPath: string | null = null;
   private lastUrl: string | null = null;
+  private lastHash = '';
 
   constructor(
     private appState: ApplicationStateService,
@@ -167,23 +185,46 @@ export class AppComponent implements OnInit, OnDestroy {
     // A change of query keeps the place on the pages whose AngularJS route had
     // reloadOnSearch: false (a copy page moving between objects); on the others
     // (home, work, search) ngRoute built the page again, so a new search, for
-    // one, starts at the top.
+    // one, starts at the top. After Back or Forward the browser put the page
+    // back where it had been (as far as the page was already long enough),
+    // after ng-view had scrolled to the top, so there the browser's place
+    // stands.
+    // A move to another copy by the page itself (reading view, Compare:
+    // BlakeDataService.changeCopy) changed the address with AngularJS
+    // $location.path(path, false), which did not build the page again, so it
+    // kept its place too.
+    let fromHistory = false;
+    let samePage = false;
     this.router.events
       .pipe(
-        filter((event): event is NavigationEnd => event instanceof NavigationEnd),
+        filter((event): event is NavigationStart | NavigationEnd => event instanceof NavigationStart || event instanceof NavigationEnd),
         takeUntil(this.destroy$)
       )
       .subscribe(event => {
+        if (event instanceof NavigationStart) {
+          fromHistory = event.navigationTrigger === 'popstate';
+          samePage = !fromHistory && this.router.getCurrentNavigation()?.extras.state?.['samePage'] === true;
+          return;
+        }
         // The #name of a place on the page is not part of what page it is.
-        const url = event.urlAfterRedirects.split('#')[0];
+        const [url, hash = ''] = event.urlAfterRedirects.split('#');
         const path = url.split('?')[0];
-        const newPage = this.lastPath !== null &&
+        const newPage = this.lastPath !== null && !samePage &&
           (path !== this.lastPath || (url !== this.lastUrl && !AppComponent.keepsPageOnSearch(path)));
+        const hashChanged = this.lastPath !== null && url === this.lastUrl && hash !== this.lastHash;
         this.lastPath = path;
         this.lastUrl = url;
+        this.lastHash = hash;
         this.bareShell = AppComponent.isBareShell(path);
-        if (newPage) {
+        if (newPage && !fromHistory) {
           window.scrollTo(0, 0);
+        } else if (hashChanged) {
+          // AngularJS $anchorScroll watched the #name of the address: when
+          // only that changed (a link to #name, Back or Forward between such
+          // places on one page) it scrolled to that element, or to the top
+          // when the address no longer had one, whatever the browser had
+          // restored.
+          AppComponent.scrollToHash(hash);
         }
       });
 
@@ -252,13 +293,15 @@ export class AppComponent implements OnInit, OnDestroy {
    * - <a href="#name"> scrolls to that place on the page and puts the #name in
    *   the address. With <base href="/">
    *   the browser would otherwise take both of these to the home page;
-   * - a link with a target, a download or a modifier key, and a link to a file
+   * - a link with a target or a download, a click with Ctrl, Cmd or Shift, and a link to a file
    *   (/static, /images, /bad ...) or to another site, is left to the browser.
    */
   @HostListener('document:click', ['$event'])
   onDocumentClick(event: MouseEvent): void {
+    // As AngularJS $location: Ctrl, Cmd and Shift leave the link to the
+    // browser (new tab or window), Alt does not.
     if (event.defaultPrevented || event.button !== 0 ||
-        event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
+        event.ctrlKey || event.metaKey || event.shiftKey) {
       return;
     }
 

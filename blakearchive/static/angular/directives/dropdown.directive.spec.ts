@@ -52,7 +52,7 @@ describe('DropdownDirective', () => {
     expect(one.classList.contains('open')).toBe(false);
   });
 
-  it('closes when the address changes', () => {
+  it('closes when the address changes (Back, Forward, a link)', () => {
     const events = new Subject<any>();
     TestBed.overrideProvider(Router, { useValue: { events } });
     const { fixture, one } = render();

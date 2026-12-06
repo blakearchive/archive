@@ -15,12 +15,22 @@ import { HttpClient } from '@angular/common/http';
 })
 export class StaticModalService {
   private closeCurrent: (() => void) | null = null;
+  /** Fragments already fetched: AngularJS kept them in $templateCache, so each was requested once. */
+  private templates = new Map<string, string>();
 
   constructor(private http: HttpClient) {}
 
   open(templateUrl: string, size?: 'sm' | 'lg'): void {
+    const cached = this.templates.get(templateUrl);
+    if (cached !== undefined) {
+      this.show(cached, size);
+      return;
+    }
     this.http.get(templateUrl, { responseType: 'text' }).subscribe({
-      next: html => this.show(html, size),
+      next: html => {
+        this.templates.set(templateUrl, html);
+        this.show(html, size);
+      },
       error: error => console.error(`Could not load ${templateUrl}`, error)
     });
   }
@@ -70,13 +80,18 @@ export class StaticModalService {
 
     const onKeydown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        event.preventDefault();
         close();
       }
     };
 
     // As ui-bootstrap 0.12 closed a modal: the dialog fades out and leaves
-    // (when its transition ends, at most 300 ms), then the page loses
-    // "modal-open" and the backdrop fades out the same way (150 ms).
+    // after 300 ms, then the page loses "modal-open" and the backdrop fades out
+    // and leaves 150 ms later. (ui-bootstrap waited for the prefixed
+    // webkitTransitionEnd, which Chrome did not send while ngAnimate listened
+    // for transitionend on the same element, so it was always the full time.)
+    // Once the modal is off ui-bootstrap's stack the backdrop's index is -1,
+    // which put its z-index at 1040 + 1 - 10.
     let closed = false;
     const close = () => {
       if (closed) {
@@ -87,6 +102,7 @@ export class StaticModalService {
       if (this.closeCurrent === close) {
         this.closeCurrent = null;
       }
+      backdrop.style.zIndex = '1031';
       removeAfterAnimate(modal, 300, () => {
         if (!this.closeCurrent) {
           document.body.classList.remove('modal-open');
@@ -102,6 +118,8 @@ export class StaticModalService {
     modal.addEventListener('click', event => {
       // A click on the dimmed area around the dialog.
       if (event.target === modal) {
+        event.preventDefault();
+        event.stopPropagation();
         close();
         return;
       }
@@ -137,19 +155,11 @@ export class StaticModalService {
   }
 }
 
-/** Takes away the "in" class and removes the element when its transition has ended, or after emulateTime ms. */
+/** Takes away the "in" class, so the stylesheet fades the element out, and removes it emulateTime ms later. */
 function removeAfterAnimate(element: HTMLElement, emulateTime: number, done?: () => void): void {
-  let finished = false;
-  const finish = () => {
-    if (finished) {
-      return;
-    }
-    finished = true;
-    clearTimeout(timer);
+  setTimeout(() => {
     element.remove();
     done?.();
-  };
-  const timer = setTimeout(finish, emulateTime);
-  element.addEventListener('transitionend', finish);
+  }, emulateTime);
   element.classList.remove('in');
 }

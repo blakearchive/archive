@@ -803,7 +803,9 @@ export class BlakeDataService {
         }
 
         this.copyLoadedByChangeCopy = copyId;
-        this.router.navigate(['/copy', copyId], { queryParams });
+        // samePage: the page is not a new one and keeps its place
+        // (AngularJS $location.path(path, false)); read by app.component.ts.
+        this.router.navigate(['/copy', copyId], { queryParams, state: { samePage: true } });
       }),
       map(() => void 0)
     ));
