@@ -527,6 +527,8 @@ export class SearchService {
     // The banner's counter follows the stored list.
     this.lightbox.addToCart(item);
     this.lightbox.listCartItems().subscribe(data => this.appState.setCartItems(data));
+    // The page shows nothing but the banner's counter changing; a screen reader is told (WCAG 4.1.3).
+    this.announcer?.announce('Added to Lightbox');
   }
 
   /** File name of the thumbnail of the work at this position in a row. */

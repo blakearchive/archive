@@ -75,11 +75,11 @@ import {
 
 
             <div [ngStyle]="{'left': state.buttonsleft}" style="position:sticky; bottom:1%" class="btn-group edit-object " role="group ">
-        <button [ngClass]="{ 'hover':state.activeapparatus=='galleriesonly' }" type="button " style="height:21px;line-height:0.6;" class="btn btn-default " (click)="toggleArticle()">
+        <button [ngClass]="{ 'hover':state.activeapparatus=='galleriesonly' }" [attr.aria-pressed]="state.activeapparatus=='galleriesonly'" type="button" style="height:21px;line-height:0.6;" class="btn btn-default " (click)="toggleArticle()">
             <span class="gr-abbreviation " style="height:21px;font-size:13px; ">Galleries Only</span>
             <span class="gr-title "></span>
         </button>
-        <button type="button " style="height:21px;line-height:0.6;" class="btn btn-default " [ngClass]="{ 'hover':state.zoom==true, 'inactive':state.zoom==false}" (click)="zoom()" tooltip="Mouse over an image" tooltip-placement="top" tooltip-trigger="click">
+        <button type="button" style="height:21px;line-height:0.6;" class="btn btn-default " [ngClass]="{ 'hover':state.zoom==true, 'inactive':state.zoom==false}" [attr.aria-pressed]="state.zoom==true" (click)="zoom()" tooltip="Mouse over an image" tooltip-placement="top" tooltip-trigger="click">
             <span class="gr-abbreviation " style="height:21px;font-size:13px; ">Magnify</span>
             <span class="gr-title "></span>
         </button>
@@ -159,11 +159,11 @@ import {
 
 
             <div [ngStyle]="{'left': state.buttonsleft}" style="position:sticky; bottom:1%" class="btn-group edit-object " role="group ">
-        <button [ngClass]="{ 'hover':state.activeapparatus=='galleriesonly' }" type="button " style="height:21px;line-height:0.6;" class="btn btn-default " (click)="toggleArticle()">
+        <button [ngClass]="{ 'hover':state.activeapparatus=='galleriesonly' }" [attr.aria-pressed]="state.activeapparatus=='galleriesonly'" type="button" style="height:21px;line-height:0.6;" class="btn btn-default " (click)="toggleArticle()">
             <span class="gr-abbreviation " style="height:21px;font-size:13px; ">Galleries Only</span>
             <span class="gr-title "></span>
         </button>
-        <button type="button " style="height:21px;line-height:0.6;" class="btn btn-default " [ngClass]="{ 'hover':state.zoom==true, 'inactive':state.zoom==false}" (click)="zoom()" tooltip="Mouse over an image" tooltip-placement="top" tooltip-trigger="click">
+        <button type="button" style="height:21px;line-height:0.6;" class="btn btn-default " [ngClass]="{ 'hover':state.zoom==true, 'inactive':state.zoom==false}" [attr.aria-pressed]="state.zoom==true" (click)="zoom()" tooltip="Mouse over an image" tooltip-placement="top" tooltip-trigger="click">
             <span class="gr-abbreviation " style="height:21px;font-size:13px; ">Magnify</span>
             <span class="gr-title "></span>
         </button>
@@ -227,11 +227,11 @@ import {
       <div id="gallery" auto-height adjust="60" breakpoint="768"  class="container-fluid" [ngStyle]="{'margin-left':0}">
       <div style="text-align:center">
         <div style="margin-bottom:0" class="btn-group edit-object " role="group ">
-        <button [ngClass]="{ 'hover':state.activeapparatus=='galleriesonly' }" type="button " style="height:21px;line-height:0.6;border-top: none;border-top-left-radius: 0px;" class="btn btn-default " (click)="toggleArticle()">
+        <button [ngClass]="{ 'hover':state.activeapparatus=='galleriesonly' }" [attr.aria-expanded]="state.showArticle == true" [attr.aria-controls]="state.showArticle == true ? 'Overlay' : null" type="button" style="height:21px;line-height:0.6;border-top: none;border-top-left-radius: 0px;" class="btn btn-default " (click)="toggleArticle()">
             <span class="gr-abbreviation " style="height:21px;font-size:13px; ">Exhibition Info</span>
             <span class="gr-title "></span>
         </button>
-        <button type="button " style="height:21px;line-height:0.6;border-top: none;border-top-right-radius: 0px;" class="btn btn-default " [ngClass]="{ 'hover':state.zoom==true, 'inactive':state.zoom==false}" (click)="zoom()" tooltip="Mouse over an image" tooltip-placement="top" tooltip-trigger="click">
+        <button type="button" style="height:21px;line-height:0.6;border-top: none;border-top-right-radius: 0px;" class="btn btn-default " [ngClass]="{ 'hover':state.zoom==true, 'inactive':state.zoom==false}" [attr.aria-pressed]="state.zoom==true" (click)="zoom()" tooltip="Mouse over an image" tooltip-placement="top" tooltip-trigger="click">
             <span class="gr-abbreviation " style="height:21px;font-size:13px; ">Magnify</span>
             <span class="gr-title "></span>
         </button>

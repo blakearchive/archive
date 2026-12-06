@@ -37,7 +37,7 @@ import { SearchService } from '../services/search.service';
                 <span *ngIf="work?.virtual && (work?.bad_id == 'letters' || work?.bad_id == 'shakespearewc')" class="object-no">{{label}}</span>
                 <span *ngIf="!work?.virtual" class="object-no">{{label}}</span></p>
         </a>
-        <button *ngIf="s.type != 'copy-info'" tooltip="Add to Lightbox" tooltip-placement="bottom" type="button " class="btn btn-default " style="height:21px;line-height:0.6;background-image: url('/static/img/global/edit-icons.png');background-repeat: no-repeat;background-position:2px 3px;background-size:20px;position:absolute;top:45px;margin-left:-10px;background-color:black" (click)="s.addToLightBox(tree, results)">
+        <button *ngIf="s.type != 'copy-info'" tooltip="Add to Lightbox" tooltip-placement="bottom" type="button" aria-label="Add to Lightbox" class="btn btn-default " style="height:21px;line-height:0.6;background-image: url('/static/img/global/edit-icons.png');background-repeat: no-repeat;background-position:2px 3px;background-size:20px;position:absolute;top:45px;margin-left:-10px;background-color:black" (click)="s.addToLightBox(tree, results)">
                         </button>
     </div>
 </div>
