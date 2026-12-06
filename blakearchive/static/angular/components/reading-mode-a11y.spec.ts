@@ -214,6 +214,7 @@ describe('ReadingModeComponent (rendered, keyboard and screen readers)', () => {
     }
 
     it('Enter on a copy: focus goes to the button that now names the copy, which is announced', () => {
+      bds.getObjectsForCopy = jest.fn(() => of([{ desc_id: 'thel.d.illbk.01', dbi: 'thel.d.p1', bentley_id: 1 }, { desc_id: 'thel.d.illbk.02', dbi: 'thel.d.p2', bentley_id: 2 }]));
       const { fixture } = render();
       const first = toggle(fixture.nativeElement);
       const item = openList(fixture);
@@ -226,6 +227,16 @@ describe('ReadingModeComponent (rendered, keyboard and screen readers)', () => {
       expect(now.getAttribute('aria-expanded')).toBe('false');
       expect(document.activeElement).toBe(now);
       expect(document.getElementById('a11y-announcer')!.textContent).toBe('Comparing with copy D: its objects are shown beside the objects of this copy');
+    });
+
+    it('a copy none of whose objects matches: the announcement says that nothing is shown beside them', () => {
+      const { fixture } = render();
+      const item = openList(fixture);
+      item.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      settle(fixture);
+      expect(fixture.nativeElement.querySelectorAll('img[aria-label$="open in its copy"]').length).toBe(0);
+      expect(document.activeElement).toBe(toggle(fixture.nativeElement));
+      expect(document.getElementById('a11y-announcer')!.textContent).toBe('Comparing with copy D: none of its objects matches an object of this copy, so nothing is shown beside them');
     });
 
     it('Space on a copy does the same', () => {

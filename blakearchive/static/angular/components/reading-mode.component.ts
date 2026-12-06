@@ -458,7 +458,7 @@ export class ReadingModeComponent implements OnInit, DoCheck, OnDestroy {
   /** Counts the copies chosen in "Compare with": only the answer for the last one is announced. */
   private compareRequest = 0;
 
-  private groupCache:{ source: any; length: number; group: any; result: any[] } | null = null;
+  private groupCache: { source: any; length: number; group: any; result: any[] } | null = null;
   private mainCache: { source: any; length: number; result: any[] } | null = null;
   private destroy$ = new Subject<void>();
 
@@ -785,6 +785,16 @@ export class ReadingModeComponent implements OnInit, DoCheck, OnDestroy {
     // copy is announced once it is known. Not after a mouse or finger press (D18: nothing changes there).
     const byKey = this.focusRestore.keyboardInitiated();
     const request = ++this.compareRequest;
+    // The announcement says what the page shows, so it waits for both answers: the copy (its name) and its
+    // objects (how many of this copy's objects now have one of them beside them; null: they did not arrive).
+    let copyKnown = false;
+    let objects: { matched: number | null; total: number } | null = null;
+    const announceWhenKnown = () => {
+      if (byKey && request === this.compareRequest && copyKnown && objects) {
+        this.announcer.announce(compareAnnouncement(this.compareCopyId, this.compareCopyPrintDateString,
+          objects.matched, objects.total));
+      }
+    };
 
     this.compareCopyObjects = {};
     this.apparatusArray = [];
@@ -794,9 +804,8 @@ export class ReadingModeComponent implements OnInit, DoCheck, OnDestroy {
         this.compareCopy = resultingCopy;
         this.compareCopyId = this.compareCopy.archive_copy_id;
         this.compareCopyPrintDateString = this.compareCopy.print_date_string;
-        if (byKey && request === this.compareRequest) {
-          this.announcer.announce(compareAnnouncement(this.compareCopyId, this.compareCopyPrintDateString));
-        }
+        copyKnown = true;
+        announceWhenKnown();
       },
       error: () => {}
     });
@@ -809,8 +818,13 @@ export class ReadingModeComponent implements OnInit, DoCheck, OnDestroy {
             this.compareCopyObjects[copyObject.desc_id] = match;
           }
         });
+        objects = this.comparedObjects(resultingCopyObjects || []);
+        announceWhenKnown();
       },
-      error: () => {}
+      error: () => {
+        objects = { matched: null, total: 0 };
+        announceWhenKnown();
+      }
     });
 
     this.apparatus = 'comparewith';
@@ -823,6 +837,18 @@ export class ReadingModeComponent implements OnInit, DoCheck, OnDestroy {
     if (byKey) {
       this.focusRestore.focusIfLost(() => this.compareButton());
     }
+  }
+
+  /**
+   * Of the objects drawn in Reading Mode, how many get an object of the compared copy beside them (one with
+   * the same Bentley number). Letters and Shakespeare watercolours draw no compared images.
+   */
+  private comparedObjects(compareObjects: any[]): { matched: number; total: number } {
+    const lettersView = this.bds.copy?.bad_id == 'letters' || this.bds.copy?.bad_id == 'shakespearewc';
+    const shown = lettersView ? this.groupObjects() : this.mainObjects();
+    const matched = lettersView ? 0 : shown.filter(o =>
+      compareObjects.some((c: any) => o.bentley_id == c.bentley_id)).length;
+    return { matched, total: shown.length };
   }
 
   /** The "Compare with" button under the strip (one of two, by whether a copy is compared). */
@@ -972,11 +998,22 @@ export class ReadingModeComponent implements OnInit, DoCheck, OnDestroy {
 
 /**
  * What a screen reader is told after a copy was chosen in "Compare with" from the keyboard: the copy (as
- * the button under the strip names it) and what changed on the page.
+ * the button under the strip names it) and what changed on the page. matched: how many of the total objects
+ * drawn now have an object of that copy beside them; null when its objects did not arrive.
  */
-export function compareAnnouncement(copyId: string, printDate: string): string {
+export function compareAnnouncement(copyId: string, printDate: string, matched: number | null, total: number): string {
   const copy = 'copy ' + (copyId || '').trim() + (printDate ? ' (Printed ' + printDate + ')' : '');
-  return 'Comparing with ' + copy + ': its objects are shown beside the objects of this copy';
+  let shown: string;
+  if (matched === null) {
+    shown = 'its objects could not be loaded, so nothing is shown beside the objects of this copy';
+  } else if (matched === 0) {
+    shown = 'none of its objects matches an object of this copy, so nothing is shown beside them';
+  } else if (matched < total) {
+    shown = 'its objects are shown beside ' + matched + ' of the ' + total + ' objects of this copy';
+  } else {
+    shown = 'its objects are shown beside the objects of this copy';
+  }
+  return 'Comparing with ' + copy + ': ' + shown;
 }
 
 /**

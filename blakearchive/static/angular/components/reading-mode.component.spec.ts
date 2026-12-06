@@ -1,4 +1,4 @@
-import { Subject, of } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { ApplicationStateService } from '../services/application-state.service';
 import { ReadingModeComponent, trueSize } from './reading-mode.component';
 
@@ -85,6 +85,45 @@ describe('ReadingModeComponent', () => {
       answers['thel.e'].next({ archive_copy_id: 'E', print_date_string: '1789' });
       answers['thel.d'].next({ archive_copy_id: 'D', print_date_string: 'c. 1789' });
       expect(announcer.announce.mock.calls.map(c => c[0])).toEqual(['Comparing with copy E (Printed 1789): its objects are shown beside the objects of this copy']);
+    });
+
+    describe('what is announced after a copy is chosen in "Compare with" from the keyboard', () => {
+      const said = () => announcer.announce.mock.calls.map(c => c[0]);
+      beforeEach(() => focusRestore.keyboardInitiated.mockReturnValue(true));
+
+      it('no object of that copy matches: nothing is said to be shown beside them', () => {
+        bds.getObjectsForCopy = jest.fn(() => of([{ desc_id: 'thel.d.illbk.07', bentley_id: 7 }]));
+        reading.showCompareWithFaster('thel.d');
+        expect(said()).toEqual(['Comparing with copy D (Printed c. 1789): none of its objects matches an object of this copy, so nothing is shown beside them']);
+      });
+
+      it('some match: how many of the objects drawn have one beside them (supplemental views are not drawn)', () => {
+        bds.getObjectsForCopy = jest.fn(() => of([{ desc_id: 'thel.d.illbk.05', bentley_id: 2 }]));
+        reading.showCompareWithFaster('thel.d');
+        expect(said()).toEqual(['Comparing with copy D (Printed c. 1789): its objects are shown beside 1 of the 2 objects of this copy']);
+      });
+
+      it('its objects do not arrive: that is said, not that they are shown', () => {
+        bds.getObjectsForCopy = jest.fn(() => throwError(() => new Error('offline')));
+        reading.showCompareWithFaster('thel.d');
+        expect(said()).toEqual(['Comparing with copy D (Printed c. 1789): its objects could not be loaded, so nothing is shown beside the objects of this copy']);
+      });
+
+      it('waits for the objects: nothing is said while only the copy is known, once when both are', () => {
+        const objects = new Subject<any>();
+        bds.getObjectsForCopy = jest.fn(() => objects);
+        reading.showCompareWithFaster('thel.d');
+        expect(said()).toEqual([]);
+        objects.next([{ desc_id: 'thel.d.illbk.01', bentley_id: 1 }, { desc_id: 'thel.d.illbk.05', bentley_id: 2 }]);
+        expect(said()).toEqual(['Comparing with copy D (Printed c. 1789): its objects are shown beside the objects of this copy']);
+      });
+
+      it('the copy does not arrive: nothing is said (the button still names the copy shown before)', () => {
+        bds.getCopy = jest.fn(() => throwError(() => new Error('offline')));
+        reading.showCompareWithFaster('thel.d');
+        expect(said()).toEqual([]);
+        expect(focusRestore.focusIfLost).toHaveBeenCalledTimes(1);
+      });
     });
 
     it('Add to lightbox is announced', () => {
