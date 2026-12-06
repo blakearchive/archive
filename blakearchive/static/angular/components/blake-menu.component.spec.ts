@@ -86,6 +86,22 @@ describe('BlakeMenuComponent for the keyboard', () => {
     expect(anchor.childNodes.length).toBe(0);
   });
 
+  it('the Table of Contents button is named and says whether the menu is open', () => {
+    const { fixture, $, appState } = render();
+    const toggle = $('button.collapse-archive');
+    expect(toggle.querySelector('.sr-only')!.textContent!.trim()).toBe('Table of Contents');
+    expect(toggle.getAttribute('aria-controls')).toBe('works-menu');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    toggle.click();
+    fixture.detectChanges();
+    expect(appState.setWorksNavState).toHaveBeenCalledWith(true);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(toggle.classList.contains('menu-open')).toBe(true);
+    toggle.click();
+    fixture.detectChanges();
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  });
+
   it('names the two navigation landmarks', () => {
     const { $ } = render();
     expect($('nav.navbar-fixed-top').getAttribute('aria-label')).toBe('Site');

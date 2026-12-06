@@ -57,9 +57,9 @@ import { WorkTitleComponent } from './work-title.component';
           <span *ngIf="state.showmePage && state.showmeType == 'note'" class="gr-display">EDITORS' NOTES</span>
           <span *ngIf="state.showmePage && state.showmeType == 'enlargement'" class="gr-display">ENLARGEMENT</span>
           <span *ngIf="state.showmePage && state.showmeType == 'truesize'" class="gr-display">TRUE SIZE</span>
-          <button tooltip="Open/Close Table of Contents" tooltip-placement="bottom" (click)="toggleWorksNav()" type="button" class="collapse-archive" [class.hidden]="state.showmePage" [class.menu-open]="state.worksNavState" [class.menu-closed]="!state.worksNavState">
+          <button tooltip="Open/Close Table of Contents" tooltip-placement="bottom" (click)="toggleWorksNav()" type="button" class="collapse-archive" [class.hidden]="state.showmePage" [class.menu-open]="state.worksNavState" [class.menu-closed]="!state.worksNavState" [attr.aria-expanded]="!!state.worksNavState" aria-controls="works-menu">
 
-            <span class="sr-only">Toggle navigation</span>
+            <span class="sr-only">Table of Contents</span>
             <span class="icon-bar"></span>
             <span class="icon-bar"></span>
             <span class="icon-bar"></span>
