@@ -178,11 +178,11 @@ export class AccordionElementDirective {}
         <accordion close-others="true" id="object-detail-tray-accordion"><div class="panel-group">
             <div class="panel panel-default" id="textual-transcription">
   <div class="panel-heading">
-    <h4 class="panel-title">
+    <h4 class="panel-title" aria-labelledby="a11y-tray-heading-text">
       <a href="" class="accordion-toggle" (click)="toggleOpen('text', $event)" id="a11y-tray-heading-text" role="button" a11yPressable aria-label="Diplomatic Transcription" [attr.aria-expanded]="!!open.text" aria-controls="a11y-tray-panel-text">
                         Diplomatic Transcription
                     </a>
-      <a show-me="text" [object]="bds.object" copy-bad="{{bds.copy?.bad_id}}" class="new-window" title="New Window" a11yPressable a11yPressableRole="link" aria-label="Diplomatic Transcription in a New Window" (mousedown)="focusHeadingOnPress('text', $event)" (click)="toggleOpen('text', $event)">New Window</a>
+      <a href="" show-me="text" [object]="bds.object" copy-bad="{{bds.copy?.bad_id}}" class="new-window" title="New Window" a11yPressable a11yPressableRole="link" aria-label="Diplomatic Transcription in a New Window" (mousedown)="notePress('text', $event)" (focus)="focusHeadingAfterPress('text')" (click)="toggleOpen('text', $event)">New Window</a>
     </h4>
   </div>
   <div class="panel-collapse" [collapse]="!open.text" id="a11y-tray-panel-text" role="region" aria-labelledby="a11y-tray-heading-text">
@@ -197,11 +197,11 @@ export class AccordionElementDirective {}
 
             <div class="panel panel-default" id="illustration-description">
   <div class="panel-heading">
-    <h4 class="panel-title">
+    <h4 class="panel-title" aria-labelledby="a11y-tray-heading-desc">
       <a href="" class="accordion-toggle" (click)="toggleOpen('desc', $event)" id="a11y-tray-heading-desc" role="button" a11yPressable aria-label="Illustration Description" [attr.aria-expanded]="!!open.desc" aria-controls="a11y-tray-panel-desc">
                       Illustration Description
                   </a>
-      <a show-me="desc" [object]="bds.object" copy-bad="{{bds.copy?.bad_id}}" class="new-window" title="New Window" a11yPressable a11yPressableRole="link" aria-label="Illustration Description in a New Window" (mousedown)="focusHeadingOnPress('desc', $event)" (click)="toggleOpen('desc', $event)">New Window</a>
+      <a href="" show-me="desc" [object]="bds.object" copy-bad="{{bds.copy?.bad_id}}" class="new-window" title="New Window" a11yPressable a11yPressableRole="link" aria-label="Illustration Description in a New Window" (mousedown)="notePress('desc', $event)" (focus)="focusHeadingAfterPress('desc')" (click)="toggleOpen('desc', $event)">New Window</a>
     </h4>
   </div>
   <div class="panel-collapse" [collapse]="!open.desc" id="a11y-tray-panel-desc" role="region" aria-labelledby="a11y-tray-heading-desc">
@@ -217,11 +217,11 @@ export class AccordionElementDirective {}
 
             <div class="panel panel-default" id="editors-notes">
   <div class="panel-heading">
-    <h4 class="panel-title">
+    <h4 class="panel-title" aria-labelledby="a11y-tray-heading-notes">
       <a href="" class="accordion-toggle" (click)="toggleOpen('notes', $event)" id="a11y-tray-heading-notes" role="button" a11yPressable aria-label="Editors’ Notes" [attr.aria-expanded]="!!open.notes" aria-controls="a11y-tray-panel-notes">
                       Editors’ Notes
                   </a>
-      <a show-me="note" [object]="bds.object" copy-bad="{{bds.copy?.bad_id}}" class="new-window" title="New Window" a11yPressable a11yPressableRole="link" aria-label="Editors’ Notes in a New Window" (mousedown)="focusHeadingOnPress('notes', $event)" (click)="toggleOpen('notes', $event)">New Window</a>
+      <a href="" show-me="note" [object]="bds.object" copy-bad="{{bds.copy?.bad_id}}" class="new-window" title="New Window" a11yPressable a11yPressableRole="link" aria-label="Editors’ Notes in a New Window" (mousedown)="notePress('notes', $event)" (focus)="focusHeadingAfterPress('notes')" (click)="toggleOpen('notes', $event)">New Window</a>
     </h4>
   </div>
   <div class="panel-collapse" [collapse]="!open.notes" id="a11y-tray-panel-notes" role="region" aria-labelledby="a11y-tray-heading-notes">
@@ -317,6 +317,10 @@ export class InfoTrayComponent implements OnInit, OnDestroy {
     this.destroy$.next();
     this.destroy$.complete();
     this.releaseAnchor();
+    if (this.pressTimer !== null) {
+      clearTimeout(this.pressTimer);
+      this.pressTimer = null;
+    }
   }
 
   /** How long the tray is the scroll anchor after a toggle: the sliding of a section (0.35 s, at most 0.5 s) and more. */
@@ -395,23 +399,59 @@ export class InfoTrayComponent implements OnInit, OnDestroy {
     this.open[panel] = isOpen;
   }
 
+  /** The "New Window" link being pressed (by a mouse, touch or pen) during its mousedown, else null. */
+  private pressedLink: string | null = null;
+  private pressTimer: ReturnType<typeof setTimeout> | null = null;
+
   /**
-   * A mouse, touch or pen press on a "New Window" link focuses the heading's
-   * link next to it, as it did while the "New Window" link was inside it: the
-   * browser gave focus to the nearest focusable element around the press,
-   * the heading's link (the "New Window" link itself was not focusable). Now
-   * outside it, a press would otherwise leave focus on nothing (<body>).
-   * Not for presses made by assistive technologies (they count as keys).
+   * Decision D20, what a press on a "New Window" link does. The link was
+   * inside the heading's link <a href="">, so the press was a press on that
+   * link: the browser gave the heading's link focus (if it gives links focus
+   * on a press at all: Chrome and Firefox do, Safari does not), a middle click
+   * opened its address in a new tab, a right click showed the link menu, and a
+   * press that moved before its release dragged the link and clicked nothing.
+   * Now next to it, the "New Window" link is itself <a href=""> (the same
+   * address), so the browser does all that for it as before; only the focus
+   * is passed on to the heading's link, where the browser put it before: the
+   * browser focuses the pressed link during the mousedown (where it focuses
+   * links), and focusHeadingAfterPress moves that focus on. No focus is moved
+   * where the browser gives none (Safari), and none for presses made by
+   * assistive technologies (they focus the link first; they count as keys).
    */
-  focusHeadingOnPress(panel: string, event: MouseEvent): void {
-    if (event.button !== 0 || isVirtualPress(event)) {
+  notePress(panel: string, event: MouseEvent): void {
+    if (isVirtualPress(event)) {
       return;
     }
-    const heading = this.host.nativeElement.querySelector<HTMLElement>('#a11y-tray-heading-' + panel);
-    if (!heading) {
+    this.pressedLink = panel;
+    if (this.pressTimer !== null) {
+      clearTimeout(this.pressTimer);
+    }
+    // The browser's focus comes within the mousedown's own dispatch.
+    this.pressTimer = setTimeout(() => {
+      this.pressedLink = null;
+      this.pressTimer = null;
+    });
+  }
+
+  /**
+   * The "New Window" link got focus: from a press on it (notePress), focus
+   * goes on to its heading's link, once the mousedown is over: a focus moved
+   * by the page during the mousedown makes Chrome drop the press's drag (a
+   * press that moves before its release would then click). The link holds
+   * focus that long; nothing of it is drawn (its text is pushed out of view,
+   * and a press shows no focus ring).
+   */
+  focusHeadingAfterPress(panel: string): void {
+    if (this.pressedLink !== panel) {
       return;
     }
-    event.preventDefault();
-    heading.focus({ preventScroll: true });
+    this.pressedLink = null;
+    const link = this.host.nativeElement.querySelector<HTMLElement>('#a11y-tray-heading-' + panel + ' + a.new-window');
+    setTimeout(() => {
+      // Not if focus has gone elsewhere meanwhile.
+      if (!link || document.activeElement === link) {
+        this.host.nativeElement.querySelector<HTMLElement>('#a11y-tray-heading-' + panel)?.focus({ preventScroll: true });
+      }
+    });
   }
 }

@@ -323,8 +323,8 @@ nav.navbar.menu-closed ul.navbar-nav {
  *    override.css that drew them still matches (they select ".panel-title a",
  *    ".panel-heading a", "a.new-window", and the link is placed absolutely in
  *    the h4, as before). What the nesting gave and the stylesheets did not:
- *    - the pointer: the link has no href and inherited the heading link's
- *      cursor (pointer);
+ *    - the pointer: the link inherited the heading link's cursor (pointer;
+ *      the link now has the heading's href="" too, which gives it anyway);
  *    - hovering the link was hovering the heading link too, which underlines
  *      the heading's text (styles.css 7502).
  * ------------------------------------------------------------------------- */

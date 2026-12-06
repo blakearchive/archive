@@ -5,6 +5,7 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ApplicationStateService } from '../services/application-state.service';
 import { BlakeDataService } from '../services/blake-data.service';
 import { InfoTrayComponent } from './info-tray.component';
+import { firefoxScreenReaderClick } from '../a11y/virtual-press.testing';
 
 @Component({
   standalone: true,
@@ -124,7 +125,10 @@ describe('InfoTrayComponent (keyboard and screen readers)', () => {
       expect(a.textContent).toBe('New Window');
       expect(a.getAttribute('aria-label')).toContain('New Window');
       expect(a.getAttribute('title')).toBe('New Window');
-      expect(a.getAttribute('tabindex')).toBe('0');
+      // A link with the heading's address (href=""): a Tab stop of its own; middle and right clicks, and drags,
+      // are those of a link, as when it was inside the heading's link.
+      expect(a.getAttribute('href')).toBe('');
+      expect(a.getAttribute('tabindex')).toBeNull();
       expect(a.getAttribute('role')).toBe('link');
       expect(a.closest('a.accordion-toggle')).toBeNull();
       expect(a.parentElement!.tagName).toBe('H4');
@@ -134,6 +138,8 @@ describe('InfoTrayComponent (keyboard and screen readers)', () => {
       expect(toggle.getAttribute('role')).toBe('button');
       expect(toggle.querySelector('a')).toBeNull();
       expect(toggle.textContent!.trim()).toBe(toggle.getAttribute('aria-label'));
+      // The heading is named by its button only, not by the button and the link ("... ... in a New Window").
+      expect(a.parentElement!.getAttribute('aria-labelledby')).toBe(toggle.id);
     }
     // Tab order: each heading's button, then its link.
     const order = Array.from<HTMLElement>(document.querySelectorAll('#object-detail-tray .panel-title > a')).map(a => a.id || a.getAttribute('show-me'));
@@ -145,7 +151,12 @@ describe('InfoTrayComponent (keyboard and screen readers)', () => {
     const open = jest.spyOn(window, 'open').mockImplementation(() => null);
     const link = $('#textual-transcription a.new-window');
     link.focus();
-    key(link, 'keydown', 'Enter');
+    // A link (<a href="">) clicks on Enter by itself (jsdom does not: the click is made here); a11yPressable
+    // must not click a second time.
+    const enter = key(link, 'keydown', 'Enter');
+    expect(enter.defaultPrevented).toBe(false);
+    expect(open).not.toHaveBeenCalled();
+    link.click();
     fixture.detectChanges();
     expect(open).toHaveBeenCalledTimes(1);
     expect(open).toHaveBeenCalledWith('/new-window/text/thel.b?descId=thel.b.illbk.02', '_blank', 'width=800, height=600');
@@ -208,18 +219,41 @@ describe('InfoTrayComponent (keyboard and screen readers)', () => {
     }
   });
 
-  it('a mouse press on a New Window link focuses its heading\'s button, as the press did while the link was inside it', () => {
-    const { $ } = render();
-    const link = $('#editors-notes a.new-window');
-    const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0, detail: 1 });
-    link.dispatchEvent(down);
-    expect(down.defaultPrevented).toBe(true);
-    expect(document.activeElement).toBe($('#a11y-tray-heading-notes'));
-    // Not for the other buttons.
-    ($('#a11y-tray-heading-notes') as HTMLElement).blur();
-    const middle = new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 1, detail: 1 });
-    link.dispatchEvent(middle);
-    expect(middle.defaultPrevented).toBe(false);
-    expect(document.activeElement).not.toBe($('#a11y-tray-heading-notes'));
+  it('a mouse press on a New Window link: the browser\'s focus on it goes on to its heading\'s button, as when the link was inside it', () => {
+    jest.useFakeTimers();
+    try {
+      const { $ } = render();
+      const link = $('#editors-notes a.new-window');
+      const heading = $('#a11y-tray-heading-notes');
+      // Any button (left, middle, right): the browser's own mousedown is left alone (link drag, menu, selection),
+      // and where the browser focuses the pressed link (Chrome, Firefox: jsdom does not, so focus() stands for it),
+      // the focus goes on to the heading's button.
+      for (const button of [0, 1, 2]) {
+        heading.blur();
+        link.blur();
+        const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true, button, detail: 1 });
+        link.dispatchEvent(down);
+        expect(down.defaultPrevented).toBe(false);
+        link.focus();
+        // Not during the mousedown (Chrome would drop the press's link drag), right after it.
+        expect(document.activeElement).toBe(link);
+        jest.runOnlyPendingTimers();
+        expect(document.activeElement).toBe(heading);
+      }
+      // Where the browser gives a pressed link no focus (Safari), nothing is focused by the page.
+      heading.blur();
+      link.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0, detail: 1 }));
+      jest.runOnlyPendingTimers();
+      expect(document.activeElement).toBe(document.body);
+      // Focus that does not come from a press (Tab) stays on the link.
+      link.focus();
+      expect(document.activeElement).toBe(link);
+      link.blur();
+      // A screen reader's press (Firefox: mousedown with mozInputSource 0, then focus) counts as keys: the link keeps it.
+      firefoxScreenReaderClick(link);
+      expect(document.activeElement).toBe(link);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });
