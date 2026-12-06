@@ -62,8 +62,18 @@ const stack: Trap[] = [];
 const inertCount = new Map<HTMLElement, number>();
 let listening = false;
 
+/**
+ * The topmost trap whose container is still in the page. A container taken
+ * out of the page without its trap being ended (a page rebuilt around it)
+ * must not keep Tab and Escape: Tab would have nowhere to go.
+ */
 function top(): Trap | undefined {
-  return stack[stack.length - 1];
+  for (let i = stack.length - 1; i >= 0; i--) {
+    if (stack[i].container.isConnected) {
+      return stack[i];
+    }
+  }
+  return undefined;
 }
 
 function onKeydown(event: KeyboardEvent): void {
@@ -99,13 +109,22 @@ function onKeydown(event: KeyboardEvent): void {
   if (!inside) {
     event.preventDefault();
     focusEl(event.shiftKey ? last : first);
-  } else if (event.shiftKey && (active === first || active === container)) {
+  } else if (event.shiftKey && (active === first || active === container || precedes(active, first))) {
+    // Also from an element before the first Tab stop (the title focused with
+    // tabindex="-1" at the top): the browser would go to the page behind.
     event.preventDefault();
     focusEl(last);
-  } else if (!event.shiftKey && active === last) {
+  } else if (!event.shiftKey && (active === last || precedes(last, active))) {
+    // Also from an element after the last Tab stop (a script-focused target
+    // at the bottom, or the container itself when its stops come first).
     event.preventDefault();
     focusEl(first);
   }
+}
+
+/** True when a comes before b in document order and does not contain it. */
+function precedes(a: Node, b: Node): boolean {
+  return a !== b && !a.contains(b) && !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 }
 
 function focusEl(el: HTMLElement | null, preventScroll = false): void {
@@ -131,6 +150,16 @@ function unlistenIfIdle(): void {
     document.removeEventListener('keydown', onKeydown, true);
     listening = false;
   }
+}
+
+/**
+ * Where focusInitial() puts focus: initialFocus (an element, or a selector
+ * inside), else the first [data-a11y-autofocus], else the first shown h1-h4
+ * or .modal-title, else the first Tab stop, else the container. (The target
+ * may not be focusable yet: focusInitial() makes it a focus target.)
+ */
+export function initialFocusTarget(container: HTMLElement, initial?: TrapOptions['initialFocus']): HTMLElement {
+  return initialTarget(container, initial);
 }
 
 function initialTarget(container: HTMLElement, initial: TrapOptions['initialFocus']): HTMLElement {

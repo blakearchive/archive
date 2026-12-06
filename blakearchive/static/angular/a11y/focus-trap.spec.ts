@@ -68,6 +68,39 @@ describe('trapFocus', () => {
     trap.deactivate();
   });
 
+  it('Shift+Tab from the title (before the first Tab stop) wraps to the last, not to the page behind', () => {
+    const trap = trapFocus(dialog);
+    expect(document.activeElement!.classList.contains('modal-title')).toBe(true);
+    const event = tab(true);
+    expect(event.defaultPrevented).toBe(true);
+    expect(document.activeElement!.id).toBe('last');
+    trap.deactivate();
+  });
+
+  it('Tab from a focused element after the last Tab stop wraps to the first', () => {
+    const tail = document.createElement('p');
+    tail.id = 'tail';
+    tail.setAttribute('tabindex', '-1');
+    dialog.appendChild(tail);
+    const trap = trapFocus(dialog, { initialFocus: '#tail' });
+    expect(document.activeElement).toBe(tail);
+    const event = tab();
+    expect(event.defaultPrevented).toBe(true);
+    expect(document.activeElement!.id).toBe('first');
+    trap.deactivate();
+  });
+
+  it('a trap whose container has left the page no longer takes Tab and Escape', () => {
+    const onEscape = jest.fn();
+    const trap = trapFocus(dialog, { onEscape, initialFocus: '#first' });
+    dialog.remove();
+    (document.getElementById('behind') as HTMLElement).focus();
+    expect(tab().defaultPrevented).toBe(false);
+    document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    expect(onEscape).not.toHaveBeenCalled();
+    trap.deactivate();
+  });
+
   it('brings focus that got outside back in on Tab', () => {
     const trap = trapFocus(dialog, { initialFocus: '#first' });
     (document.getElementById('behind') as HTMLElement).focus();
