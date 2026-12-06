@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Router } from '@angular/router';
-import { Observable, ReplaySubject, combineLatest, of, throwError } from 'rxjs';
+import { Observable, ReplaySubject, combineLatest, defer, of, throwError } from 'rxjs';
 import { map, catchError, tap, switchMap } from 'rxjs/operators';
 import { BlakeObjectService } from './blake-object.service';
 import { BlakeCopyService } from './blake-copy.service';
@@ -487,8 +487,9 @@ export class BlakeDataService {
 
             // A virtual work (a group such as the letters) has one "copy" holding
             // all its objects; those objects are what the work page lists.
+            // Without that copy the AngularJS service failed (workCopies[0].bad_id).
             if (!copies || !copies[0]) {
-              return of(void 0);
+              return throwError(() => new Error('No copy for virtual work: ' + workId));
             }
 
             return this.getObjectsForCopy(copies[0].bad_id).pipe(
@@ -569,7 +570,9 @@ export class BlakeDataService {
   setWorkNoCopies(workId: string): Observable<void> {
     const request = ++this.workRequest;
 
+    // As in AngularJS, a work that cannot be loaded is selected as undefined.
     return this.start(this.getWork(workId).pipe(
+      catchError(() => of(undefined)),
       tap(data => {
         if (request === this.workRequest) {
           this.blakeData.work = data;
@@ -587,23 +590,30 @@ export class BlakeDataService {
    * the object's 'viewSubMenu::readingMode' announcement finds it loaded.
    */
   setSelectedCopy(copyId: string, descId?: string | null): Observable<void> {
-    return this.start(this.selectCopy(copyId, descId, true, false));
+    return this.start(this.selectCopy(copyId, descId, true, false).pipe(map(() => void 0)));
   }
 
+  /**
+   * The work of setSelectedCopy and changeCopy. With waitForObject it ends once
+   * the object is chosen and gives true when an object was selected; without,
+   * it ends as soon as the copy is in place.
+   */
   private selectCopy(copyId: string, descId: string | null | undefined, updateUrl: boolean,
-                     waitForObject: boolean): Observable<void> {
+                     waitForObject: boolean): Observable<boolean> {
     const request = ++this.copyRequest;
     const workBadMatch = copyId.indexOf('.');
     const workId = workBadMatch > 0 ? copyId.substring(0, workBadMatch) : copyId;
 
+    // The requests go out in the AngularJS order: the copy, its objects, then the
+    // work and its copies (setSelectedWork starts when it is subscribed to).
     return combineLatest([
       this.getCopy(copyId).pipe(catchError(() => of(null))),
       this.getObjectsForCopy(copyId),
-      this.setSelectedWork(workId)
+      defer(() => this.setSelectedWork(workId))
     ]).pipe(
       switchMap(([copy, copyObjects]) => {
         if (request !== this.copyRequest) {
-          return of(void 0);
+          return of(false);
         }
 
         // Bad or mismatched copyId (e.g. a virtual work's object id used instead
@@ -632,17 +642,20 @@ export class BlakeDataService {
 
         const selection = selectedObject$.pipe(
           switchMap(object =>
-            request === this.copyRequest && object ? this.selectObject(object, updateUrl) : of(void 0)
+            request === this.copyRequest && object
+              ? this.selectObject(object, updateUrl).pipe(map(() => true))
+              : of(false)
           )
         );
 
         if (waitForObject) {
-          return selection;
+          // An object that cannot be shown does not keep the copy from changing
+          // (AngularJS changed copy without waiting for the object).
+          return selection.pipe(catchError(() => of(false)));
         }
         this.start(selection);
-        return of(void 0);
-      }),
-      map(() => void 0)
+        return of(false);
+      })
     );
   }
 
@@ -681,26 +694,33 @@ export class BlakeDataService {
     object.textmatch = {};
 
     const descIdForSuppQuery = object.supplemental ? object.supplemental : object.desc_id;
-    // One list failing leaves that list empty rather than losing the object.
-    const orEmpty = (source: Observable<any>): Observable<any> => source.pipe(catchError(() => of([])));
+    // A failed request gives undefined, as the AngularJS getters did.
+    const orNothing = (source: Observable<any>): Observable<any> => source.pipe(catchError(() => of(undefined)));
+    // AngularJS passed each list through BlakeObject.create(), which fails on
+    // undefined: a list that could not be loaded stops there, the lists after it
+    // keep {} and the object is not selected.
+    const list = (value: any, name: string): any => {
+      if (value == null) {
+        throw new Error('Could not load ' + name + ' for ' + object.desc_id);
+      }
+      return value;
+    };
 
     return combineLatest([
-      orEmpty(this.getObjectsFromSameMatrix(object.desc_id)),
-      orEmpty(this.getObjectsFromSameProductionSequence(object.desc_id)),
-      orEmpty(this.getObjectsWithSameMotif(object.desc_id)),
-      orEmpty(this.getSupplementalObjects(descIdForSuppQuery)),
-      this.getTextuallyReferencedMaterial(object.desc_id).pipe(
-        catchError(() => of({ objects: [], copies: [], works: [] }))
-      ),
-      orEmpty(this.getObjectsWithTextMatches(object.desc_id))
+      orNothing(this.getObjectsFromSameMatrix(object.desc_id)),
+      orNothing(this.getObjectsFromSameProductionSequence(object.desc_id)),
+      orNothing(this.getObjectsWithSameMotif(object.desc_id)),
+      orNothing(this.getSupplementalObjects(descIdForSuppQuery)),
+      orNothing(this.getTextuallyReferencedMaterial(object.desc_id)),
+      orNothing(this.getObjectsWithTextMatches(object.desc_id))
     ]).pipe(
       tap(([matrix, sequence, motif, supplementalObjects, textRef, textMatch]) => {
-        object.matrix = matrix || [];
-        object.sequence = sequence || [];
-        object.motif = motif || [];
+        object.matrix = list(matrix, 'matrix');
+        object.sequence = list(sequence, 'sequence');
+        object.motif = list(motif, 'motif');
         object.text_ref = textRef;
-        object.supplemental_objects = supplementalObjects || [];
-        object.textmatch = textMatch || [];
+        object.supplemental_objects = list(supplementalObjects, 'supplemental_objects');
+        object.textmatch = list(textMatch, 'textmatch');
       }),
       map(() => void 0)
     );
@@ -770,19 +790,22 @@ export class BlakeDataService {
     this.blakeData.fragment_pairs = [];
 
     // The address is changed once the object is chosen, so it names that object.
+    // AngularJS put descId in the address with the copy, and the object then
+    // replaced it with its own id unless it was a supplemental view.
     return this.start(this.selectCopy(copyId, descId, false, true).pipe(
-      tap(() => {
+      tap(chosen => {
         const selected = this.blakeData.object;
         const queryParams: any = {};
         if (descId) {
           queryParams.descId = descId;
-        } else if (selected?.desc_id && !selected.supplemental) {
+        } else if (chosen && selected?.desc_id && !selected.supplemental) {
           queryParams.descId = selected.desc_id;
         }
 
         this.copyLoadedByChangeCopy = copyId;
         this.router.navigate(['/copy', copyId], { queryParams });
-      })
+      }),
+      map(() => void 0)
     ));
   }
 
@@ -799,7 +822,10 @@ export class BlakeDataService {
   setSelectedExhibit(exhibitId: string): Observable<void> {
     const request = ++this.exhibitRequest;
 
+    // As in AngularJS, an exhibition that cannot be loaded is selected as
+    // undefined, and the selection is still done.
     return this.start(this.getExhibit(exhibitId).pipe(
+      catchError(() => of(undefined)),
       tap(exhibit => {
         if (request === this.exhibitRequest) {
           this.blakeData.exhibit = exhibit;
@@ -812,7 +838,9 @@ export class BlakeDataService {
   setSelectedPreview(previewId: string): Observable<void> {
     const request = ++this.previewRequest;
 
+    // As setSelectedExhibit: a failed request selects undefined.
     return this.start(this.getPreview(previewId).pipe(
+      catchError(() => of(undefined)),
       tap(preview => {
         if (request === this.previewRequest) {
           this.blakeData.preview = preview;
