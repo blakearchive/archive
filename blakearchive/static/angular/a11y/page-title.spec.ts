@@ -336,6 +336,18 @@ describe('PageTitleService: when the title is written and announced', () => {
     expect(said.length).toBe(1);
   });
 
+  it('a work in preview that completes its own address (?descId=) is announced once', () => {
+    const satan = { bad_id: 'but661', title: 'Satan Calling Up His Legions', composition_date_string: 'c. 1799-1805' };
+    go('/', true);
+    go('/preview/but661');
+    data.work = satan;
+    settle();
+    jest.advanceTimersByTime(20);
+    go('/preview/but661?descId=but661.1.pt.01');
+    jest.advanceTimersByTime(20000);
+    expect(said).toEqual(['Satan Calling Up His Legions (Composed c. 1799-1805) - Work in Preview | The William Blake Archive']);
+  });
+
   it('no flicker: the page loading other data before its address changes keeps its title', () => {
     data.work = thel;
     data.copy = thelB;

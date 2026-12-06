@@ -31,6 +31,8 @@ import { BlakeDataService } from '../services/blake-data.service';
  * - A step from one object of a copy (or "show me" window) to another, which
  *   changes ?descId= in the address, changes the title without announcing it:
  *   the copy page says which object is shown itself ("Object 2 of 8: ...").
+ *   So does any other change of the query alone, except a new search and
+ *   another sub-page of a static page (?p=), which are other pages.
  *
  * Order: the title is handed to the announcer after the next rendering
  * (afterRender), so after the focus move to <main> of decision D6, which
@@ -81,9 +83,13 @@ export class PageTitleService implements OnDestroy {
   navigated(url: string, info: { first: boolean }): void {
     const address = url.split('#')[0].replace(/\/+(?=\?|$)/, '') || '/';
     const previous = this.url === null ? null : this.address;
+    const route = parseAddress(address);
     const samePlace = previous !== null && (address === previous ||
-      // ?descId= of a copy page or "show me" window: another object, the same page.
-      (parseAddress(address).path === parseAddress(previous).path && /^(copy|showme)$/.test(parseAddress(address).kind)));
+      // Only the query changed: ?descId= of a copy page, a "show me" window or
+      // a work in preview (another object, or the page completing its own
+      // address) is the same page. A new search, and another sub-page of a
+      // static page (?p=), are other pages.
+      (route.path === parseAddress(previous).path && route.kind !== 'search' && route.kind !== 'static'));
     this.url = url;
     this.address = address;
     if (!samePlace) {
