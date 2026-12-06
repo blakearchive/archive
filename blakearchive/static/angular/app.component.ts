@@ -293,13 +293,15 @@ export class AppComponent implements OnInit, OnDestroy {
    * - <a href="#name"> scrolls to that place on the page and puts the #name in
    *   the address. With <base href="/">
    *   the browser would otherwise take both of these to the home page;
-   * - a link with a target, a download or a modifier key, and a link to a file
+   * - a link with a target or a download, a click with Ctrl, Cmd or Shift, and a link to a file
    *   (/static, /images, /bad ...) or to another site, is left to the browser.
    */
   @HostListener('document:click', ['$event'])
   onDocumentClick(event: MouseEvent): void {
+    // As AngularJS $location: Ctrl, Cmd and Shift leave the link to the
+    // browser (new tab or window), Alt does not.
     if (event.defaultPrevented || event.button !== 0 ||
-        event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
+        event.ctrlKey || event.metaKey || event.shiftKey) {
       return;
     }
 
