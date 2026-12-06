@@ -21,6 +21,10 @@ import { EditorNotesComponent } from './editor-notes.component';
 import { CopyInformationComponent } from './copy-information.component';
 import { ClientPpiModalService, getClientPpi } from './client-ppi.component';
 import { objectLabel } from '../services/object-viewer.service';
+import { PressableDirective } from '../a11y/pressable.directive';
+import { DialogDirective } from '../a11y/dialog.directive';
+import { FocusRestoreService } from '../a11y/focus-restore.service';
+import { AnnouncerService } from '../a11y/announcer.service';
 
 /** What can be shown under the objects, or under one of them (AngularJS vm.apparatus / vm.apparatusArray). */
 const APPARATUS = [
@@ -75,22 +79,24 @@ const LETTER_APPARATUS = ['transcriptions', 'illustrationdescriptions', 'editors
     IllustrationDescriptionComponent,
     EditorNotesComponent,
     CopyInformationComponent,
-    AnimateShowDirective
+    AnimateShowDirective,
+    PressableDirective,
+    DialogDirective
   ],
   // For <ng-include>, the element AngularJS left around the essay of "illum".
   schemas: [CUSTOM_ELEMENTS_SCHEMA],
   template: `
-<div id="OverlayCopyInfo" class="overlay" [animateShow]="state.showOverlayCompareCopyInfo == true" style="top:52px">
-    <a style="text-decoration: none" href="" class="closebtnleft" (click)="setShowOverlayCompareCopyInfo(false)">&times;</a>
+<div id="OverlayCopyInfo" class="overlay" [animateShow]="state.showOverlayCompareCopyInfo == true" style="top:52px" [a11yDialog]="state.showOverlayCompareCopyInfo == true" a11yDialogLabelledby="a11y-overlay-copy-info-title" [a11yDialogInert]="[]" (a11yDialogDismiss)="setShowOverlayCompareCopyInfo(false)">
+    <a style="text-decoration: none" href="" class="closebtnleft" (click)="setShowOverlayCompareCopyInfo(false)" role="button" aria-label="Close copy information">&times;</a>
     <header class="page-header">
         <p class="subhead">COPY INFORMATION</p>
-        <h1 style="color:rgba(233,188,71,1)">{{ compareCopy?.title }} (Composed {{ compareCopy?.composition_date_string }})</h1>
+        <h1 style="color:rgba(233,188,71,1)" id="a11y-overlay-copy-info-title">{{ compareCopy?.title }} (Composed {{ compareCopy?.composition_date_string }})</h1>
     </header>
-    <div id="archive-tabs" role="tabpanel">
+    <div id="archive-tabs">
         <div class="container-fluid overlaycopyinfo">
             <div class="container">
                 <div class="tab-content">
-                    <div role="tabpanel" class="fadeinout tab-pane active in">
+                    <div class="fadeinout tab-pane active in">
                         <app-copy-information [copy]="compareCopy"></app-copy-information>
                     </div>
                 </div>
@@ -99,17 +105,17 @@ const LETTER_APPARATUS = ['transcriptions', 'illustrationdescriptions', 'editors
     </div>
 </div>
 
-<div id="OverlayCopyInfo2" class="overlay" [animateShow]="showOverlayRelatedCopyInfoFlag == true" style="top:52px">
-    <a style="text-decoration: none" href="" class="closebtnleft" (click)="showOverlayRelatedCopyInfoFlag = false">&times;</a>
+<div id="OverlayCopyInfo2" class="overlay" [animateShow]="showOverlayRelatedCopyInfoFlag == true" style="top:52px" [a11yDialog]="showOverlayRelatedCopyInfoFlag == true" a11yDialogLabelledby="a11y-overlay-copy-info2-title" [a11yDialogInert]="[]" (a11yDialogDismiss)="showOverlayRelatedCopyInfoFlag = false">
+    <a style="text-decoration: none" href="" class="closebtnleft" (click)="showOverlayRelatedCopyInfoFlag = false" role="button" aria-label="Close copy information">&times;</a>
     <header class="page-header">
         <p class="subhead">COPY INFORMATION</p>
-        <h1 style="color:rgba(233,188,71,1)">{{ HoveredObject?.copy_title }} (Composed {{ HoveredObject?.copy_composition_date_string }})</h1>
+        <h1 style="color:rgba(233,188,71,1)" id="a11y-overlay-copy-info2-title">{{ HoveredObject?.copy_title }} (Composed {{ HoveredObject?.copy_composition_date_string }})</h1>
     </header>
-    <div id="archive-tabs" role="tabpanel">
+    <div id="archive-tabs">
         <div class="container-fluid overlaycopyinfo">
             <div class="container">
                 <div class="tab-content">
-                    <div role="tabpanel" class="fadeinout tab-pane active in">
+                    <div class="fadeinout tab-pane active in">
                         <app-copy-information [copy]="RelatedCopy"></app-copy-information>
                     </div>
                 </div>
@@ -124,21 +130,21 @@ const LETTER_APPARATUS = ['transcriptions', 'illustrationdescriptions', 'editors
             <!-- for letters -->
             <ng-container *ngIf="bds.copy?.bad_id == 'letters' || bds.copy?.bad_id == 'shakespearewc'"><div class="item" *ngFor="let o of groupObjects(); index as $index; trackBy: trackByIndex">
                 <div *ngIf="apparatus == 'transcriptions' || apparatus == 'illustrationdescriptions' || apparatus == 'editorsnotes' || apparatus == 'imagesonly' || apparatus == 'comparewith'" class="btn-group edit-object" role="group" style="margin-bottom:0px;margin-left:28px">
-                        <button type="button" style="height:21px;line-height:0.6;background-image: url('/static/img/global/detail-tray-icons.png');background-repeat: no-repeat;background-position:2px 1px" [ngClass]="{'hover':apparatusArray[$index] == 'transcriptions'}" class="btn btn-default" (click)="showIndividualTranscriptions($index)">
+                        <button type="button" style="height:21px;line-height:0.6;background-image: url('/static/img/global/detail-tray-icons.png');background-repeat: no-repeat;background-position:2px 1px" [ngClass]="{'hover':apparatusArray[$index] == 'transcriptions'}" class="btn btn-default" (click)="showIndividualTranscriptions($index)" aria-label="Show diplomatic transcriptions" [attr.aria-pressed]="apparatusArray[$index] == 'transcriptions'">
                             <span class="gr-abbreviation" style="height:21px;font-size:13px;"></span>
                             <span class="gr-title">Show diplomatic transcriptions</span>
                         </button>
-                        <button type="button" style="height:21px;line-height:0.6;background-image: url('/static/img/global/detail-tray-icons.png');background-repeat: no-repeat;background-position:3px -121px" [ngClass]="{'hover':apparatusArray[$index] == 'illustrationdescriptions'}" class="btn btn-default" (click)="showIndividualIllustrationDescriptions($index)">
+                        <button type="button" style="height:21px;line-height:0.6;background-image: url('/static/img/global/detail-tray-icons.png');background-repeat: no-repeat;background-position:3px -121px" [ngClass]="{'hover':apparatusArray[$index] == 'illustrationdescriptions'}" class="btn btn-default" (click)="showIndividualIllustrationDescriptions($index)" aria-label="Show illustration descriptions" [attr.aria-pressed]="apparatusArray[$index] == 'illustrationdescriptions'">
                             <span class="gr-abbreviation" style="height:21px;font-size:14px"></span>
                             <span class="gr-title">Show illustration descriptions</span>
                         </button>
-                        <button type="button" class="btn btn-default" style="height:21px;line-height:0.6;background-image: url('/static/img/global/detail-tray-icons.png');background-repeat: no-repeat;background-position:3px -245px" [ngClass]="{'hover':apparatusArray[$index] == 'editorsnotes'}" (click)="showIndividualEditorsNotes($index)">
+                        <button type="button" class="btn btn-default" style="height:21px;line-height:0.6;background-image: url('/static/img/global/detail-tray-icons.png');background-repeat: no-repeat;background-position:3px -245px" [ngClass]="{'hover':apparatusArray[$index] == 'editorsnotes'}" (click)="showIndividualEditorsNotes($index)" aria-label="Show editors' notes" [attr.aria-pressed]="apparatusArray[$index] == 'editorsnotes'">
                             <span class="gr-abbreviation" style="height:21px;font-size:13px"></span>
                             <span class="gr-title">Show editors' notes</span>
                         </button>
                     </div>
                 <div class="reading-wrapper" auto-height adjust="150" breakpoint="768" [id]="cssSafeId(o.desc_id)">
-                    <img magnify-image src="/images/{{ o.dbi }}.{{dpi}}.jpg" [attr.alt]="label(o)" (click)="changeObject(o)">
+                    <img magnify-image src="/images/{{ o.dbi }}.{{dpi}}.jpg" [attr.alt]="label(o)" (click)="changeObject(o)" a11yPressable [attr.aria-label]="label(o) + ', open in Gallery Mode'">
                     <div class="reading-copy">
                         <div class="reading-copy-inner" style="width:90vh" [class.ng-hide]="!letterShows('transcriptions', $index)" [style.display]="letterShows('transcriptions', $index) ? null : 'none'">
                             <h4 *ngIf="o.title" (click)="changeObject(o)">{{o.title}}<br><span>{{ o.full_object_id }}</span></h4>
@@ -161,36 +167,36 @@ const LETTER_APPARATUS = ['transcriptions', 'illustrationdescriptions', 'editors
             <!-- for everything else -->
             <ng-container *ngIf="bds.copy?.bad_id != 'letters' && bds.copy?.bad_id != 'shakespearewc'"><div class="item" *ngFor="let o of mainObjects(); index as $index; trackBy: trackByIndex">
                 <div *ngIf="apparatus == 'transcriptions' || apparatus == 'illustrationdescriptions' || apparatus == 'editorsnotes' || apparatus == 'imagesonly' || apparatus == 'comparewith'" class="btn-group edit-object" role="group" style="margin-bottom:0px;margin-left:28px">
-                        <button tooltip="Diplomatic Transcription" tooltip-placement="bottom" type="button" style="height:21px;line-height:0.6;background-image: url('/static/img/global/detail-tray-icons.png');background-repeat: no-repeat;background-position:2px 1px" [ngClass]="{'hover':apparatusArray[$index] == 'transcriptions'}" class="btn btn-default black-tooltip-arrow" (click)="showIndividualTranscriptions($index)">
+                        <button tooltip="Diplomatic Transcription" tooltip-placement="bottom" type="button" style="height:21px;line-height:0.6;background-image: url('/static/img/global/detail-tray-icons.png');background-repeat: no-repeat;background-position:2px 1px" [ngClass]="{'hover':apparatusArray[$index] == 'transcriptions'}" class="btn btn-default black-tooltip-arrow" (click)="showIndividualTranscriptions($index)" aria-label="Show diplomatic transcriptions" [attr.aria-pressed]="apparatusArray[$index] == 'transcriptions'">
                             <span class="gr-abbreviation" style="height:21px;font-size:13px;"></span>
                             <span class="gr-title">Show diplomatic transcriptions</span>
                         </button>
-                        <button tooltip="Illustration Description" tooltip-placement="bottom" type="button" style="height:21px;line-height:0.6;background-image: url('/static/img/global/detail-tray-icons.png');background-repeat: no-repeat;background-position:3px -121px" [ngClass]="{'hover':apparatusArray[$index] == 'illustrationdescriptions'}" class="btn btn-default black-tooltip-arrow" (click)="showIndividualIllustrationDescriptions($index)">
+                        <button tooltip="Illustration Description" tooltip-placement="bottom" type="button" style="height:21px;line-height:0.6;background-image: url('/static/img/global/detail-tray-icons.png');background-repeat: no-repeat;background-position:3px -121px" [ngClass]="{'hover':apparatusArray[$index] == 'illustrationdescriptions'}" class="btn btn-default black-tooltip-arrow" (click)="showIndividualIllustrationDescriptions($index)" aria-label="Show illustration descriptions" [attr.aria-pressed]="apparatusArray[$index] == 'illustrationdescriptions'">
                             <span class="gr-abbreviation" style="height:21px;font-size:14px"></span>
                             <span class="gr-title">Show illustration descriptions</span>
                         </button>
-                        <button tooltip="Editors' Notes" tooltip-placement="bottom" type="button" class="btn btn-default black-tooltip-arrow" style="height:21px;line-height:0.6;background-image: url('/static/img/global/detail-tray-icons.png');background-repeat: no-repeat;background-position:3px -245px" [ngClass]="{'hover':apparatusArray[$index] == 'editorsnotes'}" (click)="showIndividualEditorsNotes($index)">
+                        <button tooltip="Editors' Notes" tooltip-placement="bottom" type="button" class="btn btn-default black-tooltip-arrow" style="height:21px;line-height:0.6;background-image: url('/static/img/global/detail-tray-icons.png');background-repeat: no-repeat;background-position:3px -245px" [ngClass]="{'hover':apparatusArray[$index] == 'editorsnotes'}" (click)="showIndividualEditorsNotes($index)" aria-label="Show editors' notes" [attr.aria-pressed]="apparatusArray[$index] == 'editorsnotes'">
                             <span class="gr-abbreviation" style="height:21px;font-size:13px"></span>
                             <span class="gr-title">Show editors' notes</span>
                         </button>
-                        <button tooltip="Add to Lightbox" tooltip-placement="bottom" type="button " class="btn btn-default black-tooltip-arrow" style="height:21px;line-height:0.6;background-image: url('/static/img/global/edit-icons.png');background-repeat: no-repeat;background-position:2px 3px;background-size:20px" [ngClass]="{ 'hover':apparatusArray[$index] == 'lightbox'}" (click)="addToLightBox(o)">
+                        <button tooltip="Add to Lightbox" tooltip-placement="bottom" type="button " class="btn btn-default black-tooltip-arrow" style="height:21px;line-height:0.6;background-image: url('/static/img/global/edit-icons.png');background-repeat: no-repeat;background-position:2px 3px;background-size:20px" [ngClass]="{ 'hover':apparatusArray[$index] == 'lightbox'}" (click)="addToLightBox(o)" aria-label="Add to lightbox">
                             <span class="gr-abbreviation " style="height:21px;font-size:13px "></span>
                             <span class="gr-title ">Add to lightbox</span>
                         </button>
 
-                        <button *ngIf="apparatus != 'comparewith'" tooltip="Objects from the Same Matrix" tooltip-placement="bottom" type="button " class="btn btn-default black-tooltip-arrow" style="height:21px;line-height:0.6 " [ngClass]="{ 'hover':apparatusArray[$index] == 'samematrix'}" (click)="showObjectsSameMatrix($index,o)">
+                        <button *ngIf="apparatus != 'comparewith'" tooltip="Objects from the Same Matrix" tooltip-placement="bottom" type="button " class="btn btn-default black-tooltip-arrow" style="height:21px;line-height:0.6 " [ngClass]="{ 'hover':apparatusArray[$index] == 'samematrix'}" (click)="showObjectsSameMatrix($index,o)" aria-label="M: Show objects from the same matrix" [attr.aria-pressed]="apparatusArray[$index] == 'samematrix'">
                             <span class="gr-abbreviation " style="height:21px;font-size:13px ">M</span>
                             <span class="gr-title ">Show objects from the same matrix</span>
                         </button>
-                        <button *ngIf="apparatus != 'comparewith'" tooltip="Objects from the Same Production Sequence" tooltip-placement="bottom" type="button " class="btn btn-default black-tooltip-arrow" style="height:21px;line-height:0.6 " [ngClass]="{ 'hover':apparatusArray[$index] == 'productionsequence'}" (click)="showObjectsProductionSequence($index,o)">
+                        <button *ngIf="apparatus != 'comparewith'" tooltip="Objects from the Same Production Sequence" tooltip-placement="bottom" type="button " class="btn btn-default black-tooltip-arrow" style="height:21px;line-height:0.6 " [ngClass]="{ 'hover':apparatusArray[$index] == 'productionsequence'}" (click)="showObjectsProductionSequence($index,o)" aria-label="PS: Show objects from the same production sequence" [attr.aria-pressed]="apparatusArray[$index] == 'productionsequence'">
                             <span class="gr-abbreviation " style="height:21px;font-size:13px ">PS</span>
                             <span class="gr-title ">Show objects from the same production sequence</span>
                         </button>
-                        <button *ngIf="apparatus != 'comparewith'" tooltip="Objects with a Similar Design" tooltip-placement="bottom" type="button " class="btn btn-default black-tooltip-arrow" style="height:21px;line-height:0.6 " [ngClass]="{ 'hover':apparatusArray[$index] == 'motif'}" (click)="showObjectsWithSimilarDesign($index,o)">
+                        <button *ngIf="apparatus != 'comparewith'" tooltip="Objects with a Similar Design" tooltip-placement="bottom" type="button " class="btn btn-default black-tooltip-arrow" style="height:21px;line-height:0.6 " [ngClass]="{ 'hover':apparatusArray[$index] == 'motif'}" (click)="showObjectsWithSimilarDesign($index,o)" aria-label="D: Show objects with a similar design" [attr.aria-pressed]="apparatusArray[$index] == 'motif'">
                             <span class="gr-abbreviation " style="height:21px;font-size:13px ">D</span>
                             <span class="gr-title ">Show objects with a similar design</span>
                         </button>
-                        <button *ngIf="apparatus != 'comparewith'" tooltip="Related Texts or Images" tooltip-placement="bottom" type="button " class="btn btn-default black-tooltip-arrow" style="height:21px;line-height:0.6 " [ngClass]="{ 'hover':apparatusArray[$index] == 'textreference'}" (click)="showObjectsTextReference($index,o)">
+                        <button *ngIf="apparatus != 'comparewith'" tooltip="Related Texts or Images" tooltip-placement="bottom" type="button " class="btn btn-default black-tooltip-arrow" style="height:21px;line-height:0.6 " [ngClass]="{ 'hover':apparatusArray[$index] == 'textreference'}" (click)="showObjectsTextReference($index,o)" aria-label="T: Show objects with textual references" [attr.aria-pressed]="apparatusArray[$index] == 'textreference'">
                             <span class="gr-abbreviation " style="height:21px;font-size:13px ">T</span>
                             <span class="gr-title ">Show objects with textual references</span>
                         </button>
@@ -202,7 +208,7 @@ const LETTER_APPARATUS = ['transcriptions', 'illustrationdescriptions', 'editors
 
 
                 <div class="reading-wrapper" auto-height adjust="150" breakpoint="768" [id]="cssSafeId(o.desc_id)">
-                    <img [id]="getStrippedDescId(o.desc_id)" magnify-image (mouseover)="hover = true;" (mouseleave)="hover = false;" src="/images/{{ o.dbi }}.{{dpi}}.jpg" [attr.alt]="label(o)" (click)="changeObject(o)">
+                    <img [id]="getStrippedDescId(o.desc_id)" magnify-image (mouseover)="hover = true;" (mouseleave)="hover = false;" src="/images/{{ o.dbi }}.{{dpi}}.jpg" [attr.alt]="label(o)" (click)="changeObject(o)" a11yPressable [attr.aria-label]="label(o) + ', open in Gallery Mode'">
 
                     <div class="reading-copy">
                         <div class="reading-copy-inner" style="width:90vh" [class.ng-hide]="!shows('transcriptions', $index)" [style.display]="shows('transcriptions', $index) ? null : 'none'">
@@ -243,7 +249,7 @@ const LETTER_APPARATUS = ['transcriptions', 'illustrationdescriptions', 'editors
                         <div auto-height adjust="150 " breakpoint="768 " class="reading-copy-inner" style="width:90vh" [class.ng-hide]="!shows('samematrix', $index)" [style.display]="shows('samematrix', $index) ? null : 'none'">
 
                             <ng-container *ngIf="objectsSameMatrix != null && done1 == true"><div (mouseover)="HoveredObject = sm" style="height:100%" *ngFor="let sm of list(objectsSameMatrix)">
-                            <img style="margin-bottom:10%" [attr.src]="src('/images/', sm.dbi, '.', dpi, '.jpg')" [attr.alt]="relatedLabel(sm)" (click)="changeCopy(sm.copy_bad_id,sm.desc_id)">
+                            <img style="margin-bottom:10%" [attr.src]="src('/images/', sm.dbi, '.', dpi, '.jpg')" [attr.alt]="relatedLabel(sm)" (click)="changeCopy(sm.copy_bad_id,sm.desc_id)" a11yPressable [attr.aria-label]="relatedLabel(sm) + ', open in its copy'">
                             </div></ng-container>
 
                             <div *ngIf="isBlank(objectsSameMatrix) && done1 == true">
@@ -255,7 +261,7 @@ const LETTER_APPARATUS = ['transcriptions', 'illustrationdescriptions', 'editors
                         <div auto-height adjust="150 " breakpoint="768 " class="reading-copy-inner" style="width:90vh" [class.ng-hide]="!shows('motif', $index)" [style.display]="shows('motif', $index) ? null : 'none'">
 
                             <ng-container *ngIf="objectsWithSameMotif != null && done2 == true"><div (mouseover)="HoveredObject = owsm" style="height:100%" *ngFor="let owsm of list(objectsWithSameMotif)">
-                            <img style="margin-bottom:10%" [attr.src]="src('/images/', owsm.dbi, '.', dpi, '.jpg')" [attr.alt]="relatedLabel(owsm)" (click)="changeCopy(owsm.copy_bad_id,undefined)">
+                            <img style="margin-bottom:10%" [attr.src]="src('/images/', owsm.dbi, '.', dpi, '.jpg')" [attr.alt]="relatedLabel(owsm)" (click)="changeCopy(owsm.copy_bad_id,undefined)" a11yPressable [attr.aria-label]="relatedLabel(owsm) + ', open in its copy'">
                             </div></ng-container>
 
                             <div *ngIf="isBlank(objectsWithSameMotif) && done2 == true">
@@ -267,7 +273,7 @@ const LETTER_APPARATUS = ['transcriptions', 'illustrationdescriptions', 'editors
                          <div auto-height adjust="150 " breakpoint="768 " class="reading-copy-inner" style="width:90vh" [class.ng-hide]="!shows('productionsequence', $index)" [style.display]="shows('productionsequence', $index) ? null : 'none'">
 
                             <ng-container *ngIf="objectsProductionSequence != null && done3 == true"><div (mouseover)="HoveredObject = ps" style="height:100%" *ngFor="let ps of list(objectsProductionSequence)">
-                            <img style="margin-bottom:10%" [attr.src]="src('/images/', ps.dbi, '.', dpi, '.jpg')" [attr.alt]="relatedLabel(ps)" (click)="changeCopy(ps.copy_bad_id,undefined)">
+                            <img style="margin-bottom:10%" [attr.src]="src('/images/', ps.dbi, '.', dpi, '.jpg')" [attr.alt]="relatedLabel(ps)" (click)="changeCopy(ps.copy_bad_id,undefined)" a11yPressable [attr.aria-label]="relatedLabel(ps) + ', open in its copy'">
                             </div></ng-container>
 
                             <div *ngIf="isBlank(objectsProductionSequence) && done3 == true">
@@ -279,13 +285,13 @@ const LETTER_APPARATUS = ['transcriptions', 'illustrationdescriptions', 'editors
                          <div class="reading-copy-inner" style="width:90vh" [class.ng-hide]="!shows('textreference', $index)" [style.display]="shows('textreference', $index) ? null : 'none'">
 
                             <ng-container *ngIf="!isBlank(objectsTextReference?.objects) && done4 == true"><div (mouseover)="HoveredObject = tr" style="height:100%" *ngFor="let tr of list(objectsTextReference?.objects)">
-                            <img style="margin-bottom:10%" [attr.src]="src('/images/', tr.dbi, '.', dpi, '.jpg')" [attr.alt]="relatedLabel(tr)" (click)="changeCopy(tr.copy_bad_id,undefined)">
+                            <img style="margin-bottom:10%" [attr.src]="src('/images/', tr.dbi, '.', dpi, '.jpg')" [attr.alt]="relatedLabel(tr)" (click)="changeCopy(tr.copy_bad_id,undefined)" a11yPressable [attr.aria-label]="relatedLabel(tr) + ', open in its copy'">
                             </div></ng-container>
                             <ng-container *ngIf="!isBlank(objectsTextReference?.copies) && done4 == true"><div (mouseover)="HoveredObject = tr" style="height:100%" *ngFor="let tr of list(objectsTextReference?.copies)">
-                            <img style="margin-bottom:10%" [attr.src]="src('/images/', tr.image, '.100.jpg')" [attr.alt]="relatedLabel(tr)" (click)="changeCopy(tr.copy_bad_id,undefined)">
+                            <img style="margin-bottom:10%" [attr.src]="src('/images/', tr.image, '.100.jpg')" [attr.alt]="relatedLabel(tr)" (click)="changeCopy(tr.copy_bad_id,undefined)" a11yPressable [attr.aria-label]="relatedLabel(tr) + ', open in its copy'">
                             </div></ng-container>
                             <ng-container *ngIf="!isBlank(objectsTextReference?.works) && done4 == true"><div (mouseover)="HoveredObject = tr" style="height:100%" *ngFor="let tr of list(objectsTextReference?.works)">
-                            <img style="margin-bottom:10%" [attr.src]="src('/images/', tr.image, '.jpg')" [attr.alt]="relatedLabel(tr)" (click)="changeCopy(tr.copy_bad_id,undefined)">
+                            <img style="margin-bottom:10%" [attr.src]="src('/images/', tr.image, '.jpg')" [attr.alt]="relatedLabel(tr)" (click)="changeCopy(tr.copy_bad_id,undefined)" a11yPressable [attr.aria-label]="relatedLabel(tr) + ', open in its copy'">
                             </div></ng-container>
 
                             <div *ngIf="isBlank(objectsTextReference?.objects) && isBlank(objectsTextReference?.copies) && isBlank(objectsTextReference?.works) && done4 == true">
@@ -300,7 +306,7 @@ const LETTER_APPARATUS = ['transcriptions', 'illustrationdescriptions', 'editors
 
 
                     </div>
-                    <img [id]="getStrippedDescId(compareCopyObjects[o.desc_id]?.desc_id)" magnify-image style="padding-left:10px" *ngIf="apparatus == 'comparewith' && compareCopyObjects[o.desc_id] != null" (mouseover)="hover = true;" (mouseleave)="hover = false;" src="/images/{{ compareCopyObjects[o.desc_id]?.dbi }}.{{dpi}}.jpg" [attr.alt]="label(compareCopyObjects[o.desc_id])" (click)="changeCopy(compareCopyObjects[o.desc_id]?.copy_bad_id,compareCopyObjects[o.desc_id]?.desc_id)">
+                    <img [id]="getStrippedDescId(compareCopyObjects[o.desc_id]?.desc_id)" magnify-image style="padding-left:10px" *ngIf="apparatus == 'comparewith' && compareCopyObjects[o.desc_id] != null" (mouseover)="hover = true;" (mouseleave)="hover = false;" src="/images/{{ compareCopyObjects[o.desc_id]?.dbi }}.{{dpi}}.jpg" [attr.alt]="label(compareCopyObjects[o.desc_id])" (click)="changeCopy(compareCopyObjects[o.desc_id]?.copy_bad_id,compareCopyObjects[o.desc_id]?.desc_id)" a11yPressable [attr.aria-label]="label(compareCopyObjects[o.desc_id]) + ', copy ' + compareCopyId + ', open in its copy'">
                     <img style="padding-left:10px" alt="" *ngIf="apparatus == 'comparewith' && compareCopyObjects[o.desc_id] == null || apparatusArray[$index] == 'samematrix' || apparatusArray[$index] == 'motif' || apparatusArray[$index] == 'productionsequence' || apparatusArray[$index] == 'textreference'">
 
                     <div style="color:white; font-size:7px;" *ngIf="apparatus == 'comparewith' && compareCopyObjects[o.desc_id] != null || apparatusArray[$index] == 'samematrix' || apparatusArray[$index] == 'motif' || apparatusArray[$index] == 'productionsequence' || apparatusArray[$index] == 'textreference'"><span style="float:left">{{o.full_object_id}}</span><span *ngIf="state.truesize == true" style="float:left">, {{o.physical_description?.objsize?.['#text'] }}</span><span *ngIf="apparatus == 'comparewith' && compareCopyObjects[o.desc_id] != null && state.truesize == true" style="color:yellow;float:right;">{{compareCopyObjects[o.desc_id]?.full_object_id}}, {{ compareCopyObjects[o.desc_id]?.physical_description?.objsize?.['#text'] }}</span><span *ngIf="apparatus == 'comparewith' && compareCopyObjects[o.desc_id] != null && state.truesize == false" style="color:yellow;float:right;">{{compareCopyObjects[o.desc_id]?.full_object_id}}</span></div>
@@ -327,7 +333,7 @@ const LETTER_APPARATUS = ['transcriptions', 'illustrationdescriptions', 'editors
         <div class="compare-inner ">
             <ng-container *ngIf="bds.copy?.bad_id !='letters' && bds.copy?.bad_id !='shakespearewc'"><div class="item " *ngFor="let o of mainObjects()">
                 <div class="reading-wrapper " auto-height adjust="150 " breakpoint="768 " [id]="cssSafeId(o.desc_id) + ' '">
-                    <img magnify-image src="/images/{{ o.dbi }}.{{dpi}}.jpg " [attr.alt]="label(o)" (click)="changeObject(o)">
+                    <img magnify-image src="/images/{{ o.dbi }}.{{dpi}}.jpg " [attr.alt]="label(o)" (click)="changeObject(o)" a11yPressable [attr.aria-label]="label(o) + ', open in Gallery Mode'">
                     <div class="reading-copy ">
                         <div class="reading-copy-inner ">
                             <h4 *ngIf="o.title " (click)="changeObject(o)">{{o.title}}<br><span>{{ o.full_object_id }}</span></h4>
@@ -342,27 +348,27 @@ const LETTER_APPARATUS = ['transcriptions', 'illustrationdescriptions', 'editors
 </div>
 <div id="object-tools " class="hidden-xs ">
     <div id="object-tools-inner " style="text-align:center ">
-        <div class="btn-group edit-object " role="group ">
-        <button type="button " style="height:21px;line-height:0.6;background-image: url('/static/img/global/detail-tray-icons.png');background-repeat: no-repeat;background-position:2px 1px " [ngClass]="{ 'hover':state.activeapparatus=='transcriptions' }" class="btn btn-default " (click)="showTranscriptions()">
+        <div class="btn-group edit-object " role="group" aria-label="Reading Mode tools">
+        <button type="button " style="height:21px;line-height:0.6;background-image: url('/static/img/global/detail-tray-icons.png');background-repeat: no-repeat;background-position:2px 1px " [ngClass]="{ 'hover':state.activeapparatus=='transcriptions' }" class="btn btn-default " (click)="showTranscriptions()" [attr.aria-pressed]="state.activeapparatus=='transcriptions'">
             <span class="gr-abbreviation " style="height:21px;font-size:13px; ">&nbsp;&nbsp;&nbsp;&nbsp;Diplomatic Transcriptions</span>
             <span class="gr-title ">Show diplomatic transcriptions</span>
         </button>
-        <button type="button " style="height:21px;line-height:0.6;background-image: url('/static/img/global/detail-tray-icons.png');background-repeat: no-repeat;background-position:3px -121px " [ngClass]="{ 'hover':state.activeapparatus=='illustrationdescriptions' }" class="btn btn-default " (click)="showIllustrationDescriptions()">
+        <button type="button " style="height:21px;line-height:0.6;background-image: url('/static/img/global/detail-tray-icons.png');background-repeat: no-repeat;background-position:3px -121px " [ngClass]="{ 'hover':state.activeapparatus=='illustrationdescriptions' }" class="btn btn-default " (click)="showIllustrationDescriptions()" [attr.aria-pressed]="state.activeapparatus=='illustrationdescriptions'">
             <span class="gr-abbreviation " style="height:21px;font-size:14px ">&nbsp;&nbsp;&nbsp;&nbsp;Illustration Descriptions</span>
             <span class="gr-title ">Show illustration descriptions</span>
         </button>
-        <button type="button " class="btn btn-default " style="height:21px;line-height:0.6;background-image: url('/static/img/global/detail-tray-icons.png');background-repeat: no-repeat;background-position:3px -245px " [ngClass]="{ 'hover':state.activeapparatus=='editorsnotes' }" (click)="showEditorsNotes()">
+        <button type="button " class="btn btn-default " style="height:21px;line-height:0.6;background-image: url('/static/img/global/detail-tray-icons.png');background-repeat: no-repeat;background-position:3px -245px " [ngClass]="{ 'hover':state.activeapparatus=='editorsnotes' }" (click)="showEditorsNotes()" [attr.aria-pressed]="state.activeapparatus=='editorsnotes'">
             <span class="gr-abbreviation " style="height:21px;font-size:13px ">&nbsp;&nbsp;&nbsp;&nbsp;Editors' Notes</span>
             <span class="gr-title ">Show editors' notes</span>
         </button>
-        <button type="button " class="btn btn-default " style="height:21px;line-height:0.6 " [ngClass]="{ 'hover':state.activeapparatus=='imagesonly' }" (click)="showImagesOnly()">
+        <button type="button " class="btn btn-default " style="height:21px;line-height:0.6 " [ngClass]="{ 'hover':state.activeapparatus=='imagesonly' }" (click)="showImagesOnly()" [attr.aria-pressed]="state.activeapparatus=='imagesonly'">
             <span class="gr-abbreviation " style="height:21px;font-size:13px ">Images Only</span>
             <span class="gr-title ">Show images only</span>
         </button>
-        <button type="button " class="btn btn-default " style="height:21px;line-height:0.6 " [ngClass]="{ 'hover':state.zoom==true, 'inactive':state.zoom==false}" (click)="zoom()" tooltip="Mouse over an image " tooltip-placement="top" tooltip-trigger="click">
+        <button type="button " class="btn btn-default " style="height:21px;line-height:0.6 " [ngClass]="{ 'hover':state.zoom==true, 'inactive':state.zoom==false}" (click)="zoom()" [attr.aria-pressed]="state.zoom==true" tooltip="Mouse over an image " tooltip-placement="top" tooltip-trigger="click">
             <span class="gr-abbreviation " style="height:21px;font-size:13px ">Magnify</span>
         </button>
-        <button type="button " class="btn btn-default " style="height:21px;line-height:0.6 " [ngClass]="{ 'hover':state.truesize==true, 'inactive':state.truesize==false}" (click)="showTrueSize()">
+        <button type="button " class="btn btn-default " style="height:21px;line-height:0.6 " [ngClass]="{ 'hover':state.truesize==true, 'inactive':state.truesize==false}" (click)="showTrueSize()" [attr.aria-pressed]="state.truesize==true" [attr.aria-haspopup]="needsPpi() ? 'dialog' : null">
             <span class="gr-abbreviation " style="height:21px;font-size:13px ">True Size</span>
             <span class="gr-title ">True Size</span>
         </button>
@@ -376,9 +382,9 @@ const LETTER_APPARATUS = ['transcriptions', 'illustrationdescriptions', 'editors
         <span class="gr-abbreviation" style="height:21px;font-size:13px">Compare with <span style="color:yellow;background:#1d1d1d">Copy {{compareCopyId}} (Printed {{compareCopyPrintDateString}})</span></span>
         <span class="gr-title">Show compare with</span>
     </button>
-    <ul class="dropdown-menu" style="border-radius:0px;top:inherit;bottom:100%;margin:2px 0 2px" role="menu">
+    <ul class="dropdown-menu" style="border-radius:0px;top:inherit;bottom:100%;margin:2px 0 2px">
         <ng-container *ngFor="let copy of bds.workCopies; trackBy: trackByIndex"><li *ngIf="copy.archive_copy_id != bds.copy?.archive_copy_id">
-            <a (click)="showCompareWithFaster(copy.bad_id)">{{copy.archive_copy_id}} (Printed {{copy.print_date_string}})</a>
+            <a (click)="showCompareWithFaster(copy.bad_id)" a11yPressable [attr.aria-label]="'Compare with copy ' + copy.archive_copy_id + ' (Printed ' + copy.print_date_string + ')'">{{copy.archive_copy_id}} (Printed {{copy.print_date_string}})</a>
         </li></ng-container>
     </ul>
     </span>
@@ -434,9 +440,25 @@ export class ReadingModeComponent implements OnInit, DoCheck, OnDestroy {
     private wts: WorkTitleService,
     private lightbox: LightboxService,
     private clientPpiModal: ClientPpiModalService,
-    private http: HttpClient
+    private http: HttpClient,
+    private focusRestore: FocusRestoreService,
+    private announcer: AnnouncerService
   ) {
     this.state = this.appState.getCurrentState();
+  }
+
+  /** True Size first asks for the screen's size in a dialog (aria-haspopup on the bar's button). */
+  needsPpi(): boolean {
+    return getClientPpi() === undefined;
+  }
+
+  /**
+   * After leaving Reading Mode for Gallery Mode (an object or a related object
+   * chosen here): this view is hidden, so keyboard focus goes to the image
+   * link of the gallery (only when it was lost, and only after a key).
+   */
+  private focusGallery(): void {
+    this.focusRestore.focusIfLost(() => document.querySelector<HTMLElement>('#object-view a.object-img-container'));
   }
 
   ngOnInit(): void {
@@ -627,7 +649,10 @@ export class ReadingModeComponent implements OnInit, DoCheck, OnDestroy {
     this.lightbox.addToCart(item);
 
     // Brings the banner's count up to date.
-    this.lightbox.listCartItems().subscribe(data => this.appState.setCartItems(data));
+    this.lightbox.listCartItems().subscribe(data => {
+      this.appState.setCartItems(data);
+      this.announcer.announce('Added to Lightbox');
+    });
   }
 
   showOverlayRelatedCopyInfo(copyId: string): void {
@@ -870,6 +895,7 @@ export class ReadingModeComponent implements OnInit, DoCheck, OnDestroy {
       persistentMode: 'gallery',
       states: { ...(this.appState.getCurrentState().states || {}), activeItem: 'gallery' }
     });
+    this.focusGallery();
   }
 
   /**
@@ -893,6 +919,7 @@ export class ReadingModeComponent implements OnInit, DoCheck, OnDestroy {
       activeapparatus: 'transcriptions',
       descIdFromReadingCompare: descId
     });
+    this.focusGallery();
   }
 }
 

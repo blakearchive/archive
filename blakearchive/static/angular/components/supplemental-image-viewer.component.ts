@@ -8,6 +8,7 @@ import { ObjectViewerService } from '../services/object-viewer.service';
 import { AutoHeightDirective } from '../directives/auto-height.directive';
 import { HandprintBlockComponent } from './handprint-block.component';
 import { PressableDirective } from '../a11y/pressable.directive';
+import { FocusRestoreService } from '../a11y/focus-restore.service';
 
 /**
  * The supplemental views of the selected object (AngularJS
@@ -26,26 +27,26 @@ import { PressableDirective } from '../a11y/pressable.directive';
     <div class="flexsupp" auto-height adjust="270" breakpoint="992">
         <!-- original image for supplemental view-->
         <ng-container *ngIf="bds.object?.supplemental"><handprint-block *ngFor="let obj of originals()"
-                     (action)="ovs.changeObject(obj); ovs.toggleSupplemental();"
+                     (action)="choose(obj)"
                      image="{{ obj.dbi }}.100.jpg"
                      footer="{{obj.full_object_id}}">
         </handprint-block></ng-container>
 
         <!-- original image for original view-->
         <handprint-block *ngIf="!bds.object?.supplemental"
-                         (action)="ovs.changeObject(bds.object); ovs.toggleSupplemental();"
+                         (action)="choose(bds.object)"
                          image="{{ bds.object?.dbi }}.100.jpg"
                          footer="{{bds.object?.full_object_id}}">
         </handprint-block>
 
         <!-- the supplemental views -->
         <ng-container *ngFor="let obj of supplementalObjects()"><handprint-block *ngIf="obj.full_object_id?.includes('full view')"
-                         (action)="ovs.changeObject(obj); ovs.toggleSupplemental();"
+                         (action)="choose(obj)"
                          image="{{ obj.dbi }}.100.jpg"
                          footer="{{ obj.full_object_id }}, leaf {{ovs.getSource()?.objinfo?.leafsize?.['#text']?.trim()}}">
         </handprint-block></ng-container>
         <ng-container *ngFor="let obj of supplementalObjects()"><handprint-block *ngIf="obj.full_object_id?.includes('full view') == false"
-                         (action)="ovs.changeObject(obj); ovs.toggleSupplemental();"
+                         (action)="choose(obj)"
                          image="{{ obj.dbi }}.100.jpg"
                          footer="{{ obj.full_object_id }}">
         </handprint-block></ng-container>
@@ -67,9 +68,21 @@ export class SupplementalImageViewerComponent implements OnInit, OnDestroy {
   constructor(
     public bds: BlakeDataService,
     public ovs: ObjectViewerService,
-    private appState: ApplicationStateService
+    private appState: ApplicationStateService,
+    private focusRestore: FocusRestoreService
   ) {
     this.state = this.appState.getCurrentState();
+  }
+
+  /**
+   * A thumbnail was chosen: that object is shown and the supplemental views
+   * close. Their thumbnails are hidden then, so keyboard focus goes to the
+   * image link (only when it was lost, and only after a key).
+   */
+  choose(obj: any): void {
+    this.ovs.changeObject(obj);
+    this.ovs.toggleSupplemental();
+    this.focusRestore.focusIfLost(() => document.querySelector<HTMLElement>('#object-view a.object-img-container'));
   }
 
   ngOnInit(): void {

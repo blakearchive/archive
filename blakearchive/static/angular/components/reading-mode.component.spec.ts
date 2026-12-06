@@ -7,6 +7,8 @@ describe('ReadingModeComponent', () => {
   let bds: any;
   let lightbox: any;
   let reading: ReadingModeComponent;
+  let focusRestore: { focusIfLost: jest.Mock };
+  let announcer: { announce: jest.Mock };
 
   const o1 = { desc_id: 'thel.b.illbk.01', bentley_id: 1, supplemental: null, object_group: 'A', physical_description: { objsize: { '#text': '15.4 x 11.0 cm.' } } };
   const o2 = { desc_id: 'thel.b.illbk.02', bentley_id: 2, supplemental: null, object_group: 'A' };
@@ -29,12 +31,43 @@ describe('ReadingModeComponent', () => {
         { desc_id: 'thel.d.illbk.09', bentley_id: 1 }
       ]))
     };
+    focusRestore = { focusIfLost: jest.fn() };
+    announcer = { announce: jest.fn() };
     lightbox = { addToCart: jest.fn(() => of([])), listCartItems: jest.fn(() => of([{ url: 'x' }])) };
-    reading = new ReadingModeComponent(bds, appState, { getFullTitle: () => 'T', getCaptionFromReading: () => 'C' } as any, lightbox, { open: jest.fn() } as any, {} as any);
+    reading = new ReadingModeComponent(bds, appState, { getFullTitle: () => 'T', getCaptionFromReading: () => 'C' } as any, lightbox, { open: jest.fn() } as any, {} as any, focusRestore as any, announcer as any);
     reading.ngOnInit();
   });
 
   afterEach(() => reading.ngOnDestroy());
+
+  describe('keyboard and screen readers (B13)', () => {
+    it('choosing an object or a related one moves keyboard focus to the gallery image if it was lost', () => {
+      reading.changeObject(o2);
+      expect(focusRestore.focusIfLost).toHaveBeenCalledTimes(1);
+      reading.changeCopy('thel.d', 'thel.d.illbk.01');
+      expect(focusRestore.focusIfLost).toHaveBeenCalledTimes(2);
+      const link = document.createElement('div');
+      link.innerHTML = '<div id="object-view"><a class="object-img-container" href="/x"></a></div>';
+      document.body.appendChild(link);
+      expect((focusRestore.focusIfLost.mock.calls[0][0] as () => HTMLElement)()).toBe(link.querySelector('a'));
+      link.remove();
+    });
+
+    it('a related entry without a copy leads nowhere and moves nothing', () => {
+      reading.changeCopy('', undefined);
+      expect(focusRestore.focusIfLost).not.toHaveBeenCalled();
+    });
+
+    it('Add to lightbox is announced', () => {
+      reading.addToLightBox(o1);
+      expect(announcer.announce).toHaveBeenCalledWith('Added to Lightbox');
+    });
+
+    it('True Size says it opens a dialog while no screen size is stored', () => {
+      document.cookie = 'clientPpi=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT';
+      expect(reading.needsPpi()).toBe(true);
+    });
+  });
 
   it('starts with the transcriptions and resets the shared values', () => {
     expect(reading.apparatus).toBe('transcriptions');

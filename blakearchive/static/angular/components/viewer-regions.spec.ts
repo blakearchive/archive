@@ -36,6 +36,21 @@ describe('viewer regions', () => {
     fixture.destroy();
   });
 
+  it('choosing a supplemental view shows it, closes the views and asks for focus on the image link (B13)', () => {
+    const { FocusRestoreService } = require('../a11y/focus-restore.service');
+    const focusRestore = TestBed.inject(FocusRestoreService) as any;
+    const spy = jest.spyOn(focusRestore, 'focusIfLost').mockImplementation(() => {});
+    const ovs = TestBed.inject(ObjectViewerService) as any;
+    ovs.toggleSupplemental = jest.fn();
+    const fixture = TestBed.createComponent(SupplementalImageViewerComponent);
+    fixture.detectChanges();
+    fixture.componentInstance.choose(object.supplemental_objects[0]);
+    expect(ovs.changeObject).toHaveBeenCalledWith(object.supplemental_objects[0]);
+    expect(ovs.toggleSupplemental).toHaveBeenCalled();
+    expect(spy).toHaveBeenCalledTimes(1);
+    fixture.destroy();
+  });
+
   it('the supplemental views are a region named "Supplemental views"', () => {
     const fixture = TestBed.createComponent(SupplementalImageViewerComponent);
     fixture.detectChanges();
