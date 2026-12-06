@@ -19,7 +19,7 @@ describe('ObjectComparisonComponent', () => {
     bds = { object: main, fragment_pairs: [], changeCopy: jest.fn(() => of(undefined)) };
     cof.addComparisonObject(a);
     cof.addComparisonObject(b);
-    compare = new ObjectComparisonComponent(bds, cof, appState, {} as any);
+    compare = new ObjectComparisonComponent(bds, cof, appState, {} as any, { focusIfLost: jest.fn() } as any);
     compare.ngOnInit();
     compare.ngDoCheck();
   });

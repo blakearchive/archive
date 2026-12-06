@@ -11,6 +11,7 @@ import { MagnifyImageDirective } from '../directives/magnify-image.directive';
 import { ToTopOnBroadcastDirective } from '../directives/to-top-on-broadcast.directive';
 import { TextTranscriptionComponent } from './text-transcription.component';
 import { PressableDirective } from '../a11y/pressable.directive';
+import { ScrollRegionDirective } from '../directives/scroll-region.directive';
 
 // What counts as a swipe (the values of AngularJS's ngTouch).
 // The maximum vertical delta for a swipe should be less than 75px.
@@ -31,7 +32,7 @@ const MOVE_BUFFER_RADIUS = 10;
 @Component({
   selector: 'app-regular-object-viewer',
   standalone: true,
-  imports: [CommonModule, AutoHeightDirective, OvpImageDirective, MagnifyImageDirective, ToTopOnBroadcastDirective, TextTranscriptionComponent, PressableDirective],
+  imports: [CommonModule, AutoHeightDirective, OvpImageDirective, MagnifyImageDirective, ToTopOnBroadcastDirective, TextTranscriptionComponent, PressableDirective, ScrollRegionDirective],
   preserveWhitespaces: true,
   template: `<!-- regular object viewer -->
 <div class="item col-xs-12 col-md-8 col-md-offset-2 active" [ngClass]="{hidden: state.supplemental && bds.object?.supplemental_objects?.length}" (touchstart)="swipeStart($event)" (touchmove)="swipeMove($event)" (touchend)="swipeEnd($event)" (touchcancel)="swipeCancel()">
@@ -39,7 +40,7 @@ const MOVE_BUFFER_RADIUS = 10;
         <a href="/images/{{ bds.object?.dbi }}.{{state.dpiValue}}.jpg" target="_blank" class="object-img-container" [ngClass]="{hidden: state.view.scope == 'text'}" ovp-image>
             <img [attr.src]="imageSrc()" [attr.alt]="imageAlt()" magnify-image magnify-keyboard>
         </a>
-        <div to-top-on-broadcast="change::selectedObject" class="reading-copy" [ngClass]="{hidden: state.view.scope == 'image'}">
+        <div to-top-on-broadcast="change::selectedObject" class="reading-copy" [ngClass]="{hidden: state.view.scope == 'image'}" [a11yScrollRegion]="transcriptionLabel()">
             <div class="reading-copy-inner">
                 <app-text-transcription [object]="bds.object"></app-text-transcription>
             </div>
@@ -102,6 +103,12 @@ export class RegularObjectViewerComponent implements OnInit, OnDestroy {
   imageAlt(): string | null {
     const label = this.bds.object ? objectLabel(this.bds.object) : '';
     return label ? label + ' (full-size image, opens in a new tab)' : null;
+  }
+
+  /** The name of the scrolling transcription beside the image. */
+  transcriptionLabel(): string {
+    const label = this.bds.object ? objectLabel(this.bds.object) : '';
+    return label ? 'Transcription of ' + label : 'Transcription';
   }
 
   /*

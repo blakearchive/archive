@@ -1,14 +1,16 @@
 import { AfterViewInit, Component, DoCheck, ElementRef, NgZone, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { Subject } from 'rxjs';
+import { Observable, Subject } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
 import { ApplicationState, ApplicationStateService } from '../services/application-state.service';
 import { BlakeDataService } from '../services/blake-data.service';
 import { CompareObjectsService } from '../services/compare-objects.service';
 import { objectLabel } from '../services/object-viewer.service';
+import { FocusRestoreService } from '../a11y/focus-restore.service';
 import { AutoHeightDirective } from '../directives/auto-height.directive';
 import { MagnifyImageDirective } from '../directives/magnify-image.directive';
 import { OvpImageDirective } from '../directives/ovp-image.directive';
+import { ScrollRegionDirective } from '../directives/scroll-region.directive';
 import { TextTranscriptionComponent } from './text-transcription.component';
 
 declare const require: any;
@@ -33,13 +35,13 @@ declare const require: any;
 @Component({
   selector: 'app-object-comparison',
   standalone: true,
-  imports: [CommonModule, AutoHeightDirective, MagnifyImageDirective, OvpImageDirective, TextTranscriptionComponent],
+  imports: [CommonModule, AutoHeightDirective, MagnifyImageDirective, OvpImageDirective, TextTranscriptionComponent, ScrollRegionDirective],
   template: `
 <!-- compare -->
 <div id="compare" class="scrollbar" role="region" aria-label="Compare objects">
     <div class="featured-object">
         <div #sortable class="compare-inner" ng-sortable="{ group: 'o', animation: 150 }">
-            <div class="item" *ngFor="let o of cof.comparisonObjects" [ngClass]="{active:cof.isMain(o)}" (click)="click(o)" (dblclick)="doubleClick(o)">
+            <div class="item" *ngFor="let o of cof.comparisonObjects" [ngClass]="{active:cof.isMain(o)}" (click)="click(o)" (dblclick)="doubleClick(o)" [attr.aria-current]="cof.isMain(o) ? 'true' : null">
 
                 <p [ngClass]="{active:cof.isMain(o)}" class="object-title"><a href="/copy/{{o.copy_bad_id}}">{{ o.copy_title }}</a></p>
                 <div class="compare-wrapper flex" auto-height adjust="270" breakpoint="768">
@@ -47,7 +49,7 @@ declare const require: any;
                         <img src="/images/{{ o.dbi }}.{{dpi}}.jpg" [attr.alt]="label(o)" magnify-image>
                     </div>
                     <div class="reading-copy" [ngClass]="{hidden: state.view.scope == 'image'}">
-                        <div class="reading-copy-inner">
+                        <div class="reading-copy-inner" [a11yScrollRegion]="'Transcription of ' + label(o)">
                             <app-text-transcription *ngIf="state.selectedTab != '#objects-with-text-matches'" [object]="o"></app-text-transcription>
                             <app-text-transcription *ngIf="state.selectedTab == '#objects-with-text-matches'"
                               [object]="o" [highlight]="fragmentPairs()">
@@ -58,6 +60,8 @@ declare const require: any;
                     </div>
                 </div>
                 <p class="object-subtitle text-capitalize"><a href="/copy/{{o.copy_bad_id}}?descId={{o.desc_id}}">{{ o.full_object_id }}, Composed {{ o.copy_composition_date_string }}<span *ngIf="o.copy_print_date_string">; Printed {{ o.copy_print_date_string }}</span>, {{ o.copy_institution }}</a></p>
+                <!-- D14: the keyboard way to do what a mouse click on the item does; visible only while it has focus -->
+                <button type="button" class="sr-only sr-only-focusable a11y-reveal" *ngIf="!cof.isMain(o)" (click)="$event.stopPropagation(); makeMain(o)">{{ makeMainLabel(o) }}</button>
             </div>
         </div>
     </div>
@@ -78,7 +82,8 @@ export class ObjectComparisonComponent implements OnInit, DoCheck, AfterViewInit
     public bds: BlakeDataService,
     public cof: CompareObjectsService,
     private appState: ApplicationStateService,
-    private zone: NgZone
+    private zone: NgZone,
+    private focusRestore: FocusRestoreService
   ) {
     this.state = this.appState.getCurrentState();
   }
@@ -143,16 +148,42 @@ export class ObjectComparisonComponent implements OnInit, DoCheck, AfterViewInit
   }
 
   /** Makes the object the main one, loading its copy; the page stays in Compare. */
-  changeObject(object: any): void {
+  changeObject(object: any): Observable<void> {
     this.appState.updateState({ descIDFromCompare: object.desc_id });
-    this.bds.changeCopy(object.copy_bad_id, object.desc_id);
+    return this.bds.changeCopy(object.copy_bad_id, object.desc_id);
+  }
+
+  /** The hidden button's text: what a click on the item does on this tab. */
+  makeMainLabel(object: any): string {
+    const name = this.label(object) + ', ' + (object.copy_title || '');
+    return this.state.selectedTab == '#objects-with-text-matches'
+      ? 'Open ' + name + ' in the object view'
+      : 'Make ' + name + ' the main object';
+  }
+
+  /**
+   * The hidden "Make ... the main object" button (D14): the same as clicking the
+   * object, then focus goes to the Compare region if the button went away (D15).
+   * The button goes when the new copy is shown (it is then the main object), so
+   * focus is put back once the copy has loaded.
+   */
+  makeMain(object: any): void {
+    const loaded = this.state.selectedTab == '#objects-with-text-matches' ? this.goToObject(object) : this.changeObject(object);
+    // In Compare: the Compare region; after leaving it (matching-text tab): the object's image link.
+    const refocus = () => this.focusRestore.focusIfLost(() =>
+      (document.querySelector('app-object-comparison #compare') || document.querySelector('#object-view a.object-img-container')) as HTMLElement | null);
+    if (loaded && typeof loaded.subscribe === 'function') {
+      loaded.subscribe({ next: refocus, error: refocus });
+    } else {
+      refocus();
+    }
   }
 
   /** Leaves Compare for the object view of this object. */
-  goToObject(object: any): void {
+  goToObject(object: any): Observable<void> {
     this.cof.resetComparisonObjects();
     this.appState.updateState({ view: { mode: 'object', scope: 'image' } });
-    this.changeObject(object);
+    return this.changeObject(object);
   }
 }
 

@@ -10,8 +10,9 @@ import { StaticModalService } from './static-modal.service';
  * Without a title the number alone; without both, "".
  */
 export function objectLabel(object: any): string {
-  const title = String(object?.title ?? '').replace(/[\s,]+$/, '').trim();
-  const id = String(object?.full_object_id ?? '').trim();
+  // Runs of spaces and line breaks (some ids are written over several lines) count as one space.
+  const title = String(object?.title ?? '').replace(/\s+/g, ' ').replace(/[\s,]+$/, '').trim();
+  const id = String(object?.full_object_id ?? '').replace(/\s+/g, ' ').trim();
   return [title, id].filter(part => part).join(', ');
 }
 

@@ -12,6 +12,7 @@ import { TextTranscriptionComponent } from './text-transcription.component';
 import { IllustrationDescriptionComponent } from './illustration-description.component';
 import { EditorNotesComponent } from './editor-notes.component';
 import { PressableDirective } from '../a11y/pressable.directive';
+import { ScrollRegionDirective } from '../directives/scroll-region.directive';
 
 /**
  * Opens and closes a panel with Bootstrap's sliding animation, as
@@ -165,7 +166,8 @@ export class AccordionElementDirective {}
     TextTranscriptionComponent,
     IllustrationDescriptionComponent,
     EditorNotesComponent,
-    PressableDirective
+    PressableDirective,
+    ScrollRegionDirective
   ],
   preserveWhitespaces: true,
   template: `<div id="object-detail-tray" [style.min-height]="trayHeight" role="region" aria-label="Information tray">
@@ -183,7 +185,7 @@ export class AccordionElementDirective {}
     </h4>
   </div>
   <div class="panel-collapse" [collapse]="!open.text" id="a11y-tray-panel-text" role="region" aria-labelledby="a11y-tray-heading-text">
-	  <div class="panel-body">
+	  <div class="panel-body" a11yScrollRegion="Diplomatic Transcription text">
                 <div [style.max-height]="trayBodyHeight">
                     <accordion-heading></accordion-heading>
                     <app-text-transcription [object]="bds.object"></app-text-transcription>
@@ -202,7 +204,7 @@ export class AccordionElementDirective {}
     </h4>
   </div>
   <div class="panel-collapse" [collapse]="!open.desc" id="a11y-tray-panel-desc" role="region" aria-labelledby="a11y-tray-heading-desc">
-	  <div class="panel-body">
+	  <div class="panel-body" a11yScrollRegion="Illustration Description text">
               <div [style.max-height]="trayBodyHeight">
                   <accordion-heading></accordion-heading>
 
@@ -222,7 +224,7 @@ export class AccordionElementDirective {}
     </h4>
   </div>
   <div class="panel-collapse" [collapse]="!open.notes" id="a11y-tray-panel-notes" role="region" aria-labelledby="a11y-tray-heading-notes">
-	  <div class="panel-body">
+	  <div class="panel-body" a11yScrollRegion="Editors’ Notes text">
               <div [style.max-height]="trayBodyHeight">
                   <accordion-heading></accordion-heading>
 

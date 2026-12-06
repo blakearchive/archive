@@ -14,6 +14,8 @@ import { CopyTabsComponent } from './copy-tabs.component';
 import { ObjectComparisonComponent } from './object-comparison.component';
 import { ReadingModeComponent } from './reading-mode.component';
 import { FocusRestoreService } from '../a11y/focus-restore.service';
+import { AnnouncerService } from '../a11y/announcer.service';
+import { objectLabel } from '../services/object-viewer.service';
 
 /**
  * A copy's page (/copy/:copyId?descId=...): one object of the copy at a time in
@@ -78,7 +80,8 @@ export class CopyComponent implements OnInit, AfterViewChecked, OnDestroy {
     private imageManipulation: ImageManipulationService,
     private appState: ApplicationStateService,
     private host: ElementRef<HTMLElement>,
-    private focusRestore: FocusRestoreService
+    private focusRestore: FocusRestoreService,
+    private announcer: AnnouncerService
   ) {
     this.state = this.appState.getCurrentState();
   }
@@ -197,6 +200,7 @@ export class CopyComponent implements OnInit, AfterViewChecked, OnDestroy {
       .pipe(takeUntil(this.destroy$))
       .subscribe(() => {
         this.imageManipulation.reset();
+        this.announceObject();
       });
   }
 
@@ -260,6 +264,28 @@ export class CopyComponent implements OnInit, AfterViewChecked, OnDestroy {
         }
       }
     });
+  }
+
+  /**
+   * Says which object is shown now (VIEWER-39): Previous/Next, the handprints
+   * and Compare keep focus where it was while the image and the text change.
+   * Not while a copy is being loaded (its first object is not a change).
+   */
+  announceObject(): void {
+    const object = this.bds.object;
+    if (!object || !this.state.doneSettingCopy) {
+      return;
+    }
+    const label = objectLabel(object);
+    const objects: any[] = this.bds.copyObjects || [];
+    // A supplemental view counts as the object it belongs to.
+    const descId = object.supplemental || object.desc_id;
+    const index = objects.findIndex(o => o && o.desc_id === descId);
+    if (index < 0) {
+      this.announcer.announce(label);
+    } else {
+      this.announcer.announce('Object ' + (index + 1) + ' of ' + objects.length + ': ' + label);
+    }
   }
 
   toggleTray(): void {

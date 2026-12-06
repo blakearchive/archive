@@ -15,6 +15,11 @@ describe('object labels and alt text', () => {
     expect(objectLabel(null)).toBe('');
   });
 
+  it('objectLabel: an id written over several lines reads as one line (B15)', () => {
+    expect(objectLabel({ title: 'THEL', full_object_id: 'Object 2 \n                    (Bentley 3, \n                    Erdman 1)' }))
+      .toBe('THEL, Object 2 (Bentley 3, Erdman 1)');
+  });
+
   it('Compare and Reading Mode name their images the same way', () => {
     const compare = Object.create(ObjectComparisonComponent.prototype) as ObjectComparisonComponent;
     expect(compare.label({ title: 'Tyger', full_object_id: 'Object 42' })).toBe('Tyger, Object 42');
