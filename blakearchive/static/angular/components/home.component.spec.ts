@@ -221,6 +221,48 @@ describe('HomeComponent', () => {
       component.ngOnDestroy();
       expect(second[0].cancel).toHaveBeenCalled();
     });
+
+    it('leaves no timer and starts nothing once the page is left before its images are in', () => {
+      const { component } = create(works());
+      layOut();
+      expect(jest.getTimerCount()).toBe(1);
+
+      component.ngOnDestroy();
+      expect(jest.getTimerCount()).toBe(0);
+
+      // An image or a change of window size arriving late starts nothing.
+      jest.advanceTimersByTime(6000);
+      settleImages(component);
+      events.next({ height: 700, width: 1200 });
+      expect(animations.length).toBe(0);
+      expect(component.moving).toBe(false);
+    });
+
+    it('when the page is built again for a new query, only the new page moves', () => {
+      const old = create(works());
+      layOut();
+      settleImages(old.component);
+      const oldAnimations = animations.slice();
+      const oldEvents = events;
+      expect(oldAnimations.length).toBe(6);
+
+      // BlakeRouteReuseStrategy: the old page goes, a new one is made.
+      old.component.ngOnDestroy();
+      const fresh = create(works());
+      layOut();
+      settleImages(fresh.component);
+
+      expect(oldAnimations.every(a => a.cancel.mock.calls.length === 1)).toBe(true);
+      expect(animations.length).toBe(6);
+      expect(animations.every(a => a.cancel.mock.calls.length === 0)).toBe(true);
+      expect(jest.getTimerCount()).toBe(0);
+
+      // The old page hears nothing more: a resize reaches only the new one.
+      oldEvents.next({ height: 700, width: 1200 });
+      expect(animations.length).toBe(6);
+      expect(old.component.moving).toBe(false);
+      expect(fresh.component.moving).toBe(true);
+    });
   });
 });
 

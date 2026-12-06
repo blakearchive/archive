@@ -171,6 +171,11 @@ export class HomeComponent implements OnInit, OnDestroy {
   private imagesReady = false;
   private settledImages = 0;
   private readyTimer: any;
+  /**
+   * The page has been left, or built again for a new query (BlakeRouteReuseStrategy
+   * in main.ts): nothing of this instance may start moving any more.
+   */
+  private destroyed = false;
 
   private destroy$ = new Subject<void>();
 
@@ -237,8 +242,10 @@ export class HomeComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.destroyed = true;
     clearTimeout(this.readyTimer);
     this.stopDrift();
+    this.moving = false;
     this.destroy$.next();
     this.destroy$.complete();
   }
@@ -292,6 +299,10 @@ export class HomeComponent implements OnInit, OnDestroy {
   private startDrift(): void {
     this.stopDrift();
     const root = this.host?.nativeElement;
+    if (this.destroyed) {
+      this.moving = false;
+      return;
+    }
     const home = root?.querySelector<HTMLElement>('#home');
     if (!root || !home || typeof home.animate !== 'function' || !this.motionWanted()) {
       this.moving = false;
