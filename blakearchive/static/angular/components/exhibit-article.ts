@@ -176,6 +176,37 @@ export function initArticleDropdowns(container: Element): void {
   });
 }
 
+/**
+ * The article's ng-click links that have no href (the gallery links of the "fakeblakes" and
+ * "absorbedbythepoets" overlay: <a style="color:#eabd39" ng-click="exhibitCtrl.scrollTo(1);$root.showArticle = false;">)
+ * are not Tab stops and have no role. For the keyboard and screen readers (WCAG 2.1.1, 4.1.2) they become
+ * links that Tab reaches (tabindex 0, role link) and Enter follows (a click, which the page's ng-click handling
+ * carries out). A mouse press still does not focus them, as before. Drop-down toggles are left to
+ * initArticleDropdowns. Each link is prepared once.
+ */
+export function initArticleClickLinks(container: Element): void {
+  container.querySelectorAll<HTMLElement>('a[ng-click]:not([href]):not([dropdown-toggle])').forEach(link => {
+    if (link.hasAttribute('data-a11y-click-link')) {
+      return;
+    }
+    link.setAttribute('data-a11y-click-link', '');
+    if (!link.hasAttribute('tabindex')) {
+      link.setAttribute('tabindex', '0');
+      preventMouseFocus(link, () => !link.hasAttribute('href'), () => '0');
+    }
+    if (!link.hasAttribute('role')) {
+      link.setAttribute('role', 'link');
+    }
+    link.addEventListener('keydown', (event: KeyboardEvent) => {
+      if (event.key === 'Enter' && event.target === link && !event.repeat &&
+          !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey) {
+        event.preventDefault();
+        link.click();
+      }
+    });
+  });
+}
+
 /** The entries of an article drop-down's menu (its links), in order. */
 export function articleMenuItems(dropdownOrMenu: Element): HTMLElement[] {
   const menu = dropdownOrMenu.matches('.dropdown-menu') ? dropdownOrMenu : dropdownOrMenu.querySelector('.dropdown-menu');

@@ -1,6 +1,7 @@
 import {
   bindFootnoteHoverHandlers,
   closeArticleDropdowns,
+  initArticleClickLinks,
   initArticleDropdowns,
   inlineJQuery,
   provideInlineJQuery,
@@ -113,6 +114,41 @@ describe('exhibition article helpers', () => {
       closeArticleDropdowns(container);
       expect(li.classList.contains('open')).toBe(false);
       expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    });
+  });
+
+  describe('initArticleClickLinks', () => {
+    it('makes ng-click links without href Tab stops that Enter follows, once, and leaves the rest alone', () => {
+      const container = document.createElement('div');
+      container.innerHTML =
+        '<a id="g" style="color:#eabd39" ng-click="exhibitCtrl.scrollTo(1);$root.showArticle = false;">Gallery 1</a>' +
+        '<a id="h" href="#x" ng-click="exhibitCtrl.scrollTo(2)">With href</a>' +
+        '<a id="t" dropdown-toggle ng-click="x()"></a>';
+      document.body.appendChild(container);
+      initArticleClickLinks(container);
+      initArticleClickLinks(container);
+      const g = container.querySelector('#g') as HTMLElement;
+      expect(g.getAttribute('tabindex')).toBe('0');
+      expect(g.getAttribute('role')).toBe('link');
+      expect(container.querySelector('#h')!.hasAttribute('tabindex')).toBe(false);
+      expect(container.querySelector('#h')!.hasAttribute('role')).toBe(false);
+      expect(container.querySelector('#t')!.hasAttribute('role')).toBe(false);
+      const clicks = jest.fn();
+      g.addEventListener('click', clicks);
+      g.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      expect(clicks).toHaveBeenCalledTimes(1);
+      g.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true, cancelable: true }));
+      expect(clicks).toHaveBeenCalledTimes(1);
+    });
+
+    it('a mouse press does not focus such a link', () => {
+      const container = document.createElement('div');
+      container.innerHTML = '<a id="g" ng-click="exhibitCtrl.scrollTo(1)">Gallery 1</a>';
+      document.body.appendChild(container);
+      initArticleClickLinks(container);
+      const g = container.querySelector('#g') as HTMLElement;
+      g.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+      expect(g.hasAttribute('tabindex')).toBe(false);
     });
   });
 

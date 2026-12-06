@@ -23,6 +23,7 @@ import {
   articleMenuTarget,
   bindFootnoteHoverHandlers,
   closeArticleDropdowns,
+  initArticleClickLinks,
   initArticleDropdowns,
   inlineJQuery,
   provideInlineJQuery,
@@ -651,15 +652,32 @@ export class ExhibitComponent implements OnInit, OnDestroy {
 
     // Every element with an ng-click between the one clicked and the article
     // answers, the innermost first, as the click bubbles.
+    let scrolledTo: string | number | null = null;
     while (element && element !== container) {
       const expression = element.getAttribute('ng-click');
       if (expression) {
         runNgClick(expression, {
-          scrollTo: id => this.scrollTo(id),
+          scrollTo: id => {
+            scrolledTo = id;
+            this.scrollTo(id);
+          },
           setRoot: (name, value) => this.appState.updateState({ [name]: value })
         });
       }
       element = element.parentElement;
+    }
+
+    // A gallery link of the overlay followed from the keyboard (Enter: a click with detail 0) closes the
+    // overlay, and the focused link with it: focus goes to the gallery item the link brought into view
+    // (WCAG 2.4.3), without scrolling again. A mouse click moves nothing.
+    const target = scrolledTo;
+    if (target !== null && event.detail === 0 && this.appState.getCurrentState().showArticle != true) {
+      this.later(() => {
+        const item = document.getElementById(String(target));
+        if (item && this.host.nativeElement.contains(item)) {
+          this.focusRestore.focus(item, { preventScroll: true });
+        }
+      }, 50);
     }
 
     // A table-of-contents entry chosen from the keyboard: its menu closes (document click) and the focused entry
@@ -776,6 +794,7 @@ export class ExhibitComponent implements OnInit, OnDestroy {
   private compileArticle(): void {
     this.articleContainers().forEach(container => {
       initArticleDropdowns(container);
+      initArticleClickLinks(container);
       provideInlineJQuery(container, this.inlineJQuery);
     });
   }
