@@ -10,6 +10,7 @@ import { OvpImageDirective } from '../directives/ovp-image.directive';
 import { MagnifyImageDirective } from '../directives/magnify-image.directive';
 import { ToTopOnBroadcastDirective } from '../directives/to-top-on-broadcast.directive';
 import { TextTranscriptionComponent } from './text-transcription.component';
+import { PressableDirective } from '../a11y/pressable.directive';
 
 // What counts as a swipe (the values of AngularJS's ngTouch).
 // The maximum vertical delta for a swipe should be less than 75px.
@@ -30,7 +31,7 @@ const MOVE_BUFFER_RADIUS = 10;
 @Component({
   selector: 'app-regular-object-viewer',
   standalone: true,
-  imports: [CommonModule, AutoHeightDirective, OvpImageDirective, MagnifyImageDirective, ToTopOnBroadcastDirective, TextTranscriptionComponent],
+  imports: [CommonModule, AutoHeightDirective, OvpImageDirective, MagnifyImageDirective, ToTopOnBroadcastDirective, TextTranscriptionComponent, PressableDirective],
   preserveWhitespaces: true,
   template: `<!-- regular object viewer -->
 <div class="item col-xs-12 col-md-8 col-md-offset-2 active" [ngClass]="{hidden: state.supplemental && bds.object?.supplemental_objects?.length}" (touchstart)="swipeStart($event)" (touchmove)="swipeMove($event)" (touchend)="swipeEnd($event)" (touchcancel)="swipeCancel()">
@@ -51,7 +52,7 @@ const MOVE_BUFFER_RADIUS = 10;
         <span class="object-no" *ngIf="!bds.work?.virtual && bds.object?.title && bds.work?.medium != 'exhibit'">{{bds.object?.title}}, {{ bds.object?.full_object_id }}, </span>
         <span class="object-no" *ngIf="!bds.work?.virtual && bds.object?.title && bds.work?.medium == 'exhibit'">{{bds.object?.title}}</span>
         <span *ngIf="bds.work?.medium != 'exhibit'">{{ bds.object?.physical_description?.objsize?.['#text'] }} </span>
-        <a *ngIf="bds.work?.medium != 'exhibit'" style="color:#168bc1" (click)="ovs.userestrictOpen(bds.copy,bds.object)">&#169;</a>
+        <a *ngIf="bds.work?.medium != 'exhibit'" style="color:#168bc1" (click)="ovs.userestrictOpen(bds.copy,bds.object)" a11yPressable aria-label="Use restriction" aria-haspopup="dialog">&#169;</a>
     </p>
 </div>
 `

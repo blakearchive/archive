@@ -7,6 +7,7 @@ import { BlakeDataService } from '../services/blake-data.service';
 import { ObjectViewerService } from '../services/object-viewer.service';
 import { AutoHeightDirective } from '../directives/auto-height.directive';
 import { HandprintBlockComponent } from './handprint-block.component';
+import { PressableDirective } from '../a11y/pressable.directive';
 
 /**
  * The supplemental views of the selected object (AngularJS
@@ -18,7 +19,7 @@ import { HandprintBlockComponent } from './handprint-block.component';
 @Component({
   selector: 'app-supplemental-image-viewer',
   standalone: true,
-  imports: [CommonModule, AutoHeightDirective, HandprintBlockComponent],
+  imports: [CommonModule, AutoHeightDirective, HandprintBlockComponent, PressableDirective],
   preserveWhitespaces: true,
   template: `<!-- supplemental image viewer -->
 <div class="item col-xs-12 col-md-8 col-md-offset-2 active" id="suppImages" [ngClass]="{hidden: !state.supplemental || !bds.object?.supplemental_objects?.length}">
@@ -50,10 +51,10 @@ import { HandprintBlockComponent } from './handprint-block.component';
         </handprint-block></ng-container>
     </div>
     <p *ngIf="bds.object?.title" class="object-subtitle">{{bds.object?.title}}, {{ bds.object?.full_object_id }}, <span>{{ bds.object?.physical_description?.objsize?.['#text'] }} </span>
-        <a style="color:#168bc1" (click)="ovs.userestrictOpen(bds.copy)">&#169;</a>
+        <a style="color:#168bc1" (click)="ovs.userestrictOpen(bds.copy)" a11yPressable aria-label="Use restriction" aria-haspopup="dialog">&#169;</a>
     </p>
     <p *ngIf="!bds.object?.title" class="object-subtitle">{{ bds.object?.full_object_id }}, <span>{{ bds.object?.physical_description?.objsize?.['#text'] }} </span>
-        <a style="color:#168bc1" (click)="ovs.userestrictOpen(bds.copy)">&#169;</a>
+        <a style="color:#168bc1" (click)="ovs.userestrictOpen(bds.copy)" a11yPressable aria-label="Use restriction" aria-haspopup="dialog">&#169;</a>
     </p>
 </div>
 `
