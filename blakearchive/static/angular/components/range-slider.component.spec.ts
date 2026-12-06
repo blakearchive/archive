@@ -22,6 +22,19 @@ class TwoHandleHostComponent {
   max = 1827;
 }
 
+@Component({
+  standalone: true,
+  imports: [RangeSliderComponent],
+  template: `<div range-slider min="1772" max="1827" show-values="true" label-min="Earliest year" label-max="Latest year"
+    [valueText]="yearText" [(modelMin)]="min" [(modelMax)]="max" (onHandleUp)="ups = ups + 1"></div>`
+})
+class KeyboardHostComponent {
+  min = 1780;
+  max = 1800;
+  ups = 0;
+  yearText = (v: number) => 'year ' + v;
+}
+
 describe('RangeSliderComponent', () => {
   function render() {
     const fixture = TestBed.createComponent(HostComponent);
@@ -89,5 +102,98 @@ describe('RangeSliderComponent', () => {
     const handles = Array.from(slider.querySelectorAll('.ngrs-handle')) as HTMLElement[];
     expect(handles.map(h => h.style.display)).toEqual(['', '']);
     expect(handles.map(h => h.style.left)).toEqual(['0%', '100%']);
+  });
+
+  describe('for the keyboard and screen readers', () => {
+    function renderKeys() {
+      const fixture = TestBed.createComponent(KeyboardHostComponent);
+      fixture.detectChanges();
+      const slider = fixture.nativeElement.querySelector('[range-slider]') as HTMLElement;
+      const [lo, hi] = Array.from(slider.querySelectorAll('.ngrs-handle')) as HTMLElement[];
+      const press = (handle: HTMLElement, key: string) => {
+        const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+        handle.dispatchEvent(event);
+        fixture.detectChanges();
+        return event;
+      };
+      return { fixture, host: fixture.componentInstance, slider, lo, hi, press };
+    }
+
+    it('each handle is a named slider with its bounds and value, and a Tab stop', () => {
+      const { lo, hi } = renderKeys();
+      expect(lo.getAttribute('role')).toBe('slider');
+      expect(lo.getAttribute('tabindex')).toBe('0');
+      expect(lo.getAttribute('aria-label')).toBe('Earliest year');
+      expect(lo.getAttribute('aria-valuemin')).toBe('1772');
+      expect(lo.getAttribute('aria-valuemax')).toBe('1800');
+      expect(lo.getAttribute('aria-valuenow')).toBe('1780');
+      expect(lo.getAttribute('aria-valuetext')).toBe('year 1780');
+      expect(lo.getAttribute('aria-orientation')).toBe('horizontal');
+      expect(hi.getAttribute('aria-label')).toBe('Latest year');
+      expect(hi.getAttribute('aria-valuemin')).toBe('1780');
+      expect(hi.getAttribute('aria-valuemax')).toBe('1827');
+      expect(hi.getAttribute('aria-valuenow')).toBe('1800');
+    });
+
+    it('a pinned (hidden) handle is not a Tab stop', () => {
+      const { slider } = render();
+      const [min, max] = Array.from(slider.querySelectorAll('.ngrs-handle')) as HTMLElement[];
+      expect(min.getAttribute('tabindex')).toBe('-1');
+      expect(max.getAttribute('tabindex')).toBe('0');
+      expect(max.getAttribute('aria-valuenow')).toBe('100');
+    });
+
+    it('arrows move by one step (1 without a step input), PageUp/PageDown by ten, Home/End to the bounds', () => {
+      const { host, lo, hi, press } = renderKeys();
+      expect(press(lo, 'ArrowRight').defaultPrevented).toBe(true);
+      expect(host.min).toBe(1781);
+      press(lo, 'ArrowLeft');
+      press(lo, 'ArrowDown');
+      expect(host.min).toBe(1779);
+      press(lo, 'PageUp');
+      expect(host.min).toBe(1789);
+      press(lo, 'End');
+      expect(host.min).toBe(1800);
+      press(lo, 'ArrowRight');
+      expect(host.min).toBe(1800); // cannot pass the other handle
+      press(hi, 'Home');
+      expect(host.max).toBe(1800);
+      press(hi, 'End');
+      expect(host.max).toBe(1827);
+      press(hi, 'PageDown');
+      expect(host.max).toBe(1817);
+      expect(lo.style.left).toBe(((1800 - 1772) / 55 * 100) + '%');
+      expect(press(lo, 'a').defaultPrevented).toBe(false);
+    });
+
+    it('(onHandleUp) comes once, 400 ms after the last key, or on blur after a change', () => {
+      jest.useFakeTimers();
+      try {
+        const { host, lo, press } = renderKeys();
+        press(lo, 'ArrowRight');
+        jest.advanceTimersByTime(300);
+        press(lo, 'ArrowRight');
+        jest.advanceTimersByTime(399);
+        expect(host.ups).toBe(0);
+        jest.advanceTimersByTime(1);
+        expect(host.ups).toBe(1);
+
+        press(lo, 'ArrowRight');
+        lo.dispatchEvent(new FocusEvent('blur'));
+        expect(host.ups).toBe(2);
+        jest.advanceTimersByTime(1000);
+        expect(host.ups).toBe(2);
+
+        // No change (already at a bound): no (onHandleUp).
+        press(lo, 'Home');
+        jest.advanceTimersByTime(1000);
+        expect(host.ups).toBe(3);
+        press(lo, 'Home');
+        jest.advanceTimersByTime(1000);
+        expect(host.ups).toBe(3);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
   });
 });

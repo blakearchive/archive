@@ -23,11 +23,23 @@ import {
  *
  * Only the horizontal orientation and plain numbers (no filter) are ported:
  * the AngularJS site used nothing else.
+ *
+ * For the keyboard and screen readers (WCAG 2.1.1, 4.1.2), with no change to
+ * the DOM structure or the classes: each handle is role="slider", a Tab stop
+ * while it is shown and the slider is not disabled, with aria-valuemin/max
+ * (for a range, the other handle is a bound), aria-valuenow, aria-valuetext
+ * (valueText(v), else the number), aria-label (label-min / label-max) and
+ * aria-disabled. Keys: Left/Down one step down, Right/Up one step up,
+ * PageDown/PageUp ten steps, Home/End to the bound (step: the step input, or 1
+ * without one). The handles cannot pass each other (prevent-equal-min-max is
+ * kept). (modelMinChange)/(modelMaxChange) are emitted at each key;
+ * (onHandleUp) once, 400 ms after the last key or when the handle loses focus
+ * after a change, so a search started on it runs once, not per key.
  */
 @Component({
   selector: '[range-slider]',
   standalone: true,
-  template: `<div class="ngrs-runner"><div class="ngrs-handle ngrs-handle-min" [class.ngrs-down]="down === 0" [class.ngrs-over]="over === 0" [style.left]="handlePos[0]" [style.display]="handleDisplay(0)" [style.z-index]="handleZ[0]" (mousedown)="grab(0, $event)" (touchstart)="grab(0, $event)" (mouseover)="over = 0" (mouseout)="out(0)"><i></i></div><div class="ngrs-handle ngrs-handle-max" [class.ngrs-down]="down === 1" [class.ngrs-over]="over === 1" [style.left]="handlePos[1]" [style.display]="handleDisplay(1)" [style.z-index]="handleZ[1]" (mousedown)="grab(1, $event)" (touchstart)="grab(1, $event)" (mouseover)="over = 1" (mouseout)="out(1)"><i></i></div><div class="ngrs-join" [style.left]="joinPos[0]" [style.right]="joinPos[1]"></div></div><div class="ngrs-value-runner" [class.ngrs-attached-handles]="attached"><div class="ngrs-value ngrs-value-min" [class.ng-hide]="!values" [style.display]="values ? null : 'none'" [style.left]="attached ? handlePos[0] : null"><div>{{filteredModelMin}}</div></div><div class="ngrs-value ngrs-value-max" [class.ng-hide]="!values" [style.display]="values ? null : 'none'" [style.left]="attached ? handlePos[1] : null" [style.right]="attached ? 'auto' : null"><div>{{filteredModelMax}}</div></div></div>`
+  template: `<div class="ngrs-runner"><div class="ngrs-handle ngrs-handle-min" [class.ngrs-down]="down === 0" [class.ngrs-over]="over === 0" [style.left]="handlePos[0]" [style.display]="handleDisplay(0)" [style.z-index]="handleZ[0]" (mousedown)="grab(0, $event)" (touchstart)="grab(0, $event)" (mouseover)="over = 0" (mouseout)="out(0)" role="slider" aria-orientation="horizontal" [attr.tabindex]="handleTabindex(0)" [attr.aria-label]="labelMin || null" [attr.aria-valuemin]="bounds(0)[0]" [attr.aria-valuemax]="bounds(0)[1]" [attr.aria-valuenow]="modelMin" [attr.aria-valuetext]="text(modelMin)" [attr.aria-disabled]="isDisabled ? 'true' : null" (keydown)="onKey(0, $event)" (blur)="onBlur()"><i></i></div><div class="ngrs-handle ngrs-handle-max" [class.ngrs-down]="down === 1" [class.ngrs-over]="over === 1" [style.left]="handlePos[1]" [style.display]="handleDisplay(1)" [style.z-index]="handleZ[1]" (mousedown)="grab(1, $event)" (touchstart)="grab(1, $event)" (mouseover)="over = 1" (mouseout)="out(1)" role="slider" aria-orientation="horizontal" [attr.tabindex]="handleTabindex(1)" [attr.aria-label]="labelMax || null" [attr.aria-valuemin]="bounds(1)[0]" [attr.aria-valuemax]="bounds(1)[1]" [attr.aria-valuenow]="modelMax" [attr.aria-valuetext]="text(modelMax)" [attr.aria-disabled]="isDisabled ? 'true' : null" (keydown)="onKey(1, $event)" (blur)="onBlur()"><i></i></div><div class="ngrs-join" [style.left]="joinPos[0]" [style.right]="joinPos[1]"></div></div><div class="ngrs-value-runner" [class.ngrs-attached-handles]="attached"><div class="ngrs-value ngrs-value-min" [class.ng-hide]="!values" [style.display]="values ? null : 'none'" [style.left]="attached ? handlePos[0] : null"><div>{{filteredModelMin}}</div></div><div class="ngrs-value ngrs-value-max" [class.ng-hide]="!values" [style.display]="values ? null : 'none'" [style.left]="attached ? handlePos[1] : null" [style.right]="attached ? 'auto' : null"><div>{{filteredModelMax}}</div></div></div>`
 })
 export class RangeSliderComponent implements OnChanges, OnDestroy {
   @HostBinding('class.ngrs-range-slider') readonly sliderClass = true;
@@ -43,6 +55,11 @@ export class RangeSliderComponent implements OnChanges, OnDestroy {
   @Input('pin-handle') pinHandle: any;
   @Input('prevent-equal-min-max') preventEqualMinMax: any;
   @Input('attach-handle-values') attachHandleValues: any;
+  /** Accessible names of the handles (aria-label). */
+  @Input('label-min') labelMin?: string;
+  @Input('label-max') labelMax?: string;
+  /** What a screen reader says for a value (aria-valuetext); the number without it. */
+  @Input() valueText?: (value: number) => string;
 
   @Output() modelMinChange = new EventEmitter<number>();
   @Output() modelMaxChange = new EventEmitter<number>();
@@ -59,6 +76,9 @@ export class RangeSliderComponent implements OnChanges, OnDestroy {
   over: number | null = null;
 
   private removeDocumentListeners: (() => void) | null = null;
+  /** A keyboard change waiting for its (onHandleUp). */
+  private keyUpTimer: any = null;
+  private keyChanged = false;
 
   constructor(private element: ElementRef<HTMLElement>, private zone: NgZone) {}
 
@@ -105,6 +125,85 @@ export class RangeSliderComponent implements OnChanges, OnDestroy {
 
   ngOnDestroy(): void {
     this.removeDocumentListeners?.();
+    clearTimeout(this.keyUpTimer);
+  }
+
+  /** 0 while the handle is shown and the slider is enabled, else -1. */
+  handleTabindex(index: number): number {
+    return this.isDisabled || this.handleDisplay(index) === 'none' ? -1 : 0;
+  }
+
+  /** The values the handle can take: the scale, narrowed by the other handle for a range. */
+  bounds(index: number): [number, number] {
+    let lo = this.lo;
+    let hi = this.hi;
+    const gap = this.preventEqual ? (this.stepSize > 0 ? this.stepSize : 1) : 0;
+    if (this.pinned === null) {
+      if (index === 0 && isNumber(this.modelMax)) {
+        hi = Number(this.modelMax) - gap;
+      } else if (index === 1 && isNumber(this.modelMin)) {
+        lo = Number(this.modelMin) + gap;
+      }
+    }
+    return [lo, hi];
+  }
+
+  text(value: any): string | null {
+    if (!isNumber(value)) {
+      return null;
+    }
+    return this.valueText ? this.valueText(Number(value)) : String(value);
+  }
+
+  onKey(index: number, event: KeyboardEvent): void {
+    if (event.ctrlKey || event.altKey || event.metaKey) {
+      return;
+    }
+    const step = this.stepSize > 0 ? this.stepSize : 1;
+    const [lo, hi] = this.bounds(index);
+    const current = Number(index === 0 ? this.modelMin : this.modelMax);
+    let next: number;
+    switch (event.key) {
+      case 'ArrowLeft': case 'ArrowDown': case 'Left': case 'Down': next = current - step; break;
+      case 'ArrowRight': case 'ArrowUp': case 'Right': case 'Up': next = current + step; break;
+      case 'PageDown': next = current - 10 * step; break;
+      case 'PageUp': next = current + 10 * step; break;
+      case 'Home': next = lo; break;
+      case 'End': next = hi; break;
+      default: return;
+    }
+    event.preventDefault();
+    if (this.isDisabled || !isNumber(current)) {
+      return;
+    }
+    const places = Number(this.decimalPlaces) || 0;
+    next = parseFloat(Math.min(hi, Math.max(lo, next)).toFixed(places));
+    if (next === current) {
+      return;
+    }
+    this.setModel(index, next);
+    this.setModelMinMax();
+    (index === 0 ? this.modelMinChange : this.modelMaxChange).emit(next);
+    this.keyChanged = true;
+    clearTimeout(this.keyUpTimer);
+    this.keyUpTimer = setTimeout(() => this.keyUp(), 400);
+  }
+
+  onBlur(): void {
+    if (this.keyChanged) {
+      this.keyUp();
+    }
+  }
+
+  /** The keyboard's "let go": one (onHandleUp) for a run of keys. */
+  private keyUp(): void {
+    clearTimeout(this.keyUpTimer);
+    this.keyUpTimer = null;
+    if (!this.keyChanged) {
+      return;
+    }
+    this.keyChanged = false;
+    this.zone.run(() => this.onHandleUp.emit());
   }
 
   /** The library stopped clicks on the slider from reaching the page. */
