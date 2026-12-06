@@ -79,7 +79,7 @@ import {
           <div class="compare-inner" style="height:100%; padding-bottom:6px;padding-top:10px;padding-left:0px;font-size:13px; width:max-content;width:-moz-max-content" >
 
 
-            <div [ngStyle]="{'left': state.buttonsleft}" style="position:sticky; bottom:1%" class="btn-group edit-object " role="group ">
+            <div [ngStyle]="{'left': state.buttonsleft}" style="position:sticky; bottom:1%" class="btn-group edit-object " role="group" aria-label="Gallery controls">
         <button [ngClass]="{ 'hover':state.activeapparatus=='galleriesonly' }" [attr.aria-pressed]="state.activeapparatus=='galleriesonly'" type="button" style="height:21px;line-height:0.6;" class="btn btn-default " (click)="toggleArticle()">
             <span class="gr-abbreviation " style="height:21px;font-size:13px; ">Galleries Only</span>
             <span class="gr-title "></span>
@@ -94,7 +94,7 @@ import {
 
               <div class="reading-wrapper" style="height:100%;" breakpoint="768" id="">
 
-                <img *ngIf="i.dbi != ''" magnify-image src="/images/exhibits/{{exId}}/{{ i.dbi }}.jpg" id="{{ index+1 }}">
+                <img *ngIf="i.dbi != ''" magnify-image src="/images/exhibits/{{exId}}/{{ i.dbi }}.jpg" id="{{ index+1 }}" [attr.alt]="imageName(i, index)">
                 <div class="reading-copy " style="width:min-content;width:-moz-min-content">
                   <div id="reading-copy-item-{{index}}" style="width:10%" class="reading-copy-inner ">
                     <h2 *ngIf="i.title" style="margin-top:-10px; line-height:0px; color:rgba(233,188,71,1)"><span [innerHTML]="i.title | safeHtml"></span></h2>
@@ -121,7 +121,7 @@ import {
       </div>
       <div id="thumbs" style="height:20%;display:relative;">
 
-              <app-slide-box class="exhibit-thumb-slide" style="" >
+              <app-slide-box class="exhibit-thumb-slide" style="" role="group" aria-label="Image thumbnails">
                 <ng-container *ngTemplateOutlet="thumbnails"></ng-container>
               </app-slide-box>
 
@@ -163,7 +163,7 @@ import {
           <div class="compare-inner" style="height:100%; padding-bottom:6px;padding-top:10px;padding-left:0px;font-size:13px; width:max-content;width:-moz-max-content" >
 
 
-            <div [ngStyle]="{'left': state.buttonsleft}" style="position:sticky; bottom:1%" class="btn-group edit-object " role="group ">
+            <div [ngStyle]="{'left': state.buttonsleft}" style="position:sticky; bottom:1%" class="btn-group edit-object " role="group" aria-label="Gallery controls">
         <button [ngClass]="{ 'hover':state.activeapparatus=='galleriesonly' }" [attr.aria-pressed]="state.activeapparatus=='galleriesonly'" type="button" style="height:21px;line-height:0.6;" class="btn btn-default " (click)="toggleArticle()">
             <span class="gr-abbreviation " style="height:21px;font-size:13px; ">Galleries Only</span>
             <span class="gr-title "></span>
@@ -178,7 +178,7 @@ import {
 
               <div class="reading-wrapper" style="height:100%;" breakpoint="768" id="">
 
-                <img *ngIf="i.dbi != ''" magnify-image src="/images/exhibits/{{exId}}/{{ i.dbi }}.jpg" id="{{ index+1 }}">
+                <img *ngIf="i.dbi != ''" magnify-image src="/images/exhibits/{{exId}}/{{ i.dbi }}.jpg" id="{{ index+1 }}" [attr.alt]="imageName(i, index)">
                 <div class="reading-copy " style="width:max-content;width:-moz-max-content">
                   <div style="width:10%; min-width:max-content" class="reading-copy-inner ">
                     <h2 *ngIf="i.title" style="margin-top:-10px; line-height:0px; color:rgba(233,188,71,1)"><span [innerHTML]="i.title | safeHtml"></span></h2>
@@ -205,7 +205,7 @@ import {
       </div>
       <div id="thumbs" style="height:20%;display:relative;">
 
-              <app-slide-box class="exhibit-thumb-slide" style="" >
+              <app-slide-box class="exhibit-thumb-slide" style="" role="group" aria-label="Image thumbnails">
                 <ng-container *ngTemplateOutlet="thumbnails"></ng-container>
               </app-slide-box>
 
@@ -233,7 +233,7 @@ import {
 
       <div id="gallery" auto-height adjust="60" breakpoint="768"  class="container-fluid" [ngStyle]="{'margin-left':0}">
       <div style="text-align:center">
-        <div style="margin-bottom:0" class="btn-group edit-object " role="group ">
+        <div style="margin-bottom:0" class="btn-group edit-object " role="group" aria-label="Gallery controls">
         <button id="exhibition-info-button" [ngClass]="{ 'hover':state.activeapparatus=='galleriesonly' }" [attr.aria-expanded]="state.showArticle == true" [attr.aria-controls]="state.showArticle == true ? 'Overlay' : null" type="button" style="height:21px;line-height:0.6;border-top: none;border-top-left-radius: 0px;" class="btn btn-default " (click)="toggleArticle()">
             <span class="gr-abbreviation " style="height:21px;font-size:13px; ">Exhibition Info</span>
             <span class="gr-title "></span>
@@ -268,7 +268,7 @@ import {
                     </h2>
 
 
-                <img *ngIf="i.dbi != ''" magnify-image src="/images/exhibits/{{exId}}/{{ i.dbi }}.jpg" id="{{ index+1 }}">
+                <img *ngIf="i.dbi != ''" magnify-image src="/images/exhibits/{{exId}}/{{ i.dbi }}.jpg" id="{{ index+1 }}" [attr.alt]="imageName(i, index)">
                 <div class="reading-copy " style="width:min-content;width:-moz-min-content">
                   <div id="reading-copy-item-{{index}}" style="width:10%" class="reading-copy-inner ">
 
@@ -295,7 +295,7 @@ import {
       </div>
       <div id="thumbs" style="height:18%;display:relative;">
 
-              <app-slide-box class="exhibit-thumb-slide" style="" >
+              <app-slide-box class="exhibit-thumb-slide" style="" role="group" aria-label="Image thumbnails">
                 <ng-container *ngTemplateOutlet="thumbnails"></ng-container>
               </app-slide-box>
 
@@ -331,7 +331,7 @@ import {
 <!-- The thumbnails strip: a thumbnail brings its image into view. -->
 <ng-template #thumbnails>
                 <span *ngFor="let i of images; let index = index">
-                <a href="" (click)="scrollTo(index+1)"><img src="/images/exhibits/{{exId}}/{{ i.dbi }}.jpg"/></a>
+                <a href="" (click)="scrollTo(index+1)" [attr.aria-label]="'Show ' + imageName(i, index, true)"><img src="/images/exhibits/{{exId}}/{{ i.dbi }}.jpg"/></a>
                 </span>
 </ng-template>
 `
@@ -508,6 +508,34 @@ export class ExhibitComponent implements OnInit, OnDestroy {
   captionGroups(index: number): any[] {
     const answer = this.captions[index];
     return answer && typeof answer === 'object' ? Object.values(answer) : [];
+  }
+
+  /**
+   * What an image is called for a screen reader (WCAG 1.1.1, 2.4.4): its title as plain text (the titles are HTML),
+   * else "Image N". With `numbered`, "image N: title" (the thumbnails' "Show image N: ..." links).
+   */
+  imageName(image: any, index: number, numbered = false): string {
+    const title = this.plainText(image?.title);
+    if (numbered) {
+      return 'image ' + (index + 1) + (title ? ': ' + title : '');
+    }
+    return title || 'Image ' + (index + 1);
+  }
+
+  private plainTexts = new Map<string, string>();
+
+  private plainText(html: any): string {
+    if (typeof html !== 'string' || !html) {
+      return '';
+    }
+    let text = this.plainTexts.get(html);
+    if (text === undefined) {
+      // A line break in a title ("Engraving<br>Tools of engraving") is read as a pause, not run together.
+      const doc = new DOMParser().parseFromString(html.replace(/<br\s*\/?>/gi, ', '), 'text/html');
+      text = (doc.body.textContent || '').replace(/\s+/g, ' ').replace(/(\s*,\s*)+/g, ', ').replace(/^[,\s]+|[,\s]+$/g, '');
+      this.plainTexts.set(html, text);
+    }
+    return text;
   }
 
   isShown(caption: any): boolean {
