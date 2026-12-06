@@ -103,6 +103,39 @@ describe('BlakeMenuComponent for the keyboard', () => {
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
   });
 
+  function key(target: HTMLElement, k: string, shiftKey = false): KeyboardEvent {
+    const event = new KeyboardEvent('keydown', { key: k, shiftKey, bubbles: true, cancelable: true });
+    target.dispatchEvent(event);
+    return event;
+  }
+
+  function withMenu(state: any = {}) {
+    const r = render({ worksNavState: true, ...state });
+    r.$('app-nav-menu').innerHTML =
+      '<ul id="works-menu"><li dropdown><a id="h1" tabindex="0" dropdown-toggle>One</a></li>' +
+      '<li dropdown><a id="h2" tabindex="0" dropdown-toggle>Two</a></li></ul>';
+    return r;
+  }
+
+  it('open menu: Tab from the button goes to the first heading, Shift+Tab from it back to the button', () => {
+    const { $ } = withMenu();
+    const toggle = $('button.collapse-archive');
+    const first = $('#h1');
+    toggle.focus();
+    expect(key(toggle, 'Tab').defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(first);
+    expect(key(first, 'Tab', true).defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(toggle);
+    // Other Tabs are the browser's.
+    expect(key($('#h2'), 'Tab').defaultPrevented).toBe(false);
+    expect(key(toggle, 'Tab', true).defaultPrevented).toBe(false);
+  });
+
+  it('closed menu: Tab is left to the browser', () => {
+    const { $ } = withMenu({ worksNavState: false });
+    expect(key($('button.collapse-archive'), 'Tab').defaultPrevented).toBe(false);
+  });
+
   it('names the lightbox link with its count and says it opens a new window', () => {
     const { fixture, $ } = render();
     const link = $('a.lb-amount');

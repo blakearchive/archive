@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit, inject } from '@angular/core';
+import { Component, ElementRef, OnDestroy, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { Subject } from 'rxjs';
@@ -9,6 +9,7 @@ import { LightboxService } from '../services/lightbox.service';
 import { TooltipDirective } from '../directives/tooltip.directive';
 import { PressableDirective } from '../a11y/pressable.directive';
 import { AnnouncerService } from '../a11y/announcer.service';
+import { focusableIn } from '../a11y/focusable';
 import { DpiComponent } from './dpi.component';
 import { NavMenuComponent } from './nav-menu.component';
 import { SearchBoxComponent } from './search-box.component';
@@ -39,7 +40,7 @@ import { WorkTitleComponent } from './work-title.component';
     WorkTitleComponent
   ],
   template: `
-    <nav class="navbar navbar-default navbar-fixed-top" aria-label="Site"
+    <nav class="navbar navbar-default navbar-fixed-top" aria-label="Site" (keydown)="onBannerKeydown($event)"
       [class.menu-open]="state.worksNavState" [class.menu-closed]="!state.worksNavState">
       <div class="site-header-container">
         <div class="container-fluid site-header">
@@ -101,6 +102,7 @@ export class BlakeMenuComponent implements OnInit, OnDestroy {
 
   private destroy$ = new Subject<void>();
   private announcer = inject(AnnouncerService);
+  private host = inject(ElementRef) as ElementRef<HTMLElement>;
 
   constructor(
     private appState: ApplicationStateService,
@@ -137,6 +139,40 @@ export class BlakeMenuComponent implements OnInit, OnDestroy {
 
   toggleWorksNav(): void {
     this.appState.setWorksNavState(!this.appState.getCurrentState().worksNavState);
+  }
+
+  /**
+   * The open Table of Contents from the keyboard (DAO 1A, 3A; WCAG 2.4.3):
+   * - Tab from its button goes to the first menu heading, and Shift+Tab from that heading back to the button. On
+   *   a copy page the two links of the work title come between them in the DOM; the menu is drawn under the
+   *   button and the title is not part of it. While the menu is open Tab passes the title links by; with the
+   *   menu closed Tab goes from the button to the title links, as before.
+   * Keys only: nothing changes for a mouse.
+   */
+  onBannerKeydown(event: KeyboardEvent): void {
+    if (event.ctrlKey || event.altKey || event.metaKey || !this.state.worksNavState || this.state.showmePage) {
+      return;
+    }
+    const root = this.host.nativeElement;
+    const button = root.querySelector<HTMLElement>('button.collapse-archive');
+    const menu = root.querySelector<HTMLElement>('app-nav-menu');
+    const target = event.target as HTMLElement | null;
+    if (!button || !menu || !target) {
+      return;
+    }
+    if (event.key === 'Tab') {
+      const items = focusableIn(menu);
+      if (!items.length) {
+        return;
+      }
+      if (!event.shiftKey && target === button) {
+        event.preventDefault();
+        items[0].focus();
+      } else if (event.shiftKey && target === items[0]) {
+        event.preventDefault();
+        button.focus();
+      }
+    }
   }
 
   clearCart(): void {
