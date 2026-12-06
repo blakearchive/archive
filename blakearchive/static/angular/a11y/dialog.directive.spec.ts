@@ -138,6 +138,30 @@ describe('DialogDirective', () => {
     expect(document.activeElement).not.toBe(el('opener'));
   });
 
+  it('opened with the mouse: the page behind is made inert only when Tab is pressed in the dialog', () => {
+    (document.activeElement as HTMLElement | null)?.blur();
+    simulateInputForTests('pointer', el('opener'));
+    host.open = true;
+    fixture.detectChanges();
+    jest.advanceTimersByTime(200);
+    expect(el('overlay').getAttribute('aria-modal')).toBe('true');
+    expect(el('main-content').hasAttribute('inert')).toBe(false);
+    simulateInputForTests('key');
+    document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    expect(el('main-content').hasAttribute('inert')).toBe(true);
+    host.open = false;
+    fixture.detectChanges();
+    expect(el('main-content').hasAttribute('inert')).toBe(false);
+  });
+
+  it('opened by a screen reader press: the page behind is inert at once', () => {
+    chromeScreenReaderClick(el('opener'));
+    fixture.detectChanges();
+    jest.advanceTimersByTime(200);
+    expect(host.open).toBe(true);
+    expect(el('main-content').hasAttribute('inert')).toBe(true);
+  });
+
   it('opened with the mouse and no heading inside: the dialog itself takes focus, not its first control', () => {
     el('t').remove();
     (document.activeElement as HTMLElement | null)?.blur();
@@ -162,13 +186,15 @@ describe('DialogDirective', () => {
     jest.advanceTimersByTime(200);
     expect(document.activeElement).toBe(el('opener'));
     expect(el('overlay').getAttribute('aria-modal')).toBe('true');
-    expect(el('main-content').hasAttribute('inert')).toBe(true);
-    // Tab from outside comes in.
+    // Opened with the mouse: nothing inert until Tab is pressed (a mouse press selects text as before).
+    expect(el('main-content').hasAttribute('inert')).toBe(false);
+    // Tab from outside comes in, and the page behind becomes inert.
     simulateInputForTests('key');
     const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
     el('opener').dispatchEvent(tab);
     expect(tab.defaultPrevented).toBe(true);
     expect(document.activeElement).toBe(el('one'));
+    expect(el('main-content').hasAttribute('inert')).toBe(true);
     // Escape closes it; focus goes back to the opener.
     document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     fixture.detectChanges();

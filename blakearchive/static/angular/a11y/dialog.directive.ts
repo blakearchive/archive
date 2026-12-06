@@ -37,7 +37,9 @@ import { lastInputWasPointer, lastPointerTarget } from './input-modality';
  * mouse or finger and closed with Escape before any Tab was pressed in it
  * also leaves focus alone: on the AngularJS site focus was then on <body>, and
  * focus put back on the opener after the key would draw the focus ring (and
- * the opener's :focus look) for someone who used the mouse.
+ * the opener's :focus look) for someone who used the mouse. Opened with a
+ * mouse or finger, the page behind is made inert only when Tab is first
+ * pressed in the dialog (inert content changes how a mouse press selects text).
  * Non-modal ([a11yDialogModal]="false"): role and name only; no trap, no
  * inert, no focus move. Escape still emits (a11yDialogDismiss) while focus is
  * inside the host.
@@ -174,6 +176,8 @@ export class DialogDirective implements OnInit, OnChanges, OnDestroy {
     this.tabListener = (event: KeyboardEvent) => {
       if (event.key === 'Tab') {
         this.tabbed = true;
+        // Opened with the mouse: the page behind becomes inert once Tab is used.
+        this.trap?.applyInert();
       }
     };
     document.addEventListener('keydown', this.tabListener, true);
@@ -189,7 +193,11 @@ export class DialogDirective implements OnInit, OnChanges, OnDestroy {
         fallbackFocus: () => resolveElement(this.a11yDialogReturnFocus || null),
         inert: this.a11yDialogInert || [],
         onEscape: event => this.a11yDialogDismiss.emit(event),
-        focusOnActivate: !byPointer
+        focusOnActivate: !byPointer,
+        // Opened with the mouse: nothing inert until Tab is pressed in it. Inert content changes where a
+        // press starts a text selection: the second press of the double click that opened the dialog
+        // selected a word in it, where the AngularJS site kept the selection the page already had.
+        deferInert: byPointer
       });
       if (byPointer && this.a11yDialogPointerFocus !== 'stay') {
         // Opened with the mouse: focus still moves in (a screen reader that

@@ -181,8 +181,11 @@ describe('StaticModalService', () => {
       simulateInputForTests('pointer', opener);
       service.openHtml(help);
       jest.advanceTimersByTime(0);
+      // Opened with the mouse: the page is made inert only when Tab is pressed in the dialog.
+      expect(root.hasAttribute('inert')).toBe(false);
       simulateInputForTests('key');
       document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+      expect(root.hasAttribute('inert')).toBe(true);
       document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
       expect(document.activeElement).toBe(opener);
     });

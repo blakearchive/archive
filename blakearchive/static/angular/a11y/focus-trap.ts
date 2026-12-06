@@ -42,11 +42,19 @@ export interface TrapOptions {
   sentinels?: boolean;
   /** Focus the initial element at once (default true). False: call focusInitial() yourself. */
   focusOnActivate?: boolean;
+  /**
+   * Do not make the inert elements inert yet; applyInert() does it (default false). For a dialog opened
+   * with a mouse: inert content changes where a mouse press starts a text selection (the second press of a
+   * double click that opened it), so the page behind is made inert only once the keyboard is used in it.
+   */
+  deferInert?: boolean;
 }
 
 export interface FocusTrapHandle {
   /** Moves focus to the initial element again (for example once late content is in). */
   focusInitial(): void;
+  /** Makes the inert elements inert now (once; for deferInert). */
+  applyInert(): void;
   deactivate(opts?: { restoreFocus?: boolean }): void;
   /** True until deactivate() has been called. */
   readonly active: boolean;
@@ -200,23 +208,33 @@ export function trapFocus(container: HTMLElement, options: TrapOptions = {}): Fo
 
   // Inert: only elements that are not already inert and do not hold the container.
   const inerted: HTMLElement[] = [];
-  for (const entry of options.inert || []) {
-    const elements = typeof entry === 'string'
-      ? Array.from(document.querySelectorAll<HTMLElement>(entry))
-      : [entry];
-    for (const el of elements) {
-      if (!el || el.contains(container) || inerted.includes(el)) {
-        continue;
-      }
-      const count = inertCount.get(el) || 0;
-      if (count === 0 && el.hasAttribute('inert')) {
-        // Inert for another reason: not ours to take away.
-        continue;
-      }
-      inertCount.set(el, count + 1);
-      el.setAttribute('inert', '');
-      inerted.push(el);
+  let inertApplied = false;
+  const applyInert = () => {
+    if (inertApplied) {
+      return;
     }
+    inertApplied = true;
+    for (const entry of options.inert || []) {
+      const elements = typeof entry === 'string'
+        ? Array.from(document.querySelectorAll<HTMLElement>(entry))
+        : [entry];
+      for (const el of elements) {
+        if (!el || el.contains(container) || inerted.includes(el)) {
+          continue;
+        }
+        const count = inertCount.get(el) || 0;
+        if (count === 0 && el.hasAttribute('inert')) {
+          // Inert for another reason: not ours to take away.
+          continue;
+        }
+        inertCount.set(el, count + 1);
+        el.setAttribute('inert', '');
+        inerted.push(el);
+      }
+    }
+  };
+  if (!options.deferInert) {
+    applyInert();
   }
 
   const sentinels: HTMLElement[] = [];
@@ -251,6 +269,11 @@ export function trapFocus(container: HTMLElement, options: TrapOptions = {}): Fo
         makeFocusTarget(target);
       }
       focusEl(target);
+    },
+    applyInert(): void {
+      if (active) {
+        applyInert();
+      }
     },
     deactivate(opts: { restoreFocus?: boolean } = {}): void {
       if (!active) {

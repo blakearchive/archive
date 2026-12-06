@@ -115,6 +115,8 @@ export class StaticModalService {
     const onKeydown = (event: KeyboardEvent) => {
       if (event.key === 'Tab') {
         tabbed = true;
+        // Opened with the mouse: the page behind becomes inert once Tab is used.
+        trap?.applyInert();
       }
       if (event.key === 'Escape') {
         event.preventDefault();
@@ -200,13 +202,16 @@ export class StaticModalService {
 
     this.closeCurrent = close;
 
-    // Tab stays inside, Escape closes, the page behind is inert.
+    // Tab stays inside, Escape closes, the page behind is inert (opened with
+    // the mouse: from the first Tab on, as inert content changes how a mouse
+    // press selects text; see DialogDirective).
     trap = trapFocus(modal, {
       returnFocus: opener,
       inert: ['app-root'],
       onEscape: () => close(),
       sentinels: true,
-      focusOnActivate: false
+      focusOnActivate: false,
+      deferInert: openedByPointer
     });
     // A moment later (content added by the caller right after openHtml() is
     // in place): name the dialog by its title and put focus on the title.
