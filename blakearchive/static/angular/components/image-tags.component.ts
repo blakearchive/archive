@@ -7,7 +7,7 @@ import { StaticModalService } from '../services/static-modal.service';
   selector: 'app-image-tags',
   standalone: true,
   imports: [TooltipDirective],
-  template: `<a (click)="imageTagsOpen()"><button tooltip="Searchable image tags" tooltip-placement="bottom" title="Searchable Image Tags" style="background-color:blanchedalmond" class="btn btn-default black-tooltip-arrow" type="button" aria-label="IT: searchable image tags" aria-haspopup="dialog">IT</button></a>`
+  template: `<a role="none" (click)="imageTagsOpen()"><button tooltip="Searchable image tags" tooltip-placement="bottom" title="Searchable Image Tags" style="background-color:blanchedalmond" class="btn btn-default black-tooltip-arrow" type="button" aria-label="IT: searchable image tags" aria-haspopup="dialog">IT</button></a>`
 })
 export class ImageTagsComponent {
   constructor(private modal: StaticModalService) {}

@@ -33,6 +33,9 @@ describe('search box and filters: names and roles', () => {
     const it = [...el.querySelectorAll('button')].find(b => b.textContent!.trim() === 'IT')!;
     expect(it.getAttribute('aria-label')).toBe('IT: searchable image tags');
     expect(it.getAttribute('aria-haspopup')).toBe('dialog');
+    // The <a> around it (no href; it only carries the click listener) is no second control "IT".
+    expect(it.parentElement!.tagName).toBe('A');
+    expect(it.parentElement!.getAttribute('role')).toBe('none');
   });
 
   const filters: Array<[string, any, string, number]> = [
