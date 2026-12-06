@@ -135,7 +135,7 @@ let articleMenuCount = 0;
  * - the toggle (an <a> without href in every article) becomes a Tab stop,
  *   role button; a mouse press still does not focus it (preventMouseFocus), as
  *   before. One that shows only an icon (class box-shadow-menu, no text) is
- *   named "Table of Contents";
+ *   named "Article contents" ("Table of Contents" is the banner button's name);
  * - aria-controls names its menu (an id is given when there is none);
  * - the menu keeps the articles' role="menu", so its entries become what a
  *   menu holds: the <li> role none, the links role menuitem. The exhibition
@@ -153,7 +153,7 @@ export function initArticleDropdowns(container: Element): void {
       toggle.setAttribute('role', 'button');
     }
     if (!(toggle.textContent || '').trim() && !toggle.hasAttribute('aria-label')) {
-      toggle.setAttribute('aria-label', 'Table of Contents');
+      toggle.setAttribute('aria-label', 'Article contents');
     }
     const menu = toggle.closest('[dropdown]')?.querySelector<HTMLElement>('.dropdown-menu');
     if (menu) {

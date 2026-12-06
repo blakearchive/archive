@@ -27,7 +27,8 @@ describe('article table of contents and footnotes (unit C, C11, C12)', () => {
     const menu = c.querySelector('.dropdown-menu')!;
     expect(toggle.getAttribute('tabindex')).toBe('0');
     expect(toggle.getAttribute('role')).toBe('button');
-    expect(toggle.getAttribute('aria-label')).toBe('Table of Contents');
+    // Not the site's "Table of Contents" button's name: the page would have two of them.
+    expect(toggle.getAttribute('aria-label')).toBe('Article contents');
     expect(toggle.getAttribute('aria-controls')).toBe(menu.id);
     expect(menu.getAttribute('aria-labelledby')).toBe(toggle.id);
     expect(Array.from(menu.querySelectorAll('li')).every(li => li.getAttribute('role') === 'none')).toBe(true);
