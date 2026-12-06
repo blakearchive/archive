@@ -1,6 +1,7 @@
 import { Component, Input } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { AutoWidthDirective } from '../directives/auto-width.directive';
+import { PressableDirective } from '../a11y/pressable.directive';
 import { SearchService } from '../services/search.service';
 
 /**
@@ -16,7 +17,7 @@ import { SearchService } from '../services/search.service';
 @Component({
   selector: 'app-objects-in-virtual-work-preview',
   standalone: true,
-  imports: [CommonModule, AutoWidthDirective],
+  imports: [CommonModule, AutoWidthDirective, PressableDirective],
   host: { style: 'display: contents' },
   template: `<!-- objects in virtual work -->
 <div>
@@ -28,7 +29,7 @@ import { SearchService } from '../services/search.service';
                 <div class="handprint-block-small"
                      *ngFor="let object of copy[2]; let i = index"
                      [ngClass]="{selected: s.selectedObject == i && s.selectedCopy == copyIndex}">
-                    <a (click)="s.showHighlight(tree, i,copyIndex)">
+                    <a a11yPressable [attr.aria-current]="s.selectedObject == i && s.selectedCopy == copyIndex ? 'true' : null" (click)="s.showHighlight(tree, i,copyIndex)">
                         <span class="object-img" [style.background-image]="thumbnail(object[0])"></span>
                         <span *ngIf="work?.bad_id == 'letters' || work?.bad_id == 'shakespearewc'" class="description">{{object[0]?.object_group}}</span>
                         <span *ngIf="object[0]?.title && work?.bad_id != 'letters' && object[0]?.title && work?.bad_id != 'shakespearewc'" class="description">{{object[0]?.title}}</span>

@@ -61,7 +61,7 @@ describe('search box and filters: names and roles', () => {
     });
   }
 
-  it('names the two handles of the date range', () => {
+  it('names the two handles of the date range (C2)', () => {
     const f = TestBed.createComponent(DateSearchComponent);
     f.detectChanges();
     const handles = [...f.nativeElement.querySelectorAll('.ngrs-handle')] as HTMLElement[];

@@ -3,6 +3,8 @@ import { CommonModule } from '@angular/common';
 import { DropdownDirective, DropdownToggleDirective } from '../directives/dropdown.directive';
 import { ScrollToElementDirective } from '../directives/scroll-to-element.directive';
 import { SearchService } from '../services/search.service';
+import { PressableDirective } from '../a11y/pressable.directive';
+import { FocusRestoreService } from '../a11y/focus-restore.service';
 
 /**
  * The top of a search preview box (AngularJS previewHeader): the button that
@@ -17,21 +19,21 @@ import { SearchService } from '../services/search.service';
 @Component({
   selector: 'app-preview-header',
   standalone: true,
-  imports: [CommonModule, DropdownDirective, DropdownToggleDirective, ScrollToElementDirective],
+  imports: [CommonModule, DropdownDirective, DropdownToggleDirective, ScrollToElementDirective, PressableDirective],
   host: { style: 'display: contents' },
   template: `<header class="page-header">
     <button class="close-copies" (click)="s.selectedWork = -1" scroll-to-element offset="454"><span class="glyphicon glyphicon-remove"></span></button>
     <h1>
         <a href="/work/{{work?.bad_id}}">{{work?.title}} (Composed {{work?.composition_date_string}})</a>&nbsp;
         <span dropdown class="dropdown" *ngIf="showCopiesDropdown()">
-            <button class="dropdown-toggle" dropdown-toggle role="button" aria-expanded="false">
+            <button class="dropdown-toggle" dropdown-toggle #copyToggle>
                 <span>Copy {{selectedCopy?.archive_copy_id}}</span>&nbsp;
                 <span>(Printed {{selectedCopy?.print_date_string}})</span>&nbsp;
                 <span class="caret"></span>
             </button>
-            <ul class="dropdown-menu" role="menu">
+            <ul class="dropdown-menu">
                 <li *ngFor="let copy of results[s.selectedWork][2]; let i = index">
-                    <a (click)="s.showObjects(i)">Copy {{copy[0]?.archive_copy_id}} (Printed {{copy[0]?.print_date_string}}) ({{copy[1]}} Objects)</a>
+                    <a a11yPressable [attr.aria-current]="s.selectedCopy == i ? 'true' : null" (click)="chooseCopy(i, copyToggle, $event)">Copy {{copy[0]?.archive_copy_id}} (Printed {{copy[0]?.print_date_string}}) ({{copy[1]}} Objects)</a>
                 </li>
             </ul>
         </span>
@@ -42,7 +44,18 @@ export class PreviewHeaderComponent {
   @Input() results: any;
   @Input() tree = '';
 
-  constructor(public s: SearchService) {}
+  constructor(public s: SearchService, private focusRestore: FocusRestoreService) {}
+
+  /**
+   * A copy chosen in the copy drop-down. The drop-down closes on the click, which hides the item that had keyboard
+   * focus: focus then goes back to the drop-down's button (only after a key press; a mouse click leaves focus alone).
+   */
+  chooseCopy(index: number, toggle: HTMLElement, event?: MouseEvent): void {
+    this.s.showObjects(index);
+    if (!event || event.detail === 0) {
+      this.focusRestore.focusIfLost(() => (toggle.isConnected ? toggle : null));
+    }
+  }
 
   get work(): any {
     return this.results?.[this.s.selectedWork]?.[0];

@@ -6,6 +6,7 @@ import { SearchService } from '../services/search.service';
 import { HandprintBlockComponent } from './handprint-block.component';
 import { SlideBoxComponent } from './slide-box.component';
 import { PreviewBoxComponent } from './preview-box.component';
+import { PressableDirective } from '../a11y/pressable.directive';
 
 /**
  * One row of the search page: the works with one kind of match (AngularJS
@@ -25,14 +26,14 @@ import { PreviewBoxComponent } from './preview-box.component';
 @Component({
   selector: 'app-search-results',
   standalone: true,
-  imports: [CommonModule, DropdownDirective, DropdownToggleDirective, ScrollToElementDirective, HandprintBlockComponent, SlideBoxComponent, PreviewBoxComponent],
+  imports: [CommonModule, DropdownDirective, DropdownToggleDirective, ScrollToElementDirective, HandprintBlockComponent, SlideBoxComponent, PreviewBoxComponent, PressableDirective],
   template: `<span dropdown class="dropdown" *ngIf="results?.length > 0">
-    <button class="dropdown-toggle" dropdown-toggle role="button" aria-expanded="false">
+    <button class="dropdown-toggle" dropdown-toggle [attr.data-a11y-key]="'row-' + type">
         <span><h3 style="color:white">{{ label }} ({{ results.length}})<span class="caret"></span></h3></span>&nbsp;
     </button>
-        <ul class="dropdown-menu" role="menu" style="z-index: 10000;">
+        <ul class="dropdown-menu" style="z-index: 10000;">
             <li *ngFor="let work of results; let i = index">
-                <a [scroll-to-element]="'#' + type" offset="125" (click)="s.showCopies(type, results, i);">{{work[0].title}} (Composed {{work[0].composition_date_string}})</a>
+                <a a11yPressable [attr.aria-current]="isSelected(i) ? 'true' : null" [attr.aria-controls]="type" [attr.data-a11y-key]="'menu-' + type + '-' + i" [scroll-to-element]="'#' + type" offset="125" (click)="s.showCopies(type, results, i);">{{work[0].title}} (Composed {{work[0].composition_date_string}})</a>
             </li>
         </ul>
 </span>
@@ -47,6 +48,9 @@ import { PreviewBoxComponent } from './preview-box.component';
                         (action)="s.showCopies(type, results, k)"
                         [image]="s.getWorkImage(tree, results, k)"
                         [footer]="s.getHandprintDescription(tree, results, k, label)"
+                        [expanded]="isSelected(k)"
+                        [controls]="type"
+                        [keyId]="'work-' + type + '-' + k"
                         ></handprint-block>
                 </div>
             </div>
@@ -62,4 +66,9 @@ export class SearchResultsComponent {
   @Input() tree = '';
 
   constructor(public s: SearchService) {}
+
+  /** The work at this position is the one open in this row's preview box. */
+  isSelected(index: number): boolean {
+    return index == this.s.selectedWork && this.type == this.s.type;
+  }
 }

@@ -1,6 +1,7 @@
 import { Component, Input } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { AutoWidthDirective } from '../directives/auto-width.directive';
+import { PressableDirective } from '../a11y/pressable.directive';
 import { ToTopOnBroadcastDirective } from '../directives/to-top-on-broadcast.directive';
 import { SearchService } from '../services/search.service';
 
@@ -18,7 +19,7 @@ import { SearchService } from '../services/search.service';
 @Component({
   selector: 'app-copies-in-work-preview',
   standalone: true,
-  imports: [CommonModule, AutoWidthDirective, ToTopOnBroadcastDirective],
+  imports: [CommonModule, AutoWidthDirective, ToTopOnBroadcastDirective, PressableDirective],
   host: { style: 'display: contents' },
   template: `<!-- copies in work -->
 <div to-top-on-broadcast="searchCtrl::changeResult">
@@ -30,7 +31,7 @@ import { SearchService } from '../services/search.service';
                  *ngFor="let copy of copies; let i = index"
                  [ngClass]="{selected: s.selectedCopy == i}"
             >
-                <a (click)="s.showHighlight(tree, i)">
+                <a a11yPressable [attr.aria-current]="s.selectedCopy == i ? 'true' : null" (click)="s.showHighlight(tree, i)">
                     <span class="object-img" [style.background-image]="thumbnail(copy[0])"></span>
                     <span *ngIf="work?.bad_id != 'bb134'" class="description">Copy {{copy[0]?.archive_copy_id}}</span>
                     <span *ngIf="work?.bad_id == 'bb134'" class="description">Receipt {{copy[0]?.archive_copy_id}}</span>

@@ -1,6 +1,7 @@
 import { Component, Input } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { AutoWidthDirective } from '../directives/auto-width.directive';
+import { PressableDirective } from '../a11y/pressable.directive';
 import { SearchService } from '../services/search.service';
 
 /**
@@ -16,7 +17,7 @@ import { SearchService } from '../services/search.service';
 @Component({
   selector: 'app-objects-in-copy-preview',
   standalone: true,
-  imports: [CommonModule, AutoWidthDirective],
+  imports: [CommonModule, AutoWidthDirective, PressableDirective],
   host: { style: 'display: contents' },
   template: `<!-- objects in copy -->
 <div>
@@ -28,7 +29,7 @@ import { SearchService } from '../services/search.service';
                  *ngFor="let object of objects; let i = index"
                  [ngClass]="{selected: s.selectedObject == i}"
                 >
-                <a (click)="s.showHighlight(tree, i)">
+                <a a11yPressable [attr.aria-current]="s.selectedObject == i ? 'true' : null" (click)="s.showHighlight(tree, i)">
                     <span class="object-img" [style.background-image]="thumbnail(object[0])"></span>
                     <span class="description">{{object[0]?.title}}</span>
                     <span class="description text-capitalize">{{object[0]?.full_object_id}}</span>
