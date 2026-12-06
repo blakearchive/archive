@@ -184,6 +184,23 @@ describe('RouteFocusService', () => {
     expect(document.activeElement!.id).toBe('link');
   });
 
+  it('not when focus is in a text field (a search sent with Enter keeps focus in the field)', () => {
+    const field = document.createElement('input');
+    field.type = 'text';
+    document.body.appendChild(field);
+    field.focus();
+    simulateInputForTests('key');
+    service.pageChanged({ popstate: false, first: false });
+    jest.advanceTimersByTime(200);
+    expect(document.activeElement).toBe(field);
+    // A button is not a text field: focus goes to <main>.
+    document.getElementById('link')!.focus();
+    simulateInputForTests('key');
+    service.pageChanged({ popstate: false, first: false });
+    jest.advanceTimersByTime(200);
+    expect(document.activeElement!.id).toBe('main-content');
+  });
+
   it('setPageTitle() sets the window title and announces it', () => {
     service.setPageTitle('The Book of Thel');
     expect(document.title).toBe('The Book of Thel | The William Blake Archive');
