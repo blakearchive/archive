@@ -87,7 +87,7 @@ const LETTER_APPARATUS = ['transcriptions', 'illustrationdescriptions', 'editors
   schemas: [CUSTOM_ELEMENTS_SCHEMA],
   template: `
 <div id="OverlayCopyInfo" class="overlay" [animateShow]="state.showOverlayCompareCopyInfo == true" style="top:52px" [a11yDialog]="state.showOverlayCompareCopyInfo == true" a11yDialogLabelledby="a11y-overlay-copy-info-title" [a11yDialogInert]="[]" (a11yDialogDismiss)="setShowOverlayCompareCopyInfo(false)">
-    <a style="text-decoration: none" href="" class="closebtnleft" (click)="setShowOverlayCompareCopyInfo(false)" role="button" aria-label="Close copy information">&times;</a>
+    <a style="text-decoration: none" href="" class="closebtnleft" a11yPressable (click)="setShowOverlayCompareCopyInfo(false)" role="button" aria-label="Close copy information">&times;</a>
     <header class="page-header">
         <p class="subhead">COPY INFORMATION</p>
         <h1 style="color:rgba(233,188,71,1)" id="a11y-overlay-copy-info-title">{{ compareCopy?.title }} (Composed {{ compareCopy?.composition_date_string }})</h1>
@@ -106,7 +106,7 @@ const LETTER_APPARATUS = ['transcriptions', 'illustrationdescriptions', 'editors
 </div>
 
 <div id="OverlayCopyInfo2" class="overlay" [animateShow]="showOverlayRelatedCopyInfoFlag == true" style="top:52px" [a11yDialog]="showOverlayRelatedCopyInfoFlag == true" a11yDialogLabelledby="a11y-overlay-copy-info2-title" [a11yDialogInert]="[]" (a11yDialogDismiss)="showOverlayRelatedCopyInfoFlag = false">
-    <a style="text-decoration: none" href="" class="closebtnleft" (click)="showOverlayRelatedCopyInfoFlag = false" role="button" aria-label="Close copy information">&times;</a>
+    <a style="text-decoration: none" href="" class="closebtnleft" a11yPressable (click)="showOverlayRelatedCopyInfoFlag = false" role="button" aria-label="Close copy information">&times;</a>
     <header class="page-header">
         <p class="subhead">COPY INFORMATION</p>
         <h1 style="color:rgba(233,188,71,1)" id="a11y-overlay-copy-info2-title">{{ HoveredObject?.copy_title }} (Composed {{ HoveredObject?.copy_composition_date_string }})</h1>

@@ -101,4 +101,16 @@ describe('ReadingModeComponent (rendered, keyboard and screen readers)', () => {
       expect(overlay.querySelector('[role=tabpanel]')).toBeNull();
     }
   });
+
+  it('the close buttons of the copy-information overlays work with Space (role button promises it)', () => {
+    const { fixture, $$ } = render();
+    const component = fixture.componentInstance as any;
+    component.showOverlayRelatedCopyInfoFlag = true;
+    fixture.detectChanges();
+    const close = $$('#OverlayCopyInfo2 a.closebtnleft')[0];
+    close.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }));
+    close.dispatchEvent(new KeyboardEvent('keyup', { key: ' ', bubbles: true, cancelable: true }));
+    fixture.detectChanges();
+    expect(component.showOverlayRelatedCopyInfoFlag).toBe(false);
+  });
 });
