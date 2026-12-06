@@ -340,4 +340,31 @@ describe('StaticpageComponent for keyboard and screen-reader users', () => {
     expect(document.activeElement).toBe(el.querySelector('#content'));
     fixture.destroy();
   });
+
+  it('an All Updates entry followed by a screen reader (Chrome click) moves focus to the new text; a mouse click does not', () => {
+    jest.useFakeTimers();
+    jest.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    resetInputModalityForTests();
+    const html = '<p ng-click="staticpage.changeContent(\'update\')" scroll-to-top><a>November 2026</a>: Etchings</p>';
+    const { fixture, el, router } = render('all-updates', html);
+    jest.advanceTimersByTime(200);
+    const entry = el.querySelector('#content p') as HTMLElement;
+    const content = el.querySelector('#content') as HTMLElement;
+
+    // A person's click (detail 1): the new text comes, focus is not moved.
+    (document.activeElement as HTMLElement | null)?.blur();
+    entry.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+    expect(router.navigate.mock.calls.slice(-1)[0][1].queryParams).toEqual({ p: 'update' });
+    fixture.componentInstance.enhanceContent();
+    expect(document.activeElement).not.toBe(content);
+
+    // A screen reader's click on an entry of the list again.
+    fixture.componentInstance.subSelection = 'all-updates';
+    chromeScreenReaderClick(entry);
+    expect(router.navigate.mock.calls.slice(-1)[0][1].queryParams).toEqual({ p: 'update' });
+    fixture.componentInstance.enhanceContent();
+    expect(document.activeElement).toBe(content);
+    resetInputModalityForTests();
+    fixture.destroy();
+  });
 });

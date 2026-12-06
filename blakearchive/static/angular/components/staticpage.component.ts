@@ -306,6 +306,12 @@ export class StaticpageComponent implements OnInit, OnDestroy {
     const clickable = closest('ng-click');
     const target = clickable && changeContentTarget(clickable.getAttribute('ng-click'));
     if (target) {
+      // A screen reader's click (or Enter, see onContentKeydown): the paragraph
+      // goes with the old text, so focus goes to the new one. Not after a
+      // mouse click, as on the AngularJS site.
+      if (isKeyboardLikeClick(event) && target !== this.subSelection) {
+        this.focusAfterLoad = true;
+      }
       this.changeContent(target);
     }
 
