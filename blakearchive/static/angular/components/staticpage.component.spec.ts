@@ -1,6 +1,9 @@
-import { convertToParamMap } from '@angular/router';
+import { TestBed } from '@angular/core/testing';
+import { HttpClient } from '@angular/common/http';
+import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { BehaviorSubject, of, throwError } from 'rxjs';
 import { StaticpageComponent, changeContentTarget, chooseSubSelection } from './staticpage.component';
+import { ApplicationStateService } from '../services/application-state.service';
 
 describe('static pages', () => {
   const meta = {
@@ -213,5 +216,80 @@ describe('StaticpageComponent', () => {
 
     click(content.querySelector('p > a')!);
     expect(changeContent).toHaveBeenCalledWith('update');
+  });
+});
+
+describe('StaticpageComponent for keyboard and screen-reader users', () => {
+  const meta = {
+    update: { title: "What's New?", initial: 'update', subSections: { update: 'Latest Update', 'all-updates': 'All Updates' } }
+  };
+
+  afterEach(() => {
+    document.body.innerHTML = '';
+    jest.useRealTimers();
+  });
+
+  function render(p: string | null = null) {
+    const snapshot = { paramMap: convertToParamMap({ initialPage: 'update' }), queryParamMap: convertToParamMap(p ? { p } : {}) };
+    const route: any = { paramMap: new BehaviorSubject(snapshot.paramMap), queryParamMap: new BehaviorSubject(snapshot.queryParamMap), snapshot };
+    const router: any = { getCurrentNavigation: jest.fn().mockReturnValue(null), navigate: jest.fn().mockReturnValue(Promise.resolve(true)) };
+    const http: any = {
+      get: jest.fn((url: string) => url === '/static/controllers/staticpage/meta.json' ? of(meta) : of('<p>text</p>'))
+    };
+    const appState: any = { updateState: jest.fn(), setStaticPageTitle: jest.fn(), uiState$: new BehaviorSubject({}), on: () => new BehaviorSubject(null) };
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: ActivatedRoute, useValue: route },
+        { provide: Router, useValue: router },
+        { provide: HttpClient, useValue: http },
+        { provide: ApplicationStateService, useValue: appState }
+      ]
+    });
+    const fixture = TestBed.createComponent(StaticpageComponent);
+    document.body.appendChild(fixture.nativeElement);
+    fixture.detectChanges();
+    return { fixture, router, el: fixture.nativeElement as HTMLElement };
+  }
+
+  it('the side menu entries are Tab stops (links) and the shown one is the current page', () => {
+    const { el } = render();
+    const links = Array.from(el.querySelectorAll('.static-page-sidebar a')) as HTMLElement[];
+    expect(links.map(a => a.textContent!.trim())).toEqual(['Latest Update', 'All Updates']);
+    links.forEach(a => {
+      expect(a.getAttribute('tabindex')).toBe('0');
+      expect(a.getAttribute('role')).toBe('link');
+      // No href: the print style (a[href]:after) and the cursor stay as they were.
+      expect(a.hasAttribute('href')).toBe(false);
+    });
+    expect(links[0].getAttribute('aria-current')).toBe('page');
+    expect(links[1].hasAttribute('aria-current')).toBe(false);
+  });
+
+  it('Enter on a side menu entry shows that sub-page', () => {
+    const { el, router } = render();
+    const entry = el.querySelectorAll('.static-page-sidebar a')[1] as HTMLElement;
+    entry.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    expect(router.navigate.mock.calls[0][1].queryParams).toEqual({ p: 'all-updates' });
+  });
+
+  it('a question link followed from the keyboard moves focus to its answer; a mouse click does not', () => {
+    jest.useFakeTimers();
+    jest.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    const { fixture, el } = render();
+    const content = el.querySelector('#content') as HTMLElement;
+    content.innerHTML = '<a href="" offset="55" scroll-to-element="#q1" id="ask">Question</a><p>gap</p><h4 id="q1">Answer</h4>';
+    const ask = content.querySelector('#ask') as HTMLElement;
+    const answer = content.querySelector('#q1') as HTMLElement;
+
+    ask.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+    jest.advanceTimersByTime(400);
+    expect(document.activeElement).not.toBe(answer);
+
+    ask.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 0 }));
+    jest.advanceTimersByTime(400);
+    expect(document.activeElement).toBe(answer);
+    expect(answer.getAttribute('tabindex')).toBe('-1');
+    expect(answer.classList.contains('a11y-focus-target')).toBe(true);
+    fixture.destroy();
   });
 });

@@ -9,6 +9,8 @@ import { AffixDirective } from '../directives/affix.directive';
 import { ScrollToTopDirective, scrollToTop } from '../directives/scroll-to-top.directive';
 import { scrollToElement } from '../directives/scroll-to-element.directive';
 import { SafeHtmlPipe } from '../pipes/safe-html.pipe';
+import { PressableDirective } from '../a11y/pressable.directive';
+import { makeFocusTarget } from '../a11y/focusable';
 
 /** The page shown before the list of pages has arrived, and for a page that is not in it. */
 const EMPTY = 'empty';
@@ -61,7 +63,7 @@ export function changeContentTarget(expression: string | null): string | null {
 @Component({
   selector: 'app-staticpage',
   standalone: true,
-  imports: [CommonModule, AffixDirective, ScrollToTopDirective, SafeHtmlPipe],
+  imports: [CommonModule, AffixDirective, ScrollToTopDirective, SafeHtmlPipe, PressableDirective],
   // For <ng-include>, the element AngularJS left around the text of a page
   // (with its src attribute, which there held the expression, as written).
   schemas: [CUSTOM_ELEMENTS_SCHEMA],
@@ -74,7 +76,7 @@ export function changeContentTarget(expression: string | null): string | null {
     <div class="sidebar-wrapper">
         <ul class="nav nav-sidebar static-page-sidebar" affix offset-top="75" offset-start="-75" offset-bottom="420" min-width="768">
             <li *ngFor="let nav of navigationKeys" [class.active]="subSelection == nav">
-                <a (click)="changeContent(nav)" scroll-to-top>{{ navigation[nav] }}</a>
+                <a (click)="changeContent(nav)" scroll-to-top a11yPressable a11yPressableRole="link" [attr.aria-current]="subSelection == nav ? 'page' : null">{{ navigation[nav] }}</a>
             </li>
         </ul>
     </div>
@@ -229,7 +231,43 @@ export class StaticpageComponent implements OnInit, OnDestroy {
     const scroller = closest('scroll-to-element');
     if (scroller) {
       scrollToElement(scroller, scroller.getAttribute('scroll-to-element'), scroller.getAttribute('offset'));
+      // Followed from the keyboard (a click with detail 0), focus goes to the
+      // part scrolled to, so that the next Tab goes on from there and a screen
+      // reader reads it. Not after a mouse click, as on the AngularJS site.
+      if (event.detail === 0) {
+        StaticpageComponent.focusScrollTarget(scroller.getAttribute('scroll-to-element'));
+      }
     }
+  }
+
+  /**
+   * Focuses the element a scroll-to-element selector names, when the scroll
+   * starts (300 ms after the click, when scrollToElement looks it up too),
+   * without scrolling (the slow scroll does that). An element that does not
+   * take focus gets tabindex -1 while it has focus and no ring (makeFocusTarget).
+   */
+  static focusScrollTarget(selector: string | null): void {
+    if (!selector) {
+      return;
+    }
+    setTimeout(() => {
+      // As scrollToElement: "#1757" (ids that start with a digit) by id.
+      const id = /^#([\w-]+)$/.exec(selector);
+      let target: Element | null = null;
+      try {
+        target = id ? document.getElementById(id[1]) : document.querySelector(selector);
+      } catch (error) {
+        target = null;
+      }
+      if (target instanceof HTMLElement) {
+        const el = makeFocusTarget(target);
+        try {
+          el.focus({ preventScroll: true });
+        } catch (error) {
+          el.focus();
+        }
+      }
+    }, 300);
   }
 
   /**
