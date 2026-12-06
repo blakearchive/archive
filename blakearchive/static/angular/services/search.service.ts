@@ -1,10 +1,11 @@
-import { Injectable } from '@angular/core';
+import { Injectable, Optional } from '@angular/core';
 import { Router } from '@angular/router';
 import { Observable, forkJoin, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import { ApplicationStateService } from './application-state.service';
 import { BlakeDataService } from './blake-data.service';
 import { LightboxService } from './lightbox.service';
+import { AnnouncerService } from '../a11y/announcer.service';
 
 /**
  * The search page's state and actions (AngularJS SearchService). There is one
@@ -97,9 +98,39 @@ export class SearchService {
     private bds: BlakeDataService,
     private appState: ApplicationStateService,
     private lightbox: LightboxService,
-    private router: Router
+    private router: Router,
+    @Optional() private announcer?: AnnouncerService
   ) {
     this.resetResults();
+  }
+
+  /**
+   * What a screen reader is told when a search has come back (WCAG 4.1.3): the rows of results the page shows now
+   * (the "Type" filter decides which), each with its number of works, or that there are none.
+   */
+  resultsMessage(): string {
+    const c = this.searchConfig, all = c.searchAllFields;
+    const o = this.objectResults || {}, cp = this.copyResults || {}, w = this.workResults || {};
+    const rows: Array<[string, any, boolean]> = [
+      ['Title', o['title'], c.searchTitle],
+      ['Transcription', o['text'], c.searchText],
+      ['Illustration Description', o['description'], c.searchImageDescriptions],
+      ['Image Tag', o['tag'], c.searchImageKeywords],
+      ["Editors' Note", o['notes'], c.searchNotes],
+      ['Copy/Set/Receipt/Work-in-Preview Information', cp['copy-info'], c.searchCopyInformation],
+      ['Object-in-Virtual-Group Information', o['source'], c.searchCopyInformation],
+      ['Work Information', w['info'], c.searchWorkInformation]
+    ];
+    const shown = rows.filter(([, list, on]) => (on || all) && list && list.length > 0)
+      .map(([label, list]) => label + ' ' + list.length);
+    return shown.length ? 'Search results: ' + shown.join(', ') : 'No results';
+  }
+
+  /** The rows shown changed without a search (the "Type" filter): say what is shown now. */
+  announceResults(): void {
+    if (!this.searching) {
+      this.announcer?.announce(this.resultsMessage());
+    }
   }
 
   resetResults(): void {
@@ -168,6 +199,7 @@ export class SearchService {
     this.highlight = this.searchConfig.searchString;
     this.resetResults();
     this.searching = true;
+    this.announcer?.announce('Searching');
 
     return new Promise<void>(resolve => {
       // A request that fails counts as no results, as in AngularJS, whose
@@ -212,6 +244,7 @@ export class SearchService {
           this.appState.emitEvent('searchCtrl::newSearch');
           this.searchingFromFilter = false;
           this.searching = false;
+          this.announcer?.announce(this.resultsMessage());
           resolve();
         }
       });

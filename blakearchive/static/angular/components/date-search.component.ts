@@ -28,7 +28,7 @@ import { RangeSliderComponent } from './range-slider.component';
     '(click)': '$event.stopPropagation()'
   },
   template: `
-    <a dropdown-toggle role="button">Date <span class="caret"></span></a>
+    <a dropdown-toggle role="button" data-a11y-key="filter-date">Date <span class="caret"></span></a>
     <ul class="dropdown-menu" role="group" aria-label="Date filter" (click)="$event.stopPropagation()">
         <li class="list-header">Restrict Date Range:</li>
         <li>

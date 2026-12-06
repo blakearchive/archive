@@ -1,4 +1,5 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Component, ElementRef, OnDestroy, OnInit } from '@angular/core';
+import { FocusRestoreService } from '../a11y/focus-restore.service';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
 import { Subject } from 'rxjs';
@@ -84,7 +85,9 @@ export class SearchComponent implements OnInit, OnDestroy {
   constructor(
     public s: SearchService,
     private route: ActivatedRoute,
-    private appState: ApplicationStateService
+    private appState: ApplicationStateService,
+    private focusRestore: FocusRestoreService,
+    private host: ElementRef<HTMLElement>
   ) {}
 
   ngOnInit(): void {
@@ -93,7 +96,14 @@ export class SearchComponent implements OnInit, OnDestroy {
     this.route.queryParams
       .pipe(takeUntil(this.destroy$))
       .subscribe(params => {
+        // The page is built afresh: keyboard focus inside it would be lost to <body>. Put it back on the same
+        // control (filter button, row button, work) when it is there again, else on the first filter's button.
+        // Focus outside the page (the banner's field after a search sent with Enter) is not touched.
+        const key = this.focusedKey();
         this.pageKey++;
+        if (key !== undefined) {
+          this.focusRestore.restoreByKey(key, () => this.host.nativeElement.querySelector<HTMLElement>('[data-a11y-key="filter-date"]'));
+        }
         const search = params['search'];
         if (search) {
           this.s.searchConfig.searchString = search;
@@ -106,6 +116,22 @@ export class SearchComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this.destroy$.next();
     this.destroy$.complete();
+  }
+
+  /**
+   * The restore key of what has focus inside the page (a control in a filter's menu counts as its filter's
+   * button); null for focus inside the page on something without a key; undefined when focus is not in the page.
+   */
+  private focusedKey(): string | null | undefined {
+    const active = document.activeElement;
+    if (!active || active === document.body || !this.host.nativeElement.contains(active)) {
+      return undefined;
+    }
+    const filter = active.closest('#searchOptions .dropdown');
+    if (filter) {
+      return filter.querySelector('[data-a11y-key]')?.getAttribute('data-a11y-key') ?? null;
+    }
+    return this.focusRestore.keyOfFocused();
   }
 
   /** "NULL" when the search string was nothing but stop words (or nothing has been searched yet). */

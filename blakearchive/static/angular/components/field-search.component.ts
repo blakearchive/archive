@@ -24,33 +24,33 @@ import { SearchService } from '../services/search.service';
     '(click)': '$event.stopPropagation()'
   },
   template: `
-    <a dropdown-toggle role="button">Type <span class="caret"></span></a>
+    <a dropdown-toggle role="button" data-a11y-key="filter-type">Type <span class="caret"></span></a>
     <ul class="dropdown-menu" role="group" aria-label="Type filter">
         <li>
-            <input type="checkbox" [(ngModel)]="s.searchConfig.searchAllFields" aria-label="Any type" (ngModelChange)="s.allFields()"> Any
+            <input type="checkbox" [(ngModel)]="s.searchConfig.searchAllFields" aria-label="Any type" (ngModelChange)="s.allFields(); s.announceResults()"> Any
         </li>
         <li>
-            <input type="checkbox" [(ngModel)]="s.searchConfig.searchTitle" aria-label="Title" (ngModelChange)="s.changeField()"> Title
+            <input type="checkbox" [(ngModel)]="s.searchConfig.searchTitle" aria-label="Title" (ngModelChange)="s.changeField(); s.announceResults()"> Title
         </li>
         <li>
-            <input type="checkbox" [(ngModel)]="s.searchConfig.searchText" aria-label="Transcription" (ngModelChange)="s.changeField()"> Transcription
+            <input type="checkbox" [(ngModel)]="s.searchConfig.searchText" aria-label="Transcription" (ngModelChange)="s.changeField(); s.announceResults()"> Transcription
         </li>
         <li>
-            <input type="checkbox" [(ngModel)]="s.searchConfig.searchImageKeywords" aria-label="Image Tag" (ngModelChange)="s.changeField()"> Image Tag
+            <input type="checkbox" [(ngModel)]="s.searchConfig.searchImageKeywords" aria-label="Image Tag" (ngModelChange)="s.changeField(); s.announceResults()"> Image Tag
         </li>
         <li>
-            <input type="checkbox" [(ngModel)]="s.searchConfig.searchNotes" aria-label="Editors' Note" (ngModelChange)="s.changeField()"> Editors' Note
+            <input type="checkbox" [(ngModel)]="s.searchConfig.searchNotes" aria-label="Editors' Note" (ngModelChange)="s.changeField(); s.announceResults()"> Editors' Note
         </li>
         <li>
-            <input type="checkbox" [(ngModel)]="s.searchConfig.searchImageDescriptions" aria-label="Illustration Description" (ngModelChange)="s.changeField()"> Illustration
+            <input type="checkbox" [(ngModel)]="s.searchConfig.searchImageDescriptions" aria-label="Illustration Description" (ngModelChange)="s.changeField(); s.announceResults()"> Illustration
             Description
         </li>
         <li>
-            <input type="checkbox" [(ngModel)]="s.searchConfig.searchCopyInformation" aria-label="Copy/Set/Receipt/Work-in-Preview/Object-in-Virtual-Group Information" (ngModelChange)="s.changeField()"> Copy/Set/Receipt/Work-in-Preview/Object-in-Virtual-Group Information
+            <input type="checkbox" [(ngModel)]="s.searchConfig.searchCopyInformation" aria-label="Copy/Set/Receipt/Work-in-Preview/Object-in-Virtual-Group Information" (ngModelChange)="s.changeField(); s.announceResults()"> Copy/Set/Receipt/Work-in-Preview/Object-in-Virtual-Group Information
 
         </li>
         <li>
-            <input type="checkbox" [(ngModel)]="s.searchConfig.searchWorkInformation" aria-label="Work Information" (ngModelChange)="s.changeField()"> Work Information
+            <input type="checkbox" [(ngModel)]="s.searchConfig.searchWorkInformation" aria-label="Work Information" (ngModelChange)="s.changeField(); s.announceResults()"> Work Information
         </li>
     </ul>
   `

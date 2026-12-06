@@ -23,7 +23,7 @@ import { SearchService } from '../services/search.service';
     '(click)': '$event.stopPropagation()'
   },
   template: `
-    <a dropdown-toggle role="button">Medium <span class="caret"></span></a>
+    <a dropdown-toggle role="button" data-a11y-key="filter-medium">Medium <span class="caret"></span></a>
     <ul class="dropdown-menu" role="group" aria-label="Medium filter">
         <li>
             <input type="checkbox" [(ngModel)]="s.searchConfig.searchAllTypes" aria-label="Any medium" (ngModelChange)="s.allTypes()"> Any
