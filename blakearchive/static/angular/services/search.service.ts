@@ -39,6 +39,8 @@ export class SearchService {
   selectedCopy = 0;
   selectedObject = 0;
   searching = false;
+  /** Counts the searches started, so that only the answer to the last one is announced. */
+  private searchCount = 0;
   queryString: any = '';
   searchingFromFilter = false;
   persistingQueryString: any = '';
@@ -126,6 +128,20 @@ export class SearchService {
     return shown.length ? 'Search results: ' + shown.join(', ') : 'No results';
   }
 
+  /**
+   * Whether the answer to a search is said: only the answer to the last search
+   * started, and only while the search page is still shown. A slow answer
+   * that comes after the visitor has searched again, or has left for another
+   * page, is not announced over what they are reading now.
+   */
+  private shouldAnnounceAnswer(count: number): boolean {
+    if (count !== this.searchCount) {
+      return false;
+    }
+    const url = this.router?.url;
+    return typeof url !== 'string' || /^\/search(\/|\?|#|$)/.test(url);
+  }
+
   /** The rows shown changed without a search (the "Type" filter): say what is shown now. */
   announceResults(): void {
     if (!this.searching) {
@@ -200,6 +216,7 @@ export class SearchService {
     this.resetResults();
     this.searching = true;
     this.announcer?.announce('Searching');
+    const count = ++this.searchCount;
 
     return new Promise<void>(resolve => {
       // A request that fails counts as no results, as in AngularJS, whose
@@ -244,7 +261,9 @@ export class SearchService {
           this.appState.emitEvent('searchCtrl::newSearch');
           this.searchingFromFilter = false;
           this.searching = false;
-          this.announcer?.announce(this.resultsMessage());
+          if (this.shouldAnnounceAnswer(count)) {
+            this.announcer?.announce(this.resultsMessage());
+          }
           resolve();
         }
       });

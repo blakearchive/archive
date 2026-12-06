@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute } from '@angular/router';
-import { BehaviorSubject, of } from 'rxjs';
+import { BehaviorSubject, Subject, of } from 'rxjs';
 import { SearchService } from '../services/search.service';
 import { ApplicationStateService } from '../services/application-state.service';
 import { resetInputModalityForTests, simulateInputForTests } from '../a11y/input-modality';
@@ -75,5 +75,37 @@ describe('SearchService announcements', () => {
     s.workResults = { info: [] };
     s.announceResults();
     expect(announce.mock.calls[announce.mock.calls.length - 1][0]).toBe('No results');
+  });
+
+  it('an answer that comes after the search page was left, or after another search started, is not announced', async () => {
+    const answers: Array<Subject<any>> = [];
+    const announce = jest.fn();
+    const bds: any = {
+      queryObjects: () => { const a = new Subject<any>(); answers.push(a); return a; },
+      queryCopies: () => of({ 'copy-info': [] }),
+      queryWorks: () => of({ info: { count: 1, results: [{ bad_id: 'urizen', title: 'Urizen' }] } }),
+      getObject: (id: string) => of({ desc_id: id }), getCopy: (id: string) => of({ bad_id: id })
+    };
+    const router: any = { url: '/search?search=lamb' };
+    const s = new SearchService(bds, { emitEvent: jest.fn() } as any, {} as any, router, { announce } as any);
+    const empty = { title: [], text: [], description: [], tag: [], notes: [], source: [] };
+    const said = () => announce.mock.calls.map(c => c[0]);
+    // Two searches; the first answer comes last: only the second is said.
+    s.searchConfig.searchString = 'lamb';
+    const first = s.search();
+    s.searchConfig.searchString = 'tyger';
+    const second = s.search();
+    answers[1].next(empty); answers[1].complete();
+    await second;
+    answers[0].next(empty); answers[0].complete();
+    await first;
+    expect(said()).toEqual(['Searching', 'Searching', 'Search results: Work Information 1']);
+    // A third search, then the visitor goes to another page before its answer: nothing is said.
+    s.searchConfig.searchString = 'thel';
+    const third = s.search();
+    router.url = '/exhibit/nosuchexhibit';
+    answers[2].next(empty); answers[2].complete();
+    await third;
+    expect(said()).toEqual(['Searching', 'Searching', 'Search results: Work Information 1', 'Searching']);
   });
 });
