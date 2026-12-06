@@ -10,6 +10,7 @@ import { TooltipDirective } from '../directives/tooltip.directive';
 import { PressableDirective } from '../a11y/pressable.directive';
 import { AnnouncerService } from '../a11y/announcer.service';
 import { focusableIn } from '../a11y/focusable';
+import { POINTER_FOCUS_ATTR } from '../a11y/input-modality';
 import { DpiComponent } from './dpi.component';
 import { NavMenuComponent } from './nav-menu.component';
 import { SearchBoxComponent } from './search-box.component';
@@ -196,9 +197,15 @@ export class BlakeMenuComponent implements OnInit, OnDestroy {
    * Below 768px the G/R/? buttons and the search form are drawn inside the open Table of Contents panel and
    * fade out with it (styles.css, a11y.css: nav.navbar.menu-closed form.navbar-form). There Escape on them closes
    * the panel too, and focus goes to the button (the control it was on is hidden). From 768px they stand apart
-   * from the menu and Escape on them leaves it open, as before.
+   * from the menu and Escape on them leaves it open, as before. Keyboard focus only: after a mouse click into the
+   * search field (or on G/R/?), Escape does here what it did on the old site.
    */
   private inSmallScreenPanel(target: HTMLElement): boolean {
+    // Focus put there by a mouse, touch or pen press (data-a11y-pointer-focus): Escape leaves the panel open and
+    // focus where it is, as on the old site (closing it would move focus to the button and draw the ring).
+    if (target.hasAttribute(POINTER_FOCUS_ATTR)) {
+      return false;
+    }
     const form = target.closest('nav.navbar-fixed-top > nav.navbar form.navbar-form');
     return !!form && this.host.nativeElement.contains(form)
       && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 767px)').matches;

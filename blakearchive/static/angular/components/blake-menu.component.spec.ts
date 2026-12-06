@@ -10,6 +10,7 @@ import { ApplicationStateService } from '../services/application-state.service';
 import { CartStorageService } from '../services/cart-storage.service';
 import { LightboxService } from '../services/lightbox.service';
 import { AnnouncerService } from '../a11y/announcer.service';
+import { POINTER_FOCUS_ATTR, installInputModality, resetInputModalityForTests, simulateInputForTests } from '../a11y/input-modality';
 
 /**
  * The banner for keyboard and screen-reader users (plan unit A): the order of
@@ -196,6 +197,47 @@ describe('BlakeMenuComponent for the keyboard', () => {
         expect(document.activeElement).toBe($('button.collapse-archive'));
         TestBed.resetTestingModule();
         document.body.innerHTML = '';
+      }
+    });
+
+    it('below 768px, after a mouse click into the field or on G: Escape leaves the panel open and focus where it is', () => {
+      narrow(true);
+      installInputModality();
+      try {
+        for (const id of ['#g', '#q']) {
+          const { $, appState } = withForms();
+          resetInputModalityForTests();
+          simulateInputForTests('pointer', $(id));
+          $(id).focus();
+          expect($(id).hasAttribute(POINTER_FOCUS_ATTR)).toBe(true);
+          // A key after the click does not take the mark away (it stays until focus leaves).
+          simulateInputForTests('key');
+          expect(key($(id), 'Escape').defaultPrevented).toBe(false);
+          expect(appState.setWorksNavState).not.toHaveBeenCalled();
+          expect(document.activeElement).toBe($(id));
+          TestBed.resetTestingModule();
+          document.body.innerHTML = '';
+        }
+      } finally {
+        resetInputModalityForTests();
+      }
+    });
+
+    it('below 768px, keys only (Tab into the field): Escape still closes the panel', () => {
+      narrow(true);
+      installInputModality();
+      try {
+        const { fixture, $, appState } = withForms();
+        resetInputModalityForTests();
+        simulateInputForTests('key');
+        $('#q').focus();
+        expect($('#q').hasAttribute(POINTER_FOCUS_ATTR)).toBe(false);
+        expect(key($('#q'), 'Escape').defaultPrevented).toBe(true);
+        fixture.detectChanges();
+        expect(appState.setWorksNavState).toHaveBeenCalledWith(false);
+        expect(document.activeElement).toBe($('button.collapse-archive'));
+      } finally {
+        resetInputModalityForTests();
       }
     });
 
