@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { Observable, Subject, combineLatest, merge, of } from 'rxjs';
-import { catchError, distinctUntilChanged, map, shareReplay, switchMap, takeUntil } from 'rxjs/operators';
+import { catchError, distinctUntilChanged, map, shareReplay, switchMap, takeUntil, tap } from 'rxjs/operators';
 import { ApplicationStateService } from '../services/application-state.service';
 import { AffixDirective } from '../directives/affix.directive';
 import { ScrollToTopDirective, scrollToTop } from '../directives/scroll-to-top.directive';
@@ -109,6 +109,8 @@ export class StaticpageComponent implements OnInit, OnDestroy {
   content: string | null = null;
 
   private destroy$ = new Subject<void>();
+  /** The sub-page select() last showed and the staticPageShown last written (for noteSameSubPage). */
+  private shown: { subSelection: string; state: { page: string; p: string | null; title: string; subTitle: string } } | null = null;
   /** True while changeContent() is changing the address. */
   private changingContent = false;
 
@@ -164,6 +166,7 @@ export class StaticpageComponent implements OnInit, OnDestroy {
           const page = snapshot.paramMap.get('initialPage') || '';
           return { meta, page, subSelection: chooseSubSelection(meta, page, snapshot.queryParamMap.get('p')) };
         }),
+        tap(selection => this.noteSameSubPage(selection.page, selection.subSelection)),
         distinctUntilChanged((a, b) => a.page === b.page && a.subSelection === b.subSelection),
         switchMap(selection => {
           const startAtTop = this.select(selection.meta, selection.page, selection.subSelection);
@@ -290,16 +293,37 @@ export class StaticpageComponent implements OnInit, OnDestroy {
     // For the window title (a11y/page-title.ts): the page and sub-page shown
     // for this address, by the names of the banner and the side menu.
     const entry = meta?.[page];
-    this.appState.updateState({
-      staticPageShown: {
+    this.shown = {
+      subSelection,
+      state: {
         page,
         p: this.route.snapshot.queryParamMap.get('p'),
         title: entry?.title || '',
         subTitle: entry?.subSections?.[subSelection] || ''
       }
-    });
+    };
+    this.appState.updateState({ staticPageShown: this.shown.state });
 
     return samePage && !fromChangeContent && this.router.getCurrentNavigation()?.trigger === 'imperative';
+  }
+
+  /**
+   * The address changed its ?p= but names the page and sub-page already shown
+   * (no ?p= -> ?p=<the first sub-page>, after a click on the side menu's entry
+   * being read, or Back from there): nothing is shown anew, but the window
+   * title (a11y/page-title.ts) takes its words only from a staticPageShown
+   * whose ?p= is the address's, so it is told that this ?p= shows it too.
+   */
+  private noteSameSubPage(page: string, subSelection: string): void {
+    const shown = this.shown;
+    if (!shown || shown.state.page !== page || shown.subSelection !== subSelection) {
+      return;
+    }
+    const p = this.route.snapshot.queryParamMap.get('p');
+    if ((shown.state.p || null) !== (p || null)) {
+      this.shown = { subSelection, state: { ...shown.state, p } };
+      this.appState.updateState({ staticPageShown: this.shown.state });
+    }
   }
 
   /** Side menu, and ng-click in the pages' own HTML: show another sub-page and put it in the address. */

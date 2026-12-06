@@ -190,6 +190,24 @@ describe('StaticpageComponent', () => {
     expect(scrollTo).not.toHaveBeenCalled();
   });
 
+  it('?p= of the sub-page already shown (side menu entry being read, then Back): nothing shown anew, the window title is told', () => {
+    create('update', null);
+    const shownCalls = () => appState.updateState.mock.calls.filter((call: any[]) => 'staticPageShown' in call[0]).map((call: any[]) => call[0].staticPageShown);
+    const loads = http.get.mock.calls.length;
+
+    arrive('update', 'update');
+    arrive('update', null, 'popstate');
+
+    expect(shownCalls()).toEqual([
+      { page: 'update', p: null, title: "What's New?", subTitle: 'Latest Update' },
+      { page: 'update', p: 'update', title: "What's New?", subTitle: 'Latest Update' },
+      { page: 'update', p: null, title: "What's New?", subTitle: 'Latest Update' }
+    ]);
+    expect(http.get.mock.calls.length).toBe(loads);
+    expect(component.subSelection).toBe('update');
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
   it('takes up another static page: title, menu and text', () => {
     create('update', 'all-updates');
 
