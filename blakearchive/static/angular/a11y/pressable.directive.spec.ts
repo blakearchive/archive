@@ -94,6 +94,21 @@ describe('PressableDirective', () => {
     expect(host.clicks).toEqual(['link']);
   });
 
+  it('leaves Space to the browser (page scroll) on a link that a mouse press focused', () => {
+    const { el, host } = render();
+    el('link').setAttribute('data-a11y-pointer-focus', '');
+    const down = key(el('link'), 'keydown', ' ');
+    const up = key(el('link'), 'keyup', ' ');
+    expect(down.defaultPrevented).toBe(false);
+    expect(up.defaultPrevented).toBe(false);
+    expect(host.clicks).toEqual([]);
+    // Focus from the keyboard (no mark): Space clicks it.
+    el('link').removeAttribute('data-a11y-pointer-focus');
+    expect(key(el('link'), 'keydown', ' ').defaultPrevented).toBe(true);
+    key(el('link'), 'keyup', ' ');
+    expect(host.clicks).toEqual(['link']);
+  });
+
   it('runs the click handler of a wrapper too', () => {
     const { host, el } = render();
     key(el('inner'), 'keydown', 'Enter');

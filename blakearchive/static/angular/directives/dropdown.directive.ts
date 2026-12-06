@@ -226,6 +226,10 @@ export class DropdownToggleDirective implements OnInit, OnDestroy {
     if (this.host.tagName === 'BUTTON' || (isEnter && this.host.matches('a[href]'))) {
       return;
     }
+    if (isSpace && this.host.hasAttribute(POINTER_FOCUS_ATTR)) {
+      // A link toggle that a mouse press focused: Space scrolls the page, as before.
+      return;
+    }
     event.preventDefault();
     if (!event.repeat) {
       this.host.click();

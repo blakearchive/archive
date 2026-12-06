@@ -1,5 +1,6 @@
 import { Directive, ElementRef, HostListener, Input, OnChanges, OnDestroy, OnInit } from '@angular/core';
 import { isNativelyFocusable, preventMouseFocus } from './focusable';
+import { POINTER_FOCUS_ATTR } from './input-modality';
 
 /**
  * Makes an element that only reacts to a mouse click usable from the keyboard,
@@ -18,7 +19,9 @@ import { isNativelyFocusable, preventMouseFocus } from './focusable';
  *   keyup; not for <button>) call element.click(), so every (click) handler,
  *   the element's own and any wrapper's, runs as for a mouse click.
  *   event.detail is 0 for these clicks. Only for keys pressed on the element
- *   itself, without Ctrl, Alt, Meta or Shift, and not for auto-repeat.
+ *   itself, without Ctrl, Alt, Meta or Shift, and not for auto-repeat. Space
+ *   is left to the browser (it scrolls the page, as before) when the focus
+ *   came from a mouse press (data-a11y-pointer-focus: a clicked link).
  * - A mouse press does not focus an element that is focusable only because of
  *   this directive (as on the AngularJS site), so no :focus style shows after
  *   a click.
@@ -104,6 +107,11 @@ export class PressableDirective implements OnInit, OnChanges, OnDestroy {
     }
     if (this.isButton) {
       // A <button> clicks on Enter and Space by itself; disabled ones do not.
+      return;
+    }
+    if (isSpace && this.host.hasAttribute(POINTER_FOCUS_ATTR)) {
+      // Focus came from a mouse press (a link takes focus when clicked): Space
+      // scrolls the page, as it did on the AngularJS site after such a click.
       return;
     }
     if (isEnter && this.isLink) {
