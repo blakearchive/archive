@@ -170,6 +170,45 @@ describe('BlakeMenuComponent for the keyboard', () => {
     expect(appState.setWorksNavState).not.toHaveBeenCalled();
   });
 
+  describe('Escape on G/R/? and the search form', () => {
+    const original = window.matchMedia;
+    const narrow = (matches: boolean) => {
+      (window as any).matchMedia = jest.fn((q: string) => ({ matches: matches && q === '(max-width: 767px)', media: q }));
+    };
+    afterEach(() => {
+      (window as any).matchMedia = original;
+    });
+    const withForms = () => {
+      const r = withMenu();
+      r.$('app-view-sub-menu').innerHTML = '<form class="navbar-form"><button id="g" type="button">G</button></form>';
+      r.$('app-search-box').innerHTML = '<form class="navbar-form"><input id="q" type="text"></form>';
+      return r;
+    };
+
+    it('below 768px (drawn in the open panel) closes the Table of Contents and puts focus on its button', () => {
+      narrow(true);
+      for (const id of ['#g', '#q']) {
+        const { fixture, $, appState } = withForms();
+        $(id).focus();
+        expect(key($(id), 'Escape').defaultPrevented).toBe(true);
+        fixture.detectChanges();
+        expect(appState.setWorksNavState).toHaveBeenCalledWith(false);
+        expect(document.activeElement).toBe($('button.collapse-archive'));
+        TestBed.resetTestingModule();
+        document.body.innerHTML = '';
+      }
+    });
+
+    it('from 768px (drawn apart from the menu) leaves the Table of Contents open', () => {
+      narrow(false);
+      const { $, appState } = withForms();
+      $('#q').focus();
+      expect(key($('#q'), 'Escape').defaultPrevented).toBe(false);
+      expect(appState.setWorksNavState).not.toHaveBeenCalled();
+      expect(document.activeElement).toBe($('#q'));
+    });
+  });
+
   it('names the lightbox link with its count and says it opens a new window', () => {
     const { fixture, $ } = render();
     const link = $('a.lb-amount');

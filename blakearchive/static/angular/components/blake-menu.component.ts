@@ -152,7 +152,8 @@ export class BlakeMenuComponent implements OnInit, OnDestroy {
    *   a copy page the two links of the work title come between them in the DOM; the menu is drawn under the
    *   button and the title is not part of it. While the menu is open Tab passes the title links by; with the
    *   menu closed (Escape) Tab goes from the button to the title links, as before.
-   * - Escape on the button or in the menu closes it and leaves focus on the button. An open sub-menu is closed
+   * - Escape on the button or in the menu (below 768px also on G/R/? and the search form, which are drawn in the
+   *   open panel there) closes it and leaves focus on the button. An open sub-menu is closed
    *   first by its own Escape (DropdownDirective); the next Escape closes the Table of Contents.
    * Keys only: nothing changes for a mouse.
    */
@@ -180,7 +181,7 @@ export class BlakeMenuComponent implements OnInit, OnDestroy {
         button.focus();
       }
     } else if (event.key === 'Escape' || event.key === 'Esc') {
-      if ((target !== button && !menu.contains(target)) || menu.querySelector('[dropdown].open')) {
+      if ((target !== button && !menu.contains(target) && !this.inSmallScreenPanel(target)) || menu.querySelector('[dropdown].open')) {
         return;
       }
       event.preventDefault();
@@ -189,6 +190,18 @@ export class BlakeMenuComponent implements OnInit, OnDestroy {
         button.focus();
       }
     }
+  }
+
+  /**
+   * Below 768px the G/R/? buttons and the search form are drawn inside the open Table of Contents panel and
+   * fade out with it (styles.css, a11y.css: nav.navbar.menu-closed form.navbar-form). There Escape on them closes
+   * the panel too, and focus goes to the button (the control it was on is hidden). From 768px they stand apart
+   * from the menu and Escape on them leaves it open, as before.
+   */
+  private inSmallScreenPanel(target: HTMLElement): boolean {
+    const form = target.closest('nav.navbar-fixed-top > nav.navbar form.navbar-form');
+    return !!form && this.host.nativeElement.contains(form)
+      && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 767px)').matches;
   }
 
   clearCart(): void {
