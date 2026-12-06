@@ -306,8 +306,10 @@ nav.navbar.menu-closed ul.navbar-nav {
  *    y 141) leaves room for the focus ring (4px). The open tray starts at the
  *    same height, so that its first heading and the close button under it are
  *    not covered either. From 768px nothing changes.
+ *    Screen only: in print the width is the paper's (about 700-740px), which
+ *    would move the button in a printout made from a wide window.
  * ------------------------------------------------------------------------- */
-@media (max-width: 767px) {
+@media screen and (max-width: 767px) {
   #archive .tray-closed .tray-toggle {
     top: 140px;
   }
