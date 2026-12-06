@@ -5,6 +5,7 @@ import { HttpClient } from '@angular/common/http';
 import { ApplicationStateService } from '../services/application-state.service';
 import { StaticModalService } from '../services/static-modal.service';
 import { AccordionElementDirective, CollapseDirective } from './info-tray.component';
+import { PressableDirective } from '../a11y/pressable.directive';
 
 /** What the visitor told the site about their screen; kept in the clientPpi cookie. */
 export interface ClientPpi {
@@ -64,7 +65,7 @@ export function putClientPpi(config: ClientPpi): void {
 @Component({
   selector: 'app-client-ppi',
   standalone: true,
-  imports: [CommonModule, FormsModule, CollapseDirective, AccordionElementDirective],
+  imports: [CommonModule, FormsModule, CollapseDirective, AccordionElementDirective, PressableDirective],
   preserveWhitespaces: true,
   template: `
 <div class="modal-header">
@@ -84,18 +85,18 @@ export function putClientPpi(config: ClientPpi): void {
                     <strong>Resolution:</strong>
                 </div>
                 <div class="col-xs-12 col-sm-5">
-                    <input type="text" class="form-control" [ngModel]="config.x" (ngModelChange)="config.x = $event; updateConfig()">
+                    <input type="text" class="form-control" aria-label="Screen resolution, width in pixels" [ngModel]="config.x" (ngModelChange)="config.x = $event; updateConfig()">
                 </div>
                 <div class="col-xs-12 col-sm-1">X</div>
                 <div class="col-xs-12 col-sm-5">
-                    <input type="text" class="form-control" [ngModel]="config.y" (ngModelChange)="config.y = $event; updateConfig()">
+                    <input type="text" class="form-control" aria-label="Screen resolution, height in pixels" [ngModel]="config.y" (ngModelChange)="config.y = $event; updateConfig()">
                 </div>
             </div>
             <p>
                 <small>
                     Common:
                     <span *ngFor="let res of common.resolutions">
-                        <a (click)="updateConfig(res.x, res.y, 0)">
+                        <a (click)="updateConfig(res.x, res.y, 0)" a11yPressable>
                             {{res.x}}x{{res.y}}
                         </a>
                     </span>
@@ -109,14 +110,14 @@ export function putClientPpi(config: ClientPpi): void {
                     <strong>Diagonal:</strong>
                 </div>
                 <div class="col-xs-12 col-sm-5">
-                    <input type="text" class="form-control" [(ngModel)]="config.d">
+                    <input type="text" class="form-control" aria-label="Screen diagonal in inches" [(ngModel)]="config.d">
                 </div>
             </div>
             <p>
                 <small>
                     Common:
                     <span *ngFor="let diag of common.diagonals">
-                        <a (click)="updateConfig(0,0,diag)">
+                        <a (click)="updateConfig(0,0,diag)" a11yPressable>
                             {{diag}}"
                         </a>
                     </span>
@@ -139,20 +140,20 @@ export function putClientPpi(config: ClientPpi): void {
                 <div class="panel panel-default" id="known-devices">
   <div class="panel-heading">
     <h4 class="panel-title">
-      <a href="" class="accordion-toggle" (click)="toggleKnownDevices($event)">
+      <a href="" class="accordion-toggle" (click)="toggleKnownDevices($event)" role="button" [attr.aria-expanded]="knownDevicesOpen" aria-controls="a11y-known-devices-panel">
                             Known Devices
                     </a>
     </h4>
   </div>
-  <div class="panel-collapse" [collapse]="!knownDevicesOpen">
+  <div class="panel-collapse" id="a11y-known-devices-panel" [collapse]="!knownDevicesOpen">
 	  <div class="panel-body">
                     <accordion-heading></accordion-heading>
-                    <input class="form-control" placeholder="search for device..." [(ngModel)]="screenQuery">
+                    <input class="form-control" placeholder="search for device..." aria-label="Search for a device" [(ngModel)]="screenQuery">
                     <table class="table">
                         <thead><tr><th>Device</th><th>Resolution</th><th>Diagonal Length</th></tr></thead>
                         <tbody>
                             <tr *ngFor="let device of matchingScreens()">
-                                <td><a (click)="updateConfig(device.w,device.h,device.d)">{{device.name}}</a></td>
+                                <td><a (click)="updateConfig(device.w,device.h,device.d)" a11yPressable>{{device.name}}</a></td>
                                 <td>{{device.w}}x{{device.h}}</td>
                                 <td>{{device.d}}"</td>
                             </tr>
