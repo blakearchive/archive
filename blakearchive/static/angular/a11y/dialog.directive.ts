@@ -1,0 +1,173 @@
+import {
+  Directive, ElementRef, EventEmitter, HostBinding, Input, OnChanges, OnDestroy, OnInit, Output, SimpleChanges
+} from '@angular/core';
+import { FocusTrapHandle, trapFocus } from './focus-trap';
+import { afterRender, resolveElement } from './focusable';
+import { lastInputWasPointer, lastPointerTarget } from './input-modality';
+
+/**
+ * Dialog semantics and keyboard handling for an overlay the page draws itself:
+ *
+ *   <div id="Overlay" class="overlay" *animateIf="state.showOverlay"
+ *        a11yDialog a11yDialogLabelledby="a11y-overlay-title" (a11yDialogDismiss)="setOverlay(false, $event)">
+ *
+ *   <div id="OverlayCopyInfo" class="overlay" [animateShow]="shown"
+ *        [a11yDialog]="shown" a11yDialogLabel="Copy information" (a11yDialogDismiss)="close()">
+ *
+ * a11yDialog: the open state. '' (the bare attribute) for an element that
+ * exists only while open (*ngIf, *animateIf); bind the same condition as
+ * [animateShow] for one that stays in the page while hidden.
+ *
+ * Host attributes: role="dialog"; aria-modal="true" when modal (and open);
+ * aria-labelledby or aria-label.
+ * When it opens: after the next render, trapFocus(host) with the inputs below
+ * (focus moves in, Tab wraps inside when modal, Escape emits
+ * (a11yDialogDismiss) with the KeyboardEvent). The page closes the dialog
+ * itself; the directive never changes state.
+ * When it closes (input false, the *animateIf leave animation starting, or the
+ * element going away): the trap ends at once and focus goes back to the
+ * element that had it when the dialog opened (else a11yDialogReturnFocus),
+ * unless the dialog was closed with a mouse or finger: then focus is left
+ * where the press put it, as on the AngularJS site.
+ * Non-modal ([a11yDialogModal]="false"): role and name only; no trap, no
+ * inert, no focus move. Escape still emits (a11yDialogDismiss) while focus is
+ * inside the host.
+ */
+@Directive({
+  selector: '[a11yDialog]',
+  standalone: true,
+  exportAs: 'a11yDialog'
+})
+export class DialogDirective implements OnInit, OnChanges, OnDestroy {
+  @Input() a11yDialog: boolean | '' | null | undefined = '';
+  @Input() a11yDialogLabelledby?: string | null;
+  @Input() a11yDialogLabel?: string | null;
+  @Input() a11yDialogModal: boolean | null | undefined = true;
+  /** A selector looked up inside the dialog: where focus goes when it opens. */
+  @Input() a11yDialogInitialFocus?: string | null;
+  /** Made inert while the dialog is open and modal. */
+  @Input() a11yDialogInert: string[] = ['#main-content', 'footer'];
+  /** A selector: where focus goes on close when the opener is gone (for example the opener's id). */
+  @Input() a11yDialogReturnFocus?: string | null;
+
+  @Output() a11yDialogDismiss = new EventEmitter<KeyboardEvent>();
+
+  @HostBinding('attr.role') readonly role = 'dialog';
+
+  @HostBinding('attr.aria-modal') get ariaModal(): string | null {
+    return this.modal && this.isOpen ? 'true' : null;
+  }
+
+  @HostBinding('attr.aria-labelledby') get ariaLabelledby(): string | null {
+    return this.a11yDialogLabelledby || null;
+  }
+
+  @HostBinding('attr.aria-label') get ariaLabel(): string | null {
+    return this.a11yDialogLabelledby ? null : (this.a11yDialogLabel || null);
+  }
+
+  private trap: FocusTrapHandle | null = null;
+  private opener: HTMLElement | null = null;
+  private cancelRender: (() => void) | null = null;
+  private leaveObserver: MutationObserver | null = null;
+  private started = false;
+  private escapeListener: ((event: KeyboardEvent) => void) | null = null;
+
+  constructor(private element: ElementRef<HTMLElement>) {}
+
+  private get host(): HTMLElement {
+    return this.element.nativeElement;
+  }
+
+  private get modal(): boolean {
+    return this.a11yDialogModal !== false;
+  }
+
+  /** '' (bare attribute) and true are open. */
+  get isOpen(): boolean {
+    return this.a11yDialog === '' || this.a11yDialog === true;
+  }
+
+  ngOnInit(): void {
+    this.started = true;
+    // An *animateIf element that is leaving gets the class ng-leave at once,
+    // 0.75 s before it goes: the dialog counts as closed from then on.
+    if (typeof MutationObserver !== 'undefined') {
+      this.leaveObserver = new MutationObserver(() => {
+        if (this.host.classList.contains('ng-leave')) {
+          this.close();
+        }
+      });
+      this.leaveObserver.observe(this.host, { attributes: true, attributeFilter: ['class'] });
+    }
+    this.escapeListener = (event: KeyboardEvent) => {
+      // The non-modal form: Escape with focus inside closes it too.
+      if ((event.key === 'Escape' || event.key === 'Esc') && !this.trap && this.isOpen &&
+          this.host.contains(document.activeElement)) {
+        this.a11yDialogDismiss.emit(event);
+      }
+    };
+    this.host.addEventListener('keydown', this.escapeListener);
+    if (this.isOpen) {
+      this.open();
+    }
+  }
+
+  ngOnChanges(changes: SimpleChanges): void {
+    if (!this.started) {
+      return;
+    }
+    if (changes['a11yDialog'] || changes['a11yDialogModal']) {
+      if (this.isOpen) {
+        if (changes['a11yDialogModal'] && this.trap && !this.modal) {
+          this.close(false);
+        }
+        this.open();
+      } else {
+        this.close();
+      }
+    }
+  }
+
+  private open(): void {
+    if (this.trap || this.cancelRender || !this.modal) {
+      return;
+    }
+    const active = document.activeElement as HTMLElement | null;
+    this.opener = active && active !== document.body && !this.host.contains(active)
+      ? active
+      : (lastPointerTarget() as HTMLElement | null);
+    this.cancelRender = afterRender(() => {
+      this.cancelRender = null;
+      if (!this.isOpen || !this.host.isConnected) {
+        return;
+      }
+      this.trap = trapFocus(this.host, {
+        initialFocus: this.a11yDialogInitialFocus || null,
+        returnFocus: this.opener,
+        fallbackFocus: () => resolveElement(this.a11yDialogReturnFocus || null),
+        inert: this.a11yDialogInert || [],
+        onEscape: event => this.a11yDialogDismiss.emit(event)
+      });
+    });
+  }
+
+  /** Ends the trap. Focus goes back unless the close came from a pointer press (or restore is false). */
+  close(restore = true): void {
+    this.cancelRender?.();
+    this.cancelRender = null;
+    if (this.trap) {
+      const trap = this.trap;
+      this.trap = null;
+      trap.deactivate({ restoreFocus: restore && !lastInputWasPointer() });
+    }
+  }
+
+  ngOnDestroy(): void {
+    this.leaveObserver?.disconnect();
+    if (this.escapeListener) {
+      this.host.removeEventListener('keydown', this.escapeListener);
+    }
+    this.close();
+  }
+}

@@ -1,0 +1,159 @@
+import { AnnouncerService } from './announcer.service';
+import { FocusRestoreService } from './focus-restore.service';
+import { resetInputModalityForTests, simulateInputForTests } from './input-modality';
+import { RouteFocusService } from './route-focus.service';
+
+describe('FocusRestoreService', () => {
+  let service: FocusRestoreService;
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    resetInputModalityForTests();
+    simulateInputForTests('key');
+    service = new FocusRestoreService();
+    document.body.innerHTML = `
+      <h2 id="heading">Heading</h2>
+      <button id="a" data-a11y-key="copy-1">A</button>
+      <div data-a11y-key="row-2"><a href="/x" id="inner">x</a></div>
+      <button id="fallback">F</button>`;
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+    document.body.innerHTML = '';
+  });
+
+  it('focus(): makes a heading focusable by script (tabindex -1, a11y-focus-target) and focuses it', () => {
+    expect(service.focus('#heading')).toBe(true);
+    const heading = document.getElementById('heading')!;
+    expect(document.activeElement).toBe(heading);
+    expect(heading.getAttribute('tabindex')).toBe('-1');
+    expect(heading.classList.contains('a11y-focus-target')).toBe(true);
+    expect(service.focus('#missing')).toBe(false);
+  });
+
+  it('focusIfLost(): only when focus is on <body> or on an element that left the page', () => {
+    document.getElementById('a')!.focus();
+    service.focusIfLost('#fallback');
+    jest.advanceTimersByTime(200);
+    expect(document.activeElement!.id).toBe('a');
+
+    document.getElementById('a')!.remove();
+    service.focusIfLost(() => document.getElementById('fallback'));
+    jest.advanceTimersByTime(200);
+    expect(document.activeElement!.id).toBe('fallback');
+  });
+
+  it('focusIfLost() does nothing after a mouse press', () => {
+    (document.activeElement as HTMLElement)?.blur();
+    simulateInputForTests('pointer');
+    service.focusIfLost('#fallback');
+    jest.advanceTimersByTime(200);
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('keyOfFocused() and restoreByKey() across a rebuild', () => {
+    document.getElementById('inner')!.focus();
+    const key = service.keyOfFocused();
+    expect(key).toBe('row-2');
+    // The rebuild: the old elements go, new ones with the same keys come.
+    document.body.innerHTML = '<div data-a11y-key="row-2" id="new-row"></div><button id="fallback">F</button>';
+    service.restoreByKey(key, () => document.getElementById('fallback'));
+    jest.advanceTimersByTime(200);
+    expect(document.activeElement!.id).toBe('new-row');
+
+    (document.activeElement as HTMLElement).blur();
+    service.restoreByKey('gone', () => document.getElementById('fallback'));
+    jest.advanceTimersByTime(200);
+    expect(document.activeElement!.id).toBe('fallback');
+  });
+
+  it('keyboardInitiated() follows the last input', () => {
+    expect(service.keyboardInitiated()).toBe(true);
+    simulateInputForTests('pointer');
+    expect(service.keyboardInitiated()).toBe(false);
+  });
+});
+
+describe('AnnouncerService', () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => {
+    jest.useRealTimers();
+    document.body.innerHTML = '';
+  });
+
+  it('puts one polite live region at the end of <body> and sets the text 100 ms after clearing it', () => {
+    document.body.innerHTML = '<app-root inert></app-root>';
+    const announcer = new AnnouncerService();
+    announcer.announce('Added to Lightbox');
+    const region = document.getElementById('a11y-announcer')!;
+    expect(region.parentElement).toBe(document.body);
+    expect(region.className).toBe('sr-only');
+    expect(region.getAttribute('role')).toBe('status');
+    expect(region.getAttribute('aria-live')).toBe('polite');
+    expect(region.getAttribute('aria-atomic')).toBe('true');
+    expect(region.textContent).toBe('');
+    jest.advanceTimersByTime(100);
+    expect(region.textContent).toBe('Added to Lightbox');
+
+    // The same message again: cleared, then set again (read again).
+    announcer.announce('Added to Lightbox');
+    expect(region.textContent).toBe('');
+    jest.advanceTimersByTime(100);
+    expect(region.textContent).toBe('Added to Lightbox');
+    expect(document.querySelectorAll('#a11y-announcer').length).toBe(1);
+  });
+
+  it('assertive, and clear()', () => {
+    const announcer = new AnnouncerService();
+    announcer.announce('No results', 'assertive');
+    jest.advanceTimersByTime(100);
+    const region = document.getElementById('a11y-announcer')!;
+    expect(region.getAttribute('aria-live')).toBe('assertive');
+    announcer.clear();
+    expect(region.textContent).toBe('');
+  });
+});
+
+describe('RouteFocusService', () => {
+  let service: RouteFocusService;
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    resetInputModalityForTests();
+    document.body.innerHTML = '<a href="/x" id="link">x</a><main id="main-content" tabindex="-1" class="a11y-focus-target"></main>';
+    service = new RouteFocusService(new AnnouncerService());
+    document.getElementById('link')!.focus();
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+    document.body.innerHTML = '';
+  });
+
+  it('a new page reached from the keyboard: focus to <main>', () => {
+    simulateInputForTests('key');
+    service.pageChanged({ popstate: false, first: false });
+    jest.advanceTimersByTime(200);
+    expect(document.activeElement!.id).toBe('main-content');
+  });
+
+  it('not on the first load, not on Back/Forward, not after a mouse click', () => {
+    simulateInputForTests('key');
+    service.pageChanged({ popstate: false, first: true });
+    service.pageChanged({ popstate: true, first: false });
+    jest.advanceTimersByTime(200);
+    expect(document.activeElement!.id).toBe('link');
+    simulateInputForTests('pointer');
+    service.pageChanged({ popstate: false, first: false });
+    jest.advanceTimersByTime(200);
+    expect(document.activeElement!.id).toBe('link');
+  });
+
+  it('setPageTitle() sets the window title and announces it', () => {
+    service.setPageTitle('The Book of Thel');
+    expect(document.title).toBe('The Book of Thel | The William Blake Archive');
+    jest.advanceTimersByTime(100);
+    expect(document.getElementById('a11y-announcer')!.textContent).toBe('The Book of Thel | The William Blake Archive');
+  });
+});
