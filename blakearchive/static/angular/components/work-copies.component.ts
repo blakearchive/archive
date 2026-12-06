@@ -80,10 +80,13 @@ import { HandprintBlockComponent } from './handprint-block.component';
         </ng-container>
       </ng-container>
 
-      <!-- For Virtual Groups, except letters and shakespearewc -->
+      <!-- For Virtual Groups, except letters and shakespearewc. AngularJS
+           filter:{supplemental:null} keeps only the entries whose supplemental
+           is null, not those without one (such as the group's copy, listed
+           for a moment before its objects arrive). -->
       <ng-container *ngIf="work.virtual == true && work.bad_id != 'letters' && work.bad_id != 'shakespearewc'">
         <ng-container *ngFor="let obj of workCopies">
-          <div class="col-sm-6 col-md-3" *ngIf="obj.supplemental == null">
+          <div class="col-sm-6 col-md-3" *ngIf="obj.supplemental === null">
             <handprint-block
                 link="/copy/{{ work.bad_id }}?descId={{ obj.desc_id }}"
                 (action)="bds.changeObject(obj)"
