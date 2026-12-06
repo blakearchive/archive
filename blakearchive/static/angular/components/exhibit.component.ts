@@ -18,6 +18,8 @@ import { DialogDirective } from '../a11y/dialog.directive';
 import { PressableDirective } from '../a11y/pressable.directive';
 import { FocusRestoreService } from '../a11y/focus-restore.service';
 import {
+  articleMenuItems,
+  articleMenuTarget,
   bindFootnoteHoverHandlers,
   closeArticleDropdowns,
   initArticleDropdowns,
@@ -66,7 +68,7 @@ import {
     <div id="object-view" class="reading-view">
       <div *ngIf="state.showArticle == true" auto-height adjust="60" breakpoint="768" style="overflow-y:scroll; overflow-x:none; float:left; width:33%; min-width:300px;background:#171515" id="exhibit_article_content" >
 
-        <div (click)="onArticleClick($event)" [innerHTML]="exhibit_article_content | safeHtml">
+        <div (click)="onArticleClick($event)" (keydown)="onArticleKeydown($event)" (focusout)="onArticleFocusout($event)" [innerHTML]="exhibit_article_content | safeHtml">
 
         </div>
       </div>
@@ -150,7 +152,7 @@ import {
     <div id="object-view" class="reading-view">
       <div *ngIf="state.showArticle == true" auto-height adjust="60" breakpoint="768" style="overflow-y:scroll; overflow-x:none; float:left; width:33%; background:white" id="exhibit_article_content" >
 
-        <div (click)="onArticleClick($event)" [innerHTML]="exhibit_article_content | safeHtml">
+        <div (click)="onArticleClick($event)" (keydown)="onArticleKeydown($event)" (focusout)="onArticleFocusout($event)" [innerHTML]="exhibit_article_content | safeHtml">
 
         </div>
       </div>
@@ -228,7 +230,7 @@ import {
            a11yDialogReturnFocus="#exhibition-info-button" (a11yDialogDismiss)="closeOverlay($event)">
 
         <a style="text-decoration: none;z-index:999" href="" class="closebtnleft" a11yPressable aria-label="Close Exhibition Info" (click)="closeOverlay($event)">&times;</a>
-        <div (click)="onArticleClick($event)" [innerHTML]="exhibit_article_content | safeHtml"></div>
+        <div (click)="onArticleClick($event)" (keydown)="onArticleKeydown($event)" (focusout)="onArticleFocusout($event)" [innerHTML]="exhibit_article_content | safeHtml"></div>
       </div>
 
       <div id="gallery" auto-height adjust="60" breakpoint="768"  class="container-fluid" [ngStyle]="{'margin-left':0}">
@@ -563,6 +565,10 @@ export class ExhibitComponent implements OnInit, OnDestroy {
    * focus goes to "Exhibition Info" rather than being lost with the overlay.
    */
   closeOverlay(event?: Event): void {
+    // Escape in the article's open table of contents closes that menu, not the overlay.
+    if (event instanceof KeyboardEvent && this.closeFocusedDropdown()) {
+      return;
+    }
     const byKeyboard = !event || !(event instanceof MouseEvent) || event.detail === 0;
     const overlay = this.host.nativeElement.querySelector('#Overlay');
     const focusInside = !!overlay && overlay.contains(document.activeElement);
@@ -640,6 +646,91 @@ export class ExhibitComponent implements OnInit, OnDestroy {
       }
       element = element.parentElement;
     }
+
+    // A table-of-contents entry chosen from the keyboard: its menu closes (document click) and the focused entry
+    // with it, so focus goes to the chapter the entry scrolled to (WCAG 2.4.3), without scrolling again; the
+    // entry's javascript: address runs after this click. A mouse click moves nothing.
+    const item = (event.target as Element | null)?.closest?.('.dropdown-menu a[href]');
+    if (item && container.contains(item) && event.detail === 0) {
+      const toggle = item.closest('[dropdown]')?.querySelector<HTMLElement>('[dropdown-toggle]') || null;
+      this.later(() => {
+        const chapter = articleMenuTarget(item);
+        if (!(chapter && this.focusRestore.focus(chapter, { preventScroll: true })) && toggle) {
+          this.focusRestore.focus(toggle, { preventScroll: true });
+        }
+      }, 50);
+    }
+  }
+
+  /**
+   * The article's table of contents from the keyboard: Enter or Space on the toggle opens and closes it; the down
+   * arrow on the toggle opens it and goes to the first entry; up and down arrows (Home, End) move between entries.
+   */
+  onArticleKeydown(event: KeyboardEvent): void {
+    if (event.ctrlKey || event.altKey || event.metaKey) {
+      return;
+    }
+    const container = event.currentTarget as Element;
+    const target = event.target as HTMLElement;
+    const dropdown = target.closest?.('[dropdown]');
+    if (!dropdown || !container.contains(dropdown)) {
+      return;
+    }
+    const toggle = dropdown.querySelector<HTMLElement>('[dropdown-toggle]');
+    const items = articleMenuItems(dropdown);
+    const isOpen = dropdown.classList.contains('open');
+    if (target === toggle) {
+      const native = toggle.tagName === 'BUTTON' || toggle.hasAttribute('href');
+      if ((event.key === 'Enter' || event.key === ' ' || event.key === 'Spacebar') && !native && !event.shiftKey) {
+        event.preventDefault();
+        if (!event.repeat) {
+          toggle.click();
+        }
+      } else if (event.key === 'ArrowDown' && items.length) {
+        event.preventDefault();
+        if (!isOpen) {
+          toggle.click();
+        }
+        items[0].focus();
+      }
+      return;
+    }
+    const index = items.indexOf(target);
+    if (index < 0 || !isOpen) {
+      return;
+    }
+    const next: Record<string, number> = { ArrowDown: index + 1, ArrowUp: index - 1, Home: 0, End: items.length - 1 };
+    if (event.key in next) {
+      event.preventDefault();
+      items[(next[event.key] + items.length) % items.length].focus();
+    }
+  }
+
+  /** Tab out of an open table of contents closes it (D10); a mouse press elsewhere closes it on click, as before. */
+  onArticleFocusout(event: FocusEvent): void {
+    const to = event.relatedTarget as Node | null;
+    const dropdown = (event.target as Element | null)?.closest?.('[dropdown].open');
+    if (!dropdown || !to || dropdown.contains(to) || !this.focusRestore.keyboardInitiated()) {
+      return;
+    }
+    dropdown.classList.remove('open');
+    dropdown.querySelector('[dropdown-toggle]')?.setAttribute('aria-expanded', 'false');
+  }
+
+  /** An open table of contents that holds focus: closed, and focus put on its toggle. True when there was one. */
+  private closeFocusedDropdown(): boolean {
+    const active = document.activeElement;
+    const dropdown = active?.closest?.('[dropdown].open');
+    if (!dropdown || !this.articleContainers().some(container => container.contains(dropdown))) {
+      return false;
+    }
+    dropdown.classList.remove('open');
+    const toggle = dropdown.querySelector<HTMLElement>('[dropdown-toggle]');
+    toggle?.setAttribute('aria-expanded', 'false');
+    if (toggle && active !== toggle) {
+      this.focusRestore.focus(toggle);
+    }
+    return true;
   }
 
   /** A click outside an open drop-down of the article closes it. */
@@ -656,6 +747,8 @@ export class ExhibitComponent implements OnInit, OnDestroy {
 
   @HostListener('document:keydown.escape')
   onEscape(): void {
+    // Focus inside the menu that closes goes back to its toggle (it would be lost with the hidden entry).
+    this.closeFocusedDropdown();
     this.articleContainers().forEach(container => closeArticleDropdowns(container));
   }
 
