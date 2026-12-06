@@ -506,10 +506,11 @@ content: '▾';
     position: relative; /* allow absolute positioning of lightbox */
 }
 .site-header .lightbox {
-    /* pin the lightbox to the top-right of the header */
+    /* pin the lightbox to the top-right of the header; the header is 52px tall and
+       this box 41px, so 5px from the top keeps the whole icon above the menu bar */
     position: absolute !important;
     right: 20px !important;
-    top: 20px !important;
+    top: 5px !important;
     /* size to the icon so the badge can be positioned inside */
     width: 30px !important;
     height: 41px !important;
