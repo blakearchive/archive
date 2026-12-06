@@ -204,7 +204,7 @@ const LETTER_APPARATUS = ['transcriptions', 'illustrationdescriptions', 'editors
                     </div>
                     <div *ngIf="apparatus == 'comparewith' && compareCopyObjects[o.desc_id] != null" style="float:right;color:white"><a scroll-to-top href="" (click)="setShowOverlayCompareCopyInfo(true)" style="color:yellow;">Copy {{compareCopyId}} (Printed {{compareCopyPrintDateString}})</a></div>
 
-                    <div style="float:right;color:white;font-size:9px;margin-right:2%" *ngIf="apparatusArray[$index] == 'motif' || apparatusArray[$index] == 'samematrix' || apparatusArray[$index] == 'productionsequence' || apparatusArray[$index] == 'textreference'"><a scroll-to-top href="" (click)="showOverlayRelatedCopyInfo(HoveredObject?.copy_bad_id)" style="color:yellow;">{{HoveredObject?.copy_title}} {{HoveredObject?.full_object_id}}</a></div>
+                    <div style="float:right;color:white;font-size:9px;margin-right:2%" *ngIf="apparatusArray[$index] == 'motif' || apparatusArray[$index] == 'samematrix' || apparatusArray[$index] == 'productionsequence' || apparatusArray[$index] == 'textreference'"><a scroll-to-top href="" (click)="showOverlayRelatedCopyInfo(HoveredObject?.copy_bad_id)" style="color:yellow;" [attr.tabindex]="relatedLinkEmpty ? -1 : null" [attr.aria-hidden]="relatedLinkEmpty ? 'true' : null">{{HoveredObject?.copy_title}} {{HoveredObject?.full_object_id}}</a></div>
 
 
                 <div class="reading-wrapper" auto-height adjust="150" breakpoint="768" [id]="cssSafeId(o.desc_id)">
@@ -248,7 +248,7 @@ const LETTER_APPARATUS = ['transcriptions', 'illustrationdescriptions', 'editors
 
                         <div auto-height adjust="150 " breakpoint="768 " class="reading-copy-inner" style="width:90vh" [class.ng-hide]="!shows('samematrix', $index)" [style.display]="shows('samematrix', $index) ? null : 'none'">
 
-                            <ng-container *ngIf="objectsSameMatrix != null && done1 == true"><div (mouseover)="HoveredObject = sm" style="height:100%" *ngFor="let sm of list(objectsSameMatrix)">
+                            <ng-container *ngIf="objectsSameMatrix != null && done1 == true"><div (mouseover)="HoveredObject = sm" (focusin)="HoveredObject = sm" style="height:100%" *ngFor="let sm of list(objectsSameMatrix)">
                             <img style="margin-bottom:10%" [attr.src]="src('/images/', sm.dbi, '.', dpi, '.jpg')" [attr.alt]="relatedLabel(sm)" (click)="changeCopy(sm.copy_bad_id,sm.desc_id)" a11yPressable [attr.aria-label]="relatedLabel(sm) + ', open in its copy'">
                             </div></ng-container>
 
@@ -260,7 +260,7 @@ const LETTER_APPARATUS = ['transcriptions', 'illustrationdescriptions', 'editors
 
                         <div auto-height adjust="150 " breakpoint="768 " class="reading-copy-inner" style="width:90vh" [class.ng-hide]="!shows('motif', $index)" [style.display]="shows('motif', $index) ? null : 'none'">
 
-                            <ng-container *ngIf="objectsWithSameMotif != null && done2 == true"><div (mouseover)="HoveredObject = owsm" style="height:100%" *ngFor="let owsm of list(objectsWithSameMotif)">
+                            <ng-container *ngIf="objectsWithSameMotif != null && done2 == true"><div (mouseover)="HoveredObject = owsm" (focusin)="HoveredObject = owsm" style="height:100%" *ngFor="let owsm of list(objectsWithSameMotif)">
                             <img style="margin-bottom:10%" [attr.src]="src('/images/', owsm.dbi, '.', dpi, '.jpg')" [attr.alt]="relatedLabel(owsm)" (click)="changeCopy(owsm.copy_bad_id,undefined)" a11yPressable [attr.aria-label]="relatedLabel(owsm) + ', open in its copy'">
                             </div></ng-container>
 
@@ -272,7 +272,7 @@ const LETTER_APPARATUS = ['transcriptions', 'illustrationdescriptions', 'editors
 
                          <div auto-height adjust="150 " breakpoint="768 " class="reading-copy-inner" style="width:90vh" [class.ng-hide]="!shows('productionsequence', $index)" [style.display]="shows('productionsequence', $index) ? null : 'none'">
 
-                            <ng-container *ngIf="objectsProductionSequence != null && done3 == true"><div (mouseover)="HoveredObject = ps" style="height:100%" *ngFor="let ps of list(objectsProductionSequence)">
+                            <ng-container *ngIf="objectsProductionSequence != null && done3 == true"><div (mouseover)="HoveredObject = ps" (focusin)="HoveredObject = ps" style="height:100%" *ngFor="let ps of list(objectsProductionSequence)">
                             <img style="margin-bottom:10%" [attr.src]="src('/images/', ps.dbi, '.', dpi, '.jpg')" [attr.alt]="relatedLabel(ps)" (click)="changeCopy(ps.copy_bad_id,undefined)" a11yPressable [attr.aria-label]="relatedLabel(ps) + ', open in its copy'">
                             </div></ng-container>
 
@@ -284,13 +284,13 @@ const LETTER_APPARATUS = ['transcriptions', 'illustrationdescriptions', 'editors
 
                          <div class="reading-copy-inner" style="width:90vh" [class.ng-hide]="!shows('textreference', $index)" [style.display]="shows('textreference', $index) ? null : 'none'">
 
-                            <ng-container *ngIf="!isBlank(objectsTextReference?.objects) && done4 == true"><div (mouseover)="HoveredObject = tr" style="height:100%" *ngFor="let tr of list(objectsTextReference?.objects)">
+                            <ng-container *ngIf="!isBlank(objectsTextReference?.objects) && done4 == true"><div (mouseover)="HoveredObject = tr" (focusin)="HoveredObject = tr" style="height:100%" *ngFor="let tr of list(objectsTextReference?.objects)">
                             <img style="margin-bottom:10%" [attr.src]="src('/images/', tr.dbi, '.', dpi, '.jpg')" [attr.alt]="relatedLabel(tr)" (click)="changeCopy(tr.copy_bad_id,undefined)" a11yPressable [attr.aria-label]="relatedLabel(tr) + ', open in its copy'">
                             </div></ng-container>
-                            <ng-container *ngIf="!isBlank(objectsTextReference?.copies) && done4 == true"><div (mouseover)="HoveredObject = tr" style="height:100%" *ngFor="let tr of list(objectsTextReference?.copies)">
+                            <ng-container *ngIf="!isBlank(objectsTextReference?.copies) && done4 == true"><div (mouseover)="HoveredObject = tr" (focusin)="HoveredObject = tr" style="height:100%" *ngFor="let tr of list(objectsTextReference?.copies)">
                             <img style="margin-bottom:10%" [attr.src]="src('/images/', tr.image, '.100.jpg')" [attr.alt]="relatedLabel(tr)" (click)="changeCopy(tr.copy_bad_id,undefined)" a11yPressable [attr.aria-label]="relatedLabel(tr) + ', open in its copy'">
                             </div></ng-container>
-                            <ng-container *ngIf="!isBlank(objectsTextReference?.works) && done4 == true"><div (mouseover)="HoveredObject = tr" style="height:100%" *ngFor="let tr of list(objectsTextReference?.works)">
+                            <ng-container *ngIf="!isBlank(objectsTextReference?.works) && done4 == true"><div (mouseover)="HoveredObject = tr" (focusin)="HoveredObject = tr" style="height:100%" *ngFor="let tr of list(objectsTextReference?.works)">
                             <img style="margin-bottom:10%" [attr.src]="src('/images/', tr.image, '.jpg')" [attr.alt]="relatedLabel(tr)" (click)="changeCopy(tr.copy_bad_id,undefined)" a11yPressable [attr.aria-label]="relatedLabel(tr) + ', open in its copy'">
                             </div></ng-container>
 
@@ -418,10 +418,23 @@ export class ReadingModeComponent implements OnInit, DoCheck, OnDestroy {
   done3 = false;
   done4 = false;
 
-  /** The related object the pointer was last over, and the copy it belongs to (for the copy-information overlay). */
+  /**
+   * The related object the pointer was last over (or, for the keyboard, that last had focus: focusin beside
+   * each mouseover), and the copy it belongs to (for the copy-information overlay). A mouse click focuses the
+   * image the pointer is already over, so focusin sets the object mouseover set: nothing changes for a mouse.
+   */
   HoveredObject: any;
   RelatedCopy: any;
   showOverlayRelatedCopyInfoFlag = false;
+
+  /**
+   * The yellow related-copy link names HoveredObject; before any related image was hovered or focused it has
+   * no text and is drawn 0x0. It is then no Tab stop and hidden from screen readers (an empty link that the
+   * mouse cannot reach either); it takes its place in the Tab order again once it has text.
+   */
+  get relatedLinkEmpty(): boolean {
+    return !this.HoveredObject?.copy_title && !this.HoveredObject?.full_object_id;
+  }
 
   /** Whether the pointer is over an image (kept as the AngularJS controller kept it; nothing reads it). */
   hover = false;

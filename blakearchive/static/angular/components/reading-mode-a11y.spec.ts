@@ -148,6 +148,31 @@ describe('ReadingModeComponent (rendered, keyboard and screen readers)', () => {
     }
   });
 
+  it('the related-copy link is no Tab stop while empty, and focus on a related image fills it as a hover does', () => {
+    const rel1 = { desc_id: 'thel.d.illbk.01', dbi: 'thel.d.p1', copy_bad_id: 'thel.d', copy_title: 'The Book of Thel, Copy D', full_object_id: 'Object 1' };
+    const rel2 = { desc_id: 'thel.e.illbk.01', dbi: 'thel.e.p1', copy_bad_id: 'thel.e', copy_title: 'The Book of Thel, Copy E', full_object_id: 'Object 1' };
+    bds.getObjectsFromSameMatrix = jest.fn(() => of([rel1, rel2]));
+    const { fixture, $$ } = render();
+    const first = $$('.compare-inner .item')[0];
+    (first.querySelector('button[aria-label^="M:"]') as HTMLElement).click();
+    fixture.detectChanges();
+    const link = () => $$('a[scroll-to-top]').find(a => a.parentElement!.style.fontSize === '9px')!;
+    expect(link().textContent!.trim()).toBe('');
+    expect(link().getAttribute('tabindex')).toBe('-1');
+    expect(link().getAttribute('aria-hidden')).toBe('true');
+    const images = $$('img').filter(img => /open in its copy$/.test(img.getAttribute('aria-label') || ''));
+    expect(images.map(i => i.getAttribute('alt'))).toEqual(['The Book of Thel, Copy D, Object 1', 'The Book of Thel, Copy E, Object 1', 'The Book of Thel, Copy D, Object 1', 'The Book of Thel, Copy E, Object 1']);
+    images[1].focus();
+    fixture.detectChanges();
+    expect(link().textContent!.replace(/\s+/g, ' ').trim()).toBe('The Book of Thel, Copy E Object 1');
+    expect(link().hasAttribute('tabindex')).toBe(false);
+    expect(link().hasAttribute('aria-hidden')).toBe(false);
+    // The mouse: mouseover sets the object, as before.
+    images[0].parentElement!.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    fixture.detectChanges();
+    expect(link().textContent!.replace(/\s+/g, ' ').trim()).toBe('The Book of Thel, Copy D Object 1');
+  });
+
   it('the close buttons of the copy-information overlays work with Space (role button promises it)', () => {
     const { fixture, $$ } = render();
     const component = fixture.componentInstance as any;
