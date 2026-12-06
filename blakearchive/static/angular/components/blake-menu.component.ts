@@ -36,11 +36,20 @@ import { WorkTitleComponent } from './work-title.component';
     WorkTitleComponent
   ],
   template: `
-    <nav class="navbar navbar-default navbar-fixed-top"
+    <nav class="navbar navbar-default navbar-fixed-top" aria-label="Site"
       [class.menu-open]="state.worksNavState" [class.menu-closed]="!state.worksNavState">
       <div class="site-header-container">
         <div class="container-fluid site-header">
           <a class="navbar-brand" [routerLink]="state.showmePage ? null : '/'"><span class="name">The William Blake Archive</span><span class="sig"></span></a>
+          <!-- The lightbox comes before the Table of Contents button in the DOM (it
+               was after it), so that Tab goes from the button towards the menu
+               (DAO 3A). It is absolutely placed (override.css), so it is drawn
+               where it was. -->
+          <div class="lightbox hidden-xs" [class.hidden]="state.showmePage">
+            <a tooltip="Open Lightbox" tooltip-placement="bottom" class="lb-amount black-tooltip-arrow" target="_lightbox" href="/lightbox">
+              <span>{{ cartCount }}</span></a>
+            <a tooltip="Clear Lightbox" tooltip-placement="bottom" class="black-tooltip-arrow" id="clear-cart-link" (click)="clearCart()">X</a>
+          </div>
           <span *ngIf="state.persistentMode == 'gallery' && !state.showmePage" class="gr-display">GALLERY MODE</span>
           <span *ngIf="state.persistentMode == 'reading' && !state.showmePage" class="gr-display">READING MODE</span>
           <span *ngIf="state.showmePage && state.showmeType == 'text'" class="gr-display">DIPLOMATIC TRANSCRIPTION</span>
@@ -55,22 +64,27 @@ import { WorkTitleComponent } from './work-title.component';
             <span class="icon-bar"></span>
             <span class="icon-bar"></span>
           </button>
-
-
-          <div class="lightbox hidden-xs" [class.hidden]="state.showmePage">
-            <a tooltip="Open Lightbox" tooltip-placement="bottom" class="lb-amount black-tooltip-arrow" target="_lightbox" href="/lightbox">
-              <span>{{ cartCount }}</span></a>
-            <a tooltip="Clear Lightbox" tooltip-placement="bottom" class="black-tooltip-arrow" id="clear-cart-link" (click)="clearCart()">X</a>
-          </div>
+          <!-- Layout anchor, draws nothing. The lightbox, an absolutely placed box
+               with its own top, used to follow the floated button here; Chrome then
+               places the button (and the GALLERY MODE label) on the first line. With
+               nothing of the kind after the float, both drop by the work title's
+               15px top margin (measured: button at y 23 instead of 8, banner 57px
+               instead of 52px). This empty box keeps the layout exactly as it was. -->
+          <span aria-hidden="true" style="position:absolute; top:0; left:0; width:0; height:0; overflow:hidden"></span>
 
           <app-work-title *ngIf="state.showWorkTitle"></app-work-title>
         </div>
       </div>
-      <nav class="navbar navbar-default" role="navigation" [class.hidden]="state.showmePage">
+      <!-- The works menu comes first in the DOM (it came after G/R/? and the
+           search box), so that Tab from the Table of Contents button reaches
+           its headings next (DAO 3A). At 768px and wider G/R/? and the search
+           form are absolutely placed and do not move; below 768px they now sit
+           under the menu bar (decision D4, allowed by the site's owner). -->
+      <nav class="navbar navbar-default" role="navigation" aria-label="Table of Contents" [class.hidden]="state.showmePage">
         <div class="container-fluid">
+          <app-nav-menu></app-nav-menu>
           <app-view-sub-menu [class.hidden]="state.showmePage"></app-view-sub-menu>
           <app-search-box></app-search-box>
-          <app-nav-menu></app-nav-menu>
         </div>
       </nav>
 
