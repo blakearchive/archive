@@ -201,6 +201,18 @@ describe('RouteFocusService', () => {
     expect(document.activeElement!.id).toBe('main-content');
   });
 
+  it('watches keys and presses from its creation (the key that starts the first navigation counts)', () => {
+    jest.isolateModules(() => {
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      const modality = require('./input-modality');
+      const { RouteFocusService: FreshRouteFocus } = require('./route-focus.service');
+      const { AnnouncerService: FreshAnnouncer } = require('./announcer.service');
+      expect(modality.isInputModalityInstalled()).toBe(false);
+      new FreshRouteFocus(new FreshAnnouncer());
+      expect(modality.isInputModalityInstalled()).toBe(true);
+    });
+  });
+
   it('setPageTitle() sets the window title and announces it', () => {
     service.setPageTitle('The Book of Thel');
     expect(document.title).toBe('The Book of Thel | The William Blake Archive');

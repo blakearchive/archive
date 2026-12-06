@@ -9,7 +9,10 @@
  * .btn-gr-selection:focus greys the "?" button).
  *
  * The listeners are on window in the capture phase and only read the events:
- * nothing is prevented or stopped.
+ * nothing is prevented or stopped. They must be on before the first input of
+ * the page: RouteFocusService (created with AppComponent) and AppComponent
+ * install them at start. Installed only on first use, the key or click that
+ * started the first navigation was never seen.
  */
 
 let installed = false;
@@ -56,6 +59,11 @@ export function installInputModality(): void {
       lastKeyTime = Date.now();
     }
   }, true);
+}
+
+/** The listeners are on (installInputModality() has run). */
+export function isInputModalityInstalled(): boolean {
+  return installed;
 }
 
 /** True when the last input was a real pointer press (not a key). */

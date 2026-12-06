@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 import { AnnouncerService } from './announcer.service';
 import { afterRender, isShown, makeFocusTarget } from './focusable';
-import { lastInputWasPointer, msSinceLastKey } from './input-modality';
+import { installInputModality, lastInputWasPointer, msSinceLastKey } from './input-modality';
 
 /**
  * Focus on a change of page (WCAG 2.4.3), decision D6:
@@ -26,7 +26,11 @@ import { lastInputWasPointer, msSinceLastKey } from './input-modality';
 export class RouteFocusService {
   private cancel: (() => void) | null = null;
 
-  constructor(private announcer: AnnouncerService) {}
+  constructor(private announcer: AnnouncerService) {
+    // From the start of the page: the key or click that starts the first
+    // navigation must already be seen.
+    installInputModality();
+  }
 
   /** A new page counts as reached from the keyboard only this soon after a key press. */
   static readonly KEY_WINDOW_MS = 5000;

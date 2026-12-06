@@ -28,7 +28,7 @@ import { ToTopButtonDirective } from './directives/to-top-button.directive';
 import { OvpImageDirective } from './directives/ovp-image.directive';
 import { RouteFocusService } from './a11y/route-focus.service';
 import { makeFocusTarget } from './a11y/focusable';
-import { lastInputWasPointer } from './a11y/input-modality';
+import { installInputModality, lastInputWasPointer } from './a11y/input-modality';
 
 @Component({
   selector: 'app-root',
@@ -198,6 +198,9 @@ export class AppComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
+    // Which input (key or pointer press) the visitor used: watched from the
+    // start, so that the first navigation of the page is judged right.
+    installInputModality();
     this.appState.uiState$
       .pipe(takeUntil(this.destroy$))
       .subscribe(state => (this.showmePage = state.showmePage));
