@@ -17,10 +17,10 @@ import { ImageTagsComponent } from './image-tags.component';
   template: `
     <form class="navbar-form" role="search" (ngSubmit)="s.loadSearchPage()">
     <div class="input-group">
-      <input tooltip="Search titles, transcriptions, illustration descriptions, image tags, editors' notes, copy/set/receipt/work in preview information, and work information" tooltip-placement="bottom" [(ngModel)]="s.searchConfig.searchString" [ngModelOptions]="{standalone: true}" type="text" class="form-control black-tooltip-arrow" placeholder="Search" (click)="s.searchConfig.searchString = null">
+      <input tooltip="Search titles, transcriptions, illustration descriptions, image tags, editors' notes, copy/set/receipt/work in preview information, and work information" tooltip-placement="bottom" [(ngModel)]="s.searchConfig.searchString" [ngModelOptions]="{standalone: true}" type="text" class="form-control black-tooltip-arrow" placeholder="Search" aria-label="Search the Archive" (click)="s.searchConfig.searchString = null">
 
       <span class="input-group-btn">
-        <button class="btn btn-default" type="submit"><span class="glyphicon glyphicon-search" aria-hidden="true"></span></button>
+        <button class="btn btn-default" type="submit" aria-label="Search"><span class="glyphicon glyphicon-search" aria-hidden="true"></span></button>
          <app-image-tags></app-image-tags>
       </span>
     </div>

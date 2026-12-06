@@ -6,6 +6,8 @@ import { SearchService } from '../services/search.service';
 import { HandprintBlockComponent } from './handprint-block.component';
 import { SlideBoxComponent } from './slide-box.component';
 import { PreviewBoxComponent } from './preview-box.component';
+import { PressableDirective } from '../a11y/pressable.directive';
+import { FocusRestoreService } from '../a11y/focus-restore.service';
 
 /**
  * One row of the search page: the works with one kind of match (AngularJS
@@ -25,14 +27,16 @@ import { PreviewBoxComponent } from './preview-box.component';
 @Component({
   selector: 'app-search-results',
   standalone: true,
-  imports: [CommonModule, DropdownDirective, DropdownToggleDirective, ScrollToElementDirective, HandprintBlockComponent, SlideBoxComponent, PreviewBoxComponent],
+  imports: [CommonModule, DropdownDirective, DropdownToggleDirective, ScrollToElementDirective, HandprintBlockComponent, SlideBoxComponent, PreviewBoxComponent, PressableDirective],
   template: `<span dropdown class="dropdown" *ngIf="results?.length > 0">
-    <button class="dropdown-toggle" dropdown-toggle role="button" aria-expanded="false">
+    <!-- The row's heading for screen readers: the visible <h3> is inside the button, whose content is not a heading. -->
+    <h2 class="sr-only">{{ label }} ({{ results.length }})</h2>
+    <button class="dropdown-toggle" dropdown-toggle [attr.data-a11y-key]="'row-' + type">
         <span><h3 style="color:white">{{ label }} ({{ results.length}})<span class="caret"></span></h3></span>&nbsp;
     </button>
-        <ul class="dropdown-menu" role="menu" style="z-index: 10000;">
+        <ul class="dropdown-menu" style="z-index: 10000;">
             <li *ngFor="let work of results; let i = index">
-                <a [scroll-to-element]="'#' + type" offset="125" (click)="s.showCopies(type, results, i);">{{work[0].title}} (Composed {{work[0].composition_date_string}})</a>
+                <a a11yPressable [attr.aria-current]="isSelected(i) ? 'true' : null" [attr.aria-controls]="type" [attr.data-a11y-key]="'menu-' + type + '-' + i" [scroll-to-element]="'#' + type" offset="125" (click)="openWork(i)">{{work[0].title}} (Composed {{work[0].composition_date_string}})</a>
             </li>
         </ul>
 </span>
@@ -44,9 +48,12 @@ import { PreviewBoxComponent } from './preview-box.component';
                 <div [scroll-to-element]="'#' + type" offset="125">
                     <!-- AngularJS also called slideBox.scrollToResult($index) here, which was not in scope: the row slides on 'searchCtrl::changeResult'. -->
                     <handprint-block
-                        (action)="s.showCopies(type, results, k)"
+                        (action)="openWork(k)"
                         [image]="s.getWorkImage(tree, results, k)"
                         [footer]="s.getHandprintDescription(tree, results, k, label)"
+                        [expanded]="isSelected(k)"
+                        [controls]="type"
+                        [keyId]="'work-' + type + '-' + k"
                         ></handprint-block>
                 </div>
             </div>
@@ -61,5 +68,23 @@ export class SearchResultsComponent {
   @Input() type = '';
   @Input() tree = '';
 
-  constructor(public s: SearchService) {}
+  constructor(public s: SearchService, private focusRestore: FocusRestoreService) {}
+
+  /**
+   * A work chosen in the row (its thumbnail or its entry in the row's drop-down): its preview box opens under the
+   * row. From the keyboard, focus then goes to the box's heading (D15), without scrolling, so that the page's own
+   * slow scroll to the box (scroll-to-element) is kept; a mouse click leaves focus where it was.
+   */
+  openWork(index: number): void {
+    this.s.showCopies(this.type, this.results, index);
+    if (this.focusRestore.keyboardInitiated()) {
+      const type = this.type;
+      this.focusRestore.afterRender(() => this.focusRestore.focus(document.getElementById(type + '-preview-title'), { preventScroll: true }));
+    }
+  }
+
+  /** The work at this position is the one open in this row's preview box. */
+  isSelected(index: number): boolean {
+    return index == this.s.selectedWork && this.type == this.s.type;
+  }
 }

@@ -1,5 +1,5 @@
 import { AnimateShowDirective } from '../directives/animate.directive';
-import { Component, ElementRef, OnDestroy, OnInit, ViewChild } from '@angular/core';
+import { Component, ElementRef, OnDestroy, OnInit, Optional, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
 import { EMPTY, Subject } from 'rxjs';
@@ -14,6 +14,10 @@ import { CopyInformationComponent } from './copy-information.component';
 import { EditorNotesComponent } from './editor-notes.component';
 import { RangeSliderComponent } from './range-slider.component';
 import { SeadragonComponent } from './seadragon.component';
+import { DialogDirective } from '../a11y/dialog.directive';
+import { PressableDirective } from '../a11y/pressable.directive';
+import { FocusRestoreService } from '../a11y/focus-restore.service';
+import { AnnouncerService } from '../a11y/announcer.service';
 
 /**
  * A work in preview, /preview/:previewId (AngularJS PreviewController and
@@ -38,7 +42,9 @@ import { SeadragonComponent } from './seadragon.component';
     EditorNotesComponent,
     RangeSliderComponent,
     SeadragonComponent,
-    AnimateShowDirective
+    AnimateShowDirective,
+    DialogDirective,
+    PressableDirective
   ],
   // The AngularJS template's .compare-inner also had a malformed attribute
   // (an inline style written without style=" "), which the browser kept as
@@ -47,17 +53,19 @@ import { SeadragonComponent } from './seadragon.component';
     <div style="width:-webkit-fill-available;background:#1d1d1d" id="compare" class="featured-object">
         <div class="compare-inner">
             <div class="item" style="height:100vh">
-                <div id="OverlayCopyInfo" class="overlay" [animateShow]="state.showOverlayCopyInfoForPreview == true">
-                    <a style="text-decoration: none" class="closebtnleft" (click)="setOverlayCopyInfo(false)">&times;</a>
+                <div id="OverlayCopyInfo" class="overlay" [animateShow]="state.showOverlayCopyInfoForPreview == true"
+                     [a11yDialog]="state.showOverlayCopyInfoForPreview == true" a11yDialogLabelledby="preview-work-info-subhead preview-work-info-title"
+                     [a11yDialogModal]="overlayModal" [a11yDialogInert]="overlayInert" (a11yDialogDismiss)="setOverlayCopyInfo(false)">
+                    <a style="text-decoration: none" class="closebtnleft" a11yPressable aria-label="Close Work Information" (click)="setOverlayCopyInfo(false)">&times;</a>
                     <header class="page-header">
-                        <p class="subhead">WORK INFORMATION</p>
-                        <h1 style="color:rgba(233,188,71,1)">{{ bds.copy?.title }} (Composed {{ bds.copy?.composition_date_string }})</h1>
+                        <p class="subhead" id="preview-work-info-subhead">WORK INFORMATION</p>
+                        <h1 id="preview-work-info-title" style="color:rgba(233,188,71,1)">{{ bds.copy?.title }} (Composed {{ bds.copy?.composition_date_string }})</h1>
                     </header>
-                    <div id="archive-tabs" role="tabpanel">
+                    <div id="archive-tabs">
                         <div class="container-fluid overlaycopyinfo">
                             <div class="container">
                                 <div class="tab-content">
-                                    <div role="tabpanel" class="fadeinout tab-pane active in">
+                                    <div class="fadeinout tab-pane active in">
                                         <app-copy-information [copy]="bds.copy"></app-copy-information>
                                     </div>
                                 </div>
@@ -68,7 +76,7 @@ import { SeadragonComponent } from './seadragon.component';
 
                 <div style="height: 1%;background:#1d1d1d;"></div>
                 <div id="toolbar" #toolbar style="z-index:999;"></div>
-                <div style="width:20%; position:relative;margin:auto; margin-bottom:0%; z-index:999;background:none;border:#1d1d1d;" class="contrast-slider" range-slider min="0" max="200" show-values="false" [modelMax]="state.mycontrast" (modelMaxChange)="setContrast($event)" pin-handle="min" step="5" attach-handle-values="true"></div>
+                <div style="width:20%; position:relative;margin:auto; margin-bottom:0%; z-index:999;background:none;border:#1d1d1d;" class="contrast-slider" range-slider min="0" max="200" show-values="false" [modelMax]="state.mycontrast" (modelMaxChange)="setContrast($event)" pin-handle="min" step="5" attach-handle-values="true" label-max="Brightness" [valueText]="percent"></div>
 
 
 
@@ -79,7 +87,7 @@ import { SeadragonComponent } from './seadragon.component';
 
 
 
-                    <seadragon id="seadragon" *ngIf="optionsSet" [options]="options"></seadragon>
+                    <seadragon id="seadragon" *ngIf="optionsSet" [options]="options" [label]="'Zoomable image: ' + (bds.copy?.title || 'work in preview')"></seadragon>
 
 
 
@@ -88,15 +96,15 @@ import { SeadragonComponent } from './seadragon.component';
 
 
                 </div>
-                <div [ngStyle]="{'filter':'contrast('+state.mycontrastForMenu+'%)'}" style="display:grid;align-content:center;"><span style="float:right;margin:auto;position:relative"><a style="color:#e3b838;" scroll-to-top href="" (click)="setOverlayCopyInfo(true)">Work Information</a> <span style="color:#e3b838;">|</span> <span (click)="toggleEditorsNotes()" style="color:#e3b838;">Editors' Notes</span>
-                <div class="editorsnotesInPreview" [class.ng-hide]="!showEditorsNotes" [style.display]="showEditorsNotes ? null : 'none'">
-                    <a style="text-decoration: none;color:white;font-size:25px;float:right;margin-top:-9px" class="closebtnright" (click)="showEditorsNotes = false">&times;</a>
+                <div [ngStyle]="{'filter':'contrast('+state.mycontrastForMenu+'%)'}" style="display:grid;align-content:center;"><span style="float:right;margin:auto;position:relative"><a style="color:#e3b838;" scroll-to-top href="" aria-haspopup="dialog" (click)="setOverlayCopyInfo(true)">Work Information</a> <span style="color:#e3b838;">|</span> <span #notesToggle (click)="toggleEditorsNotes()" a11yPressable [attr.aria-expanded]="showEditorsNotes" aria-controls="preview-editors-notes" style="color:#e3b838;">Editors' Notes</span>
+                <div id="preview-editors-notes" class="editorsnotesInPreview" [class.ng-hide]="!showEditorsNotes" [style.display]="showEditorsNotes ? null : 'none'">
+                    <a style="text-decoration: none;color:white;font-size:25px;float:right;margin-top:-9px" class="closebtnright" a11yPressable aria-label="Close Editors' Notes" (click)="closeEditorsNotes(notesToggle, $event)">&times;</a>
                     <app-editor-notes [object]="bds.copyObjects?.[0]">
                     </app-editor-notes>
 
                 </div>
                 <span style="color:#e3b838;">|</span>
-                <a style="color:#e3b838;" scroll-to-top href="" (click)="addToLightBox()">Add to Lightbox</a>
+                <a style="color:#e3b838;" scroll-to-top href="" (click)="addToLightBox()" (keydown.enter)="addToLightBoxFromKeyboard($event)">Add to Lightbox</a>
                 <span style="color:#e3b838;">|</span>
                 <a style="color:#e3b838;" scroll-to-top href="javascript:toggleFullscreen();" (click)="toggleFullscreen($event)">Enter/Exit Full Screen</a>
 
@@ -121,6 +129,12 @@ export class PreviewComponent implements OnInit, OnDestroy {
   showEditorsNotes = false;
   optionsSet = false;
   options: any = PreviewComponent.defaultOptions();
+  /**
+   * Made inert while Work Information is open (WCAG 2.4.3, D11): what the overlay (fixed, the whole window,
+   * z-index 100000) covers, so nothing a mouse can reach becomes unclickable. #main-content holds the overlay
+   * and cannot be inert itself, so the page's parts beside the overlay are listed.
+   */
+  readonly overlayInert = ['app-blake-menu', 'footer', '.back-top', 'app-preview .item > :not(#OverlayCopyInfo)'];
 
   @ViewChild('toolbar', { static: true }) private toolbar!: ElementRef<HTMLElement>;
 
@@ -131,7 +145,9 @@ export class PreviewComponent implements OnInit, OnDestroy {
     private appState: ApplicationStateService,
     public bds: BlakeDataService,
     private lightbox: LightboxService,
-    private wts: WorkTitleService
+    private wts: WorkTitleService,
+    private focusRestore: FocusRestoreService,
+    @Optional() private announcer?: AnnouncerService
   ) {
     this.state = this.appState.getCurrentState();
   }
@@ -213,16 +229,38 @@ export class PreviewComponent implements OnInit, OnDestroy {
     });
   }
 
+  /** The brightness slider's value for a screen reader: "100 percent". */
+  readonly percent = (value: number) => value + ' percent';
+
   setContrast(value: number): void {
     this.appState.updateState({ mycontrast: value });
   }
 
+  /**
+   * Work Information is a modal dialog (focus in, Tab kept inside, page behind inert) when opened from the
+   * keyboard. Opened with the mouse it stays non-modal and focus stays where the click put it: on the
+   * AngularJS site the clicked link kept focus, and its focus underline shows through the 90% black overlay,
+   * so moving focus would change what a mouse user sees.
+   */
+  overlayModal = false;
+
   setOverlayCopyInfo(open: boolean): void {
+    if (open) {
+      this.overlayModal = this.focusRestore.keyboardInitiated();
+    }
     this.appState.updateState({ showOverlayCopyInfoForPreview: open });
   }
 
   toggleEditorsNotes(): void {
     this.showEditorsNotes = !this.showEditorsNotes;
+  }
+
+  /** The notes' &times;. Closed from the keyboard, focus goes back to "Editors' Notes" (it was on the hidden &times;). */
+  closeEditorsNotes(toggle: HTMLElement, event?: MouseEvent): void {
+    this.showEditorsNotes = false;
+    if (!event || event.detail === 0) {
+      this.focusRestore.focusIfLost(() => (toggle.isConnected ? toggle : null));
+    }
   }
 
   /** Adds the object's 300 dpi image to the lightbox and brings the banner's count up to date. */
@@ -235,6 +273,19 @@ export class PreviewComponent implements OnInit, OnDestroy {
 
     // Updates the cart counter.
     this.lightbox.listCartItems().subscribe(data => this.appState.setCartItems(data));
+    // Nothing on the page shows it but the banner's counter: tell a screen reader (WCAG 4.1.3).
+    this.announcer?.announce('Added to Lightbox');
+  }
+
+  /**
+   * Enter on "Add to Lightbox": adds without the click, so the link's scroll-to-top does not run and the focused
+   * link stays in view (WCAG 2.4.3, SEARCH-29). A mouse click still scrolls to the top, as before.
+   */
+  addToLightBoxFromKeyboard(event: Event): void {
+    event.preventDefault();
+    if (!(event as KeyboardEvent).repeat) {
+      this.addToLightBox();
+    }
   }
 
   /**

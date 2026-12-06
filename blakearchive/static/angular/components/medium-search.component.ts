@@ -23,30 +23,30 @@ import { SearchService } from '../services/search.service';
     '(click)': '$event.stopPropagation()'
   },
   template: `
-    <a dropdown-toggle role="button" aria-expanded="false">Medium <span class="caret"></span></a>
-    <ul class="dropdown-menu" role="menu">
+    <a dropdown-toggle role="button" data-a11y-key="filter-medium">Medium <span class="caret"></span></a>
+    <ul class="dropdown-menu" role="group" aria-label="Medium filter">
         <li>
-            <input type="checkbox" [(ngModel)]="s.searchConfig.searchAllTypes" (ngModelChange)="s.allTypes()"> Any
+            <input type="checkbox" [(ngModel)]="s.searchConfig.searchAllTypes" aria-label="Any medium" (ngModelChange)="s.allTypes()"> Any
         </li>
         <li>
-            <input type="checkbox" [(ngModel)]="s.searchConfig.searchIlluminatedBooks" (ngModelChange)="s.changeType()"> Illuminated Books
+            <input type="checkbox" [(ngModel)]="s.searchConfig.searchIlluminatedBooks" aria-label="Illuminated Books" (ngModelChange)="s.changeType()"> Illuminated Books
         </li>
         <li>
-            <input type="checkbox" [(ngModel)]="s.searchConfig.searchCommercialBookIllustrations" (ngModelChange)="s.changeType()"> Commercial Book Illustrations
+            <input type="checkbox" [(ngModel)]="s.searchConfig.searchCommercialBookIllustrations" aria-label="Commercial Book Illustrations" (ngModelChange)="s.changeType()"> Commercial Book Illustrations
         </li>
         <li>
-            <input type="checkbox" [(ngModel)]="s.searchConfig.searchSeparatePrints" (ngModelChange)="s.changeType()"> Separate Prints
+            <input type="checkbox" [(ngModel)]="s.searchConfig.searchSeparatePrints" aria-label="Separate Prints" (ngModelChange)="s.changeType()"> Separate Prints
         </li>
         <li>
-            <input type="checkbox" [(ngModel)]="s.searchConfig.searchDrawingsPaintings" (ngModelChange)="s.changeType()"> Drawings and
+            <input type="checkbox" [(ngModel)]="s.searchConfig.searchDrawingsPaintings" aria-label="Drawings and Paintings" (ngModelChange)="s.changeType()"> Drawings and
             Paintings
         </li>
         <li>
-            <input type="checkbox" [(ngModel)]="s.searchConfig.searchManuscripts" (ngModelChange)="s.changeType()"> Manuscripts and
+            <input type="checkbox" [(ngModel)]="s.searchConfig.searchManuscripts" aria-label="Manuscripts and Typographic Works" (ngModelChange)="s.changeType()"> Manuscripts and
             Typographic Works
         </li>
         <li>
-            <input type="checkbox" [(ngModel)]="s.searchConfig.searchRelatedMaterials" (ngModelChange)="s.changeType()"> Related Materials
+            <input type="checkbox" [(ngModel)]="s.searchConfig.searchRelatedMaterials" aria-label="Related Materials" (ngModelChange)="s.changeType()"> Related Materials
         </li>
     </ul>
   `

@@ -1,3 +1,5 @@
+import { preventMouseFocus } from '../a11y/focusable';
+
 /**
  * Behaviour of the HTML of an exhibition's article and captions. The articles
  * (/api/exhibit-html/<id>) were written for the AngularJS page, which compiled
@@ -125,12 +127,68 @@ export function closeArticleDropdowns(container: Element): void {
   });
 }
 
-/** What ui-bootstrap's dropdown-toggle added to the toggle when it was compiled. */
+let articleMenuCount = 0;
+
+/**
+ * What ui-bootstrap's dropdown-toggle added to the toggle when it was compiled,
+ * and what the keyboard and screen readers need (WCAG 2.1.1, 4.1.2):
+ * - the toggle (an <a> without href in every article) becomes a Tab stop,
+ *   role button; a mouse press still does not focus it (preventMouseFocus), as
+ *   before. One that shows only an icon (class box-shadow-menu, no text) is
+ *   named "Table of Contents";
+ * - aria-controls names its menu (an id is given when there is none);
+ * - the menu keeps the articles' role="menu", so its entries become what a
+ *   menu holds: the <li> role none, the links role menuitem. The exhibition
+ *   page moves between them with the arrow keys (exhibit.component.ts).
+ */
 export function initArticleDropdowns(container: Element): void {
-  container.querySelectorAll('[dropdown-toggle]').forEach(toggle => {
+  container.querySelectorAll<HTMLElement>('[dropdown-toggle]').forEach(toggle => {
     toggle.setAttribute('aria-haspopup', 'true');
     toggle.setAttribute('aria-expanded', 'false');
+    if (toggle.tagName !== 'BUTTON' && !toggle.hasAttribute('href') && !toggle.hasAttribute('tabindex')) {
+      toggle.setAttribute('tabindex', '0');
+      preventMouseFocus(toggle, () => !toggle.hasAttribute('href'), () => '0');
+    }
+    if (!toggle.hasAttribute('role') && toggle.tagName !== 'BUTTON') {
+      toggle.setAttribute('role', 'button');
+    }
+    if (!(toggle.textContent || '').trim() && !toggle.hasAttribute('aria-label')) {
+      toggle.setAttribute('aria-label', 'Table of Contents');
+    }
+    const menu = toggle.closest('[dropdown]')?.querySelector<HTMLElement>('.dropdown-menu');
+    if (menu) {
+      if (!menu.id) {
+        menu.id = 'article-menu-' + (++articleMenuCount);
+      }
+      toggle.setAttribute('aria-controls', menu.id);
+      if (menu.getAttribute('role') === 'menu') {
+        // aria-labelledby="dropdownMenu" names an element no article has: the toggle names the menu instead.
+        if (!document.getElementById(menu.getAttribute('aria-labelledby') || '')) {
+          if (!toggle.id) {
+            toggle.id = menu.id + '-toggle';
+          }
+          menu.setAttribute('aria-labelledby', toggle.id);
+        }
+        menu.querySelectorAll('li').forEach(li => li.setAttribute('role', 'none'));
+        articleMenuItems(menu).forEach(item => item.setAttribute('role', 'menuitem'));
+      }
+    }
   });
+}
+
+/** The entries of an article drop-down's menu (its links), in order. */
+export function articleMenuItems(dropdownOrMenu: Element): HTMLElement[] {
+  const menu = dropdownOrMenu.matches('.dropdown-menu') ? dropdownOrMenu : dropdownOrMenu.querySelector('.dropdown-menu');
+  return menu ? Array.from(menu.querySelectorAll<HTMLElement>('a[href]')) : [];
+}
+
+/**
+ * The element a table-of-contents entry scrolls to: its href is
+ * "javascript:document.getElementById('CH1').scrollIntoView(false);...".
+ */
+export function articleMenuTarget(item: Element): HTMLElement | null {
+  const id = /getElementById\('([\w-]+)'\)\.scrollIntoView/.exec(item.getAttribute('href') || '');
+  return id ? document.getElementById(id[1]) : null;
 }
 
 /**
@@ -187,7 +245,8 @@ export function provideInlineJQuery(container: Element, $: ReturnType<typeof inl
  * resizes the window causing the span to not overlap, it will return to its
  * normal, unmodified, position.
  *
- * (AngularJS ExhibitController's bindFootnoteHoverHandlers, unchanged.)
+ * (AngularJS ExhibitController's bindFootnoteHoverHandlers, unchanged for the
+ * mouse; keyboard focus added at the end.)
  *
  * @param footnotes A collection of footnote anchors to bind handlers to.
  * @param containerSelector A selector to pass to `element.closest()` which
@@ -200,7 +259,7 @@ export function bindFootnoteHoverHandlers(footnotes: ArrayLike<Element>, contain
   const scrollbarWidth = 30;
 
   for (let i = 0; i < footnotes.length; i++) {
-    footnotes[i].addEventListener('mouseenter', function (this: Element, event: Event) {
+    const enter = function (this: Element, event: Event) {
       if (this !== event.target) {
         // Only process `mouseenter` for the footnote. Skip this
         // if the event is firing on a child element (e.g. the span).
@@ -231,11 +290,12 @@ export function bindFootnoteHoverHandlers(footnotes: ArrayLike<Element>, contain
         offset = containerRight - footnoteSpanRight - (offsetPadding + scrollbarWidth);
         span.style.marginLeft = offset + 'px';
       }
-    });
+    };
+    footnotes[i].addEventListener('mouseenter', enter);
 
     // Remove adjusted margin when leaving element so that it will be unmodified if the
     // article container is resized to be larger by the user.
-    footnotes[i].addEventListener('mouseleave', function (this: Element, event: Event) {
+    const leave = function (this: Element, event: Event) {
       if (this !== event.target) {
         // Only process `mouseleave` for the footnote. Skip this
         // if the event is firing on a child element (e.g. the span).
@@ -250,6 +310,18 @@ export function bindFootnoteHoverHandlers(footnotes: ArrayLike<Element>, contain
       }
 
       span.removeAttribute('style');
-    });
+    };
+    footnotes[i].addEventListener('mouseleave', leave);
+
+    // The keyboard (WCAG 1.4.13, 2.1.1): the text shows on keyboard focus too (css/a11y.css,
+    // a.footnote:focus-visible span), kept inside the column in the same way. The footnotes have no href in
+    // the articles: they become Tab stops, which a mouse press still does not focus (no change for the mouse).
+    const footnote = footnotes[i] as HTMLElement;
+    footnote.addEventListener('focus', enter);
+    footnote.addEventListener('blur', leave);
+    if (!footnote.hasAttribute('href') && !footnote.hasAttribute('tabindex')) {
+      footnote.setAttribute('tabindex', '0');
+      preventMouseFocus(footnote, () => !footnote.hasAttribute('href'), () => '0');
+    }
   }
 }

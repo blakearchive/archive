@@ -14,7 +14,12 @@ import { MagnifyImageDirective } from '../directives/magnify-image.directive';
 import { TooltipDirective } from '../directives/tooltip.directive';
 import { animateScrollTop } from '../directives/scroll-to-top.directive';
 import { SlideBoxComponent } from './slide-box.component';
+import { DialogDirective } from '../a11y/dialog.directive';
+import { PressableDirective } from '../a11y/pressable.directive';
+import { FocusRestoreService } from '../a11y/focus-restore.service';
 import {
+  articleMenuItems,
+  articleMenuTarget,
   bindFootnoteHoverHandlers,
   closeArticleDropdowns,
   initArticleDropdowns,
@@ -53,7 +58,9 @@ import {
     MagnifyImageDirective,
     TooltipDirective,
     SlideBoxComponent,
-    AnimateIfDirective
+    AnimateIfDirective,
+    DialogDirective,
+    PressableDirective
   ],
   template: `<div *ngIf="exId != 'illuminatingvala' && exId != 'fakeblakes' && exId != 'absorbedbythepoets'" id="archive" class="container-fluid archive-top">
   <div id="object-container" class="row" >
@@ -61,7 +68,7 @@ import {
     <div id="object-view" class="reading-view">
       <div *ngIf="state.showArticle == true" auto-height adjust="60" breakpoint="768" style="overflow-y:scroll; overflow-x:none; float:left; width:33%; min-width:300px;background:#171515" id="exhibit_article_content" >
 
-        <div (click)="onArticleClick($event)" [innerHTML]="exhibit_article_content | safeHtml">
+        <div (click)="onArticleClick($event)" (keydown)="onArticleKeydown($event)" (focusout)="onArticleFocusout($event)" [innerHTML]="exhibit_article_content | safeHtml">
 
         </div>
       </div>
@@ -74,12 +81,12 @@ import {
           <div class="compare-inner" style="height:100%; padding-bottom:6px;padding-top:10px;padding-left:0px;font-size:13px; width:max-content;width:-moz-max-content" >
 
 
-            <div [ngStyle]="{'left': state.buttonsleft}" style="position:sticky; bottom:1%" class="btn-group edit-object " role="group ">
-        <button [ngClass]="{ 'hover':state.activeapparatus=='galleriesonly' }" type="button " style="height:21px;line-height:0.6;" class="btn btn-default " (click)="toggleArticle()">
+            <div [ngStyle]="{'left': state.buttonsleft}" style="position:sticky; bottom:1%" class="btn-group edit-object " role="group" aria-label="Gallery controls">
+        <button [ngClass]="{ 'hover':state.activeapparatus=='galleriesonly' }" [attr.aria-pressed]="state.activeapparatus=='galleriesonly'" type="button" style="height:21px;line-height:0.6;" class="btn btn-default " (click)="toggleArticle()">
             <span class="gr-abbreviation " style="height:21px;font-size:13px; ">Galleries Only</span>
             <span class="gr-title "></span>
         </button>
-        <button type="button " style="height:21px;line-height:0.6;" class="btn btn-default " [ngClass]="{ 'hover':state.zoom==true, 'inactive':state.zoom==false}" (click)="zoom()" tooltip="Mouse over an image" tooltip-placement="top" tooltip-trigger="click">
+        <button type="button" style="height:21px;line-height:0.6;" class="btn btn-default " [ngClass]="{ 'hover':state.zoom==true, 'inactive':state.zoom==false}" [attr.aria-pressed]="state.zoom==true" (click)="zoom()" tooltip="Mouse over an image" tooltip-placement="top" tooltip-trigger="click">
             <span class="gr-abbreviation " style="height:21px;font-size:13px; ">Magnify</span>
             <span class="gr-title "></span>
         </button>
@@ -89,7 +96,7 @@ import {
 
               <div class="reading-wrapper" style="height:100%;" breakpoint="768" id="">
 
-                <img *ngIf="i.dbi != ''" magnify-image src="/images/exhibits/{{exId}}/{{ i.dbi }}.jpg" id="{{ index+1 }}">
+                <img *ngIf="i.dbi != ''" magnify-image src="/images/exhibits/{{exId}}/{{ i.dbi }}.jpg" id="{{ index+1 }}" [attr.alt]="imageName(i, index)">
                 <div class="reading-copy " style="width:min-content;width:-moz-min-content">
                   <div id="reading-copy-item-{{index}}" style="width:10%" class="reading-copy-inner ">
                     <h2 *ngIf="i.title" style="margin-top:-10px; line-height:0px; color:rgba(233,188,71,1)"><span [innerHTML]="i.title | safeHtml"></span></h2>
@@ -116,7 +123,7 @@ import {
       </div>
       <div id="thumbs" style="height:20%;display:relative;">
 
-              <app-slide-box class="exhibit-thumb-slide" style="" >
+              <app-slide-box class="exhibit-thumb-slide" style="" role="group" aria-label="Image thumbnails">
                 <ng-container *ngTemplateOutlet="thumbnails"></ng-container>
               </app-slide-box>
 
@@ -145,7 +152,7 @@ import {
     <div id="object-view" class="reading-view">
       <div *ngIf="state.showArticle == true" auto-height adjust="60" breakpoint="768" style="overflow-y:scroll; overflow-x:none; float:left; width:33%; background:white" id="exhibit_article_content" >
 
-        <div (click)="onArticleClick($event)" [innerHTML]="exhibit_article_content | safeHtml">
+        <div (click)="onArticleClick($event)" (keydown)="onArticleKeydown($event)" (focusout)="onArticleFocusout($event)" [innerHTML]="exhibit_article_content | safeHtml">
 
         </div>
       </div>
@@ -158,12 +165,12 @@ import {
           <div class="compare-inner" style="height:100%; padding-bottom:6px;padding-top:10px;padding-left:0px;font-size:13px; width:max-content;width:-moz-max-content" >
 
 
-            <div [ngStyle]="{'left': state.buttonsleft}" style="position:sticky; bottom:1%" class="btn-group edit-object " role="group ">
-        <button [ngClass]="{ 'hover':state.activeapparatus=='galleriesonly' }" type="button " style="height:21px;line-height:0.6;" class="btn btn-default " (click)="toggleArticle()">
+            <div [ngStyle]="{'left': state.buttonsleft}" style="position:sticky; bottom:1%" class="btn-group edit-object " role="group" aria-label="Gallery controls">
+        <button [ngClass]="{ 'hover':state.activeapparatus=='galleriesonly' }" [attr.aria-pressed]="state.activeapparatus=='galleriesonly'" type="button" style="height:21px;line-height:0.6;" class="btn btn-default " (click)="toggleArticle()">
             <span class="gr-abbreviation " style="height:21px;font-size:13px; ">Galleries Only</span>
             <span class="gr-title "></span>
         </button>
-        <button type="button " style="height:21px;line-height:0.6;" class="btn btn-default " [ngClass]="{ 'hover':state.zoom==true, 'inactive':state.zoom==false}" (click)="zoom()" tooltip="Mouse over an image" tooltip-placement="top" tooltip-trigger="click">
+        <button type="button" style="height:21px;line-height:0.6;" class="btn btn-default " [ngClass]="{ 'hover':state.zoom==true, 'inactive':state.zoom==false}" [attr.aria-pressed]="state.zoom==true" (click)="zoom()" tooltip="Mouse over an image" tooltip-placement="top" tooltip-trigger="click">
             <span class="gr-abbreviation " style="height:21px;font-size:13px; ">Magnify</span>
             <span class="gr-title "></span>
         </button>
@@ -173,7 +180,7 @@ import {
 
               <div class="reading-wrapper" style="height:100%;" breakpoint="768" id="">
 
-                <img *ngIf="i.dbi != ''" magnify-image src="/images/exhibits/{{exId}}/{{ i.dbi }}.jpg" id="{{ index+1 }}">
+                <img *ngIf="i.dbi != ''" magnify-image src="/images/exhibits/{{exId}}/{{ i.dbi }}.jpg" id="{{ index+1 }}" [attr.alt]="imageName(i, index)">
                 <div class="reading-copy " style="width:max-content;width:-moz-max-content">
                   <div style="width:10%; min-width:max-content" class="reading-copy-inner ">
                     <h2 *ngIf="i.title" style="margin-top:-10px; line-height:0px; color:rgba(233,188,71,1)"><span [innerHTML]="i.title | safeHtml"></span></h2>
@@ -200,7 +207,7 @@ import {
       </div>
       <div id="thumbs" style="height:20%;display:relative;">
 
-              <app-slide-box class="exhibit-thumb-slide" style="" >
+              <app-slide-box class="exhibit-thumb-slide" style="" role="group" aria-label="Image thumbnails">
                 <ng-container *ngTemplateOutlet="thumbnails"></ng-container>
               </app-slide-box>
 
@@ -218,20 +225,22 @@ import {
 
     <div id="object-view" class="reading-view">
 
-      <div id="Overlay" class="overlay" *animateIf="state.showArticle == true" style="position:absolute">
+      <div id="Overlay" class="overlay" *animateIf="state.showArticle == true" style="position:absolute"
+           a11yDialog a11yDialogLabel="Exhibition Info" [a11yDialogModal]="overlayModal" [a11yDialogInert]="overlayInert"
+           a11yDialogReturnFocus="#exhibition-info-button" (a11yDialogDismiss)="closeOverlay($event)">
 
-        <a style="text-decoration: none;z-index:999" href="" class="closebtnleft" (click)="setShowArticle(false)">&times;</a>
-        <div (click)="onArticleClick($event)" [innerHTML]="exhibit_article_content | safeHtml"></div>
+        <a style="text-decoration: none;z-index:999" href="" class="closebtnleft" a11yPressable aria-label="Close Exhibition Info" (click)="closeOverlay($event)">&times;</a>
+        <div (click)="onArticleClick($event)" (keydown)="onArticleKeydown($event)" (focusout)="onArticleFocusout($event)" [innerHTML]="exhibit_article_content | safeHtml"></div>
       </div>
 
       <div id="gallery" auto-height adjust="60" breakpoint="768"  class="container-fluid" [ngStyle]="{'margin-left':0}">
       <div style="text-align:center">
-        <div style="margin-bottom:0" class="btn-group edit-object " role="group ">
-        <button [ngClass]="{ 'hover':state.activeapparatus=='galleriesonly' }" type="button " style="height:21px;line-height:0.6;border-top: none;border-top-left-radius: 0px;" class="btn btn-default " (click)="toggleArticle()">
+        <div style="margin-bottom:0" class="btn-group edit-object " role="group" aria-label="Gallery controls">
+        <button id="exhibition-info-button" [ngClass]="{ 'hover':state.activeapparatus=='galleriesonly' }" [attr.aria-expanded]="state.showArticle == true" [attr.aria-controls]="state.showArticle == true ? 'Overlay' : null" type="button" style="height:21px;line-height:0.6;border-top: none;border-top-left-radius: 0px;" class="btn btn-default " (click)="toggleArticle()">
             <span class="gr-abbreviation " style="height:21px;font-size:13px; ">Exhibition Info</span>
             <span class="gr-title "></span>
         </button>
-        <button type="button " style="height:21px;line-height:0.6;border-top: none;border-top-right-radius: 0px;" class="btn btn-default " [ngClass]="{ 'hover':state.zoom==true, 'inactive':state.zoom==false}" (click)="zoom()" tooltip="Mouse over an image" tooltip-placement="top" tooltip-trigger="click">
+        <button type="button" style="height:21px;line-height:0.6;border-top: none;border-top-right-radius: 0px;" class="btn btn-default " [ngClass]="{ 'hover':state.zoom==true, 'inactive':state.zoom==false}" [attr.aria-pressed]="state.zoom==true" (click)="zoom()" tooltip="Mouse over an image" tooltip-placement="top" tooltip-trigger="click">
             <span class="gr-abbreviation " style="height:21px;font-size:13px; ">Magnify</span>
             <span class="gr-title "></span>
         </button>
@@ -261,7 +270,7 @@ import {
                     </h2>
 
 
-                <img *ngIf="i.dbi != ''" magnify-image src="/images/exhibits/{{exId}}/{{ i.dbi }}.jpg" id="{{ index+1 }}">
+                <img *ngIf="i.dbi != ''" magnify-image src="/images/exhibits/{{exId}}/{{ i.dbi }}.jpg" id="{{ index+1 }}" [attr.alt]="imageName(i, index)">
                 <div class="reading-copy " style="width:min-content;width:-moz-min-content">
                   <div id="reading-copy-item-{{index}}" style="width:10%" class="reading-copy-inner ">
 
@@ -288,7 +297,7 @@ import {
       </div>
       <div id="thumbs" style="height:18%;display:relative;">
 
-              <app-slide-box class="exhibit-thumb-slide" style="" >
+              <app-slide-box class="exhibit-thumb-slide" style="" role="group" aria-label="Image thumbnails">
                 <ng-container *ngTemplateOutlet="thumbnails"></ng-container>
               </app-slide-box>
 
@@ -324,7 +333,7 @@ import {
 <!-- The thumbnails strip: a thumbnail brings its image into view. -->
 <ng-template #thumbnails>
                 <span *ngFor="let i of images; let index = index">
-                <a href="" (click)="scrollTo(index+1)"><img src="/images/exhibits/{{exId}}/{{ i.dbi }}.jpg"/></a>
+                <a href="" (click)="scrollTo(index+1)" [attr.aria-label]="'Show ' + imageName(i, index, true)"><img src="/images/exhibits/{{exId}}/{{ i.dbi }}.jpg"/></a>
                 </span>
 </ng-template>
 `
@@ -336,6 +345,18 @@ export class ExhibitComponent implements OnInit, OnDestroy {
   captions: any[] = [];
   exhibit_article_content = '';
   state: ApplicationState;
+
+  /**
+   * The article overlay of "fakeblakes" and "absorbedbythepoets" as a dialog (D11): open at page load it is
+   * the page's content and stays non-modal; opened with "Exhibition Info" from the keyboard it is modal (focus
+   * in, Tab kept inside, Escape closes, focus back to the button).
+   */
+  overlayModal = false;
+  /**
+   * Made inert while the overlay is modal: only what it covers (it is absolute, under the banner, and the
+   * footer and the last pixels of the thumbnails can show below it), so nothing a mouse can reach changes.
+   */
+  readonly overlayInert = ['app-exhibit #gallery > :not(#thumbs)'];
 
   /** Captions whose checkbox is ticked (AngularJS ng-model="show" in each caption's scope). */
   private shownCaptions = new Set<any>();
@@ -352,7 +373,8 @@ export class ExhibitComponent implements OnInit, OnDestroy {
     private appState: ApplicationStateService,
     private bds: BlakeDataService,
     private host: ElementRef<HTMLElement>,
-    private zone: NgZone
+    private zone: NgZone,
+    private focusRestore: FocusRestoreService
   ) {
     this.state = this.appState.getCurrentState();
   }
@@ -388,6 +410,7 @@ export class ExhibitComponent implements OnInit, OnDestroy {
     this.shownCaptions.clear();
     this.currentIndex = 0;
     this.exhibit_article_content = '';
+    this.overlayModal = false;
 
     this.appState.updateState({
       showWorkTitle: 'exhibit',
@@ -489,6 +512,34 @@ export class ExhibitComponent implements OnInit, OnDestroy {
     return answer && typeof answer === 'object' ? Object.values(answer) : [];
   }
 
+  /**
+   * What an image is called for a screen reader (WCAG 1.1.1, 2.4.4): its title as plain text (the titles are HTML),
+   * else "Image N". With `numbered`, "image N: title" (the thumbnails' "Show image N: ..." links).
+   */
+  imageName(image: any, index: number, numbered = false): string {
+    const title = this.plainText(image?.title);
+    if (numbered) {
+      return 'image ' + (index + 1) + (title ? ': ' + title : '');
+    }
+    return title || 'Image ' + (index + 1);
+  }
+
+  private plainTexts = new Map<string, string>();
+
+  private plainText(html: any): string {
+    if (typeof html !== 'string' || !html) {
+      return '';
+    }
+    let text = this.plainTexts.get(html);
+    if (text === undefined) {
+      // A line break in a title ("Engraving<br>Tools of engraving") is read as a pause, not run together.
+      const doc = new DOMParser().parseFromString(html.replace(/<br\s*\/?>/gi, ', '), 'text/html');
+      text = (doc.body.textContent || '').replace(/\s+/g, ' ').replace(/(\s*,\s*)+/g, ', ').replace(/^[,\s]+|[,\s]+$/g, '');
+      this.plainTexts.set(html, text);
+    }
+    return text;
+  }
+
   isShown(caption: any): boolean {
     return this.shownCaptions.has(caption);
   }
@@ -509,6 +560,25 @@ export class ExhibitComponent implements OnInit, OnDestroy {
     this.appState.updateState({ showArticle: value });
   }
 
+  /**
+   * The overlay's &times; or Escape. Closed from the keyboard while non-modal (no trap to give focus back),
+   * focus goes to "Exhibition Info" rather than being lost with the overlay.
+   */
+  closeOverlay(event?: Event): void {
+    // Escape in the article's open table of contents closes that menu, not the overlay.
+    if (event instanceof KeyboardEvent && this.closeFocusedDropdown()) {
+      return;
+    }
+    const byKeyboard = !event || !(event instanceof MouseEvent) || event.detail === 0;
+    const overlay = this.host.nativeElement.querySelector('#Overlay');
+    const focusInside = !!overlay && overlay.contains(document.activeElement);
+    this.setShowArticle(false);
+    // The overlay fades out for 0.75 s before it goes, keeping focus on its hidden &times; until then: move it now.
+    if (byKeyboard && focusInside) {
+      this.focusRestore.focus(this.host.nativeElement.querySelector<HTMLElement>('#exhibition-info-button'));
+    }
+  }
+
   /** "Galleries Only" / "Exhibition Info": hides or shows the article. */
   toggleArticle(): void {
     if (this.appState.getCurrentState().showArticle == true) {
@@ -522,6 +592,10 @@ export class ExhibitComponent implements OnInit, OnDestroy {
         galleriesMarginLeft: '0%'
       });
     } else {
+      // Opened by its button from the keyboard: the overlay (where there is one) is a modal dialog. Opened with
+      // the mouse it stays non-modal, so focus stays on the clicked button as before (its focus ring shows
+      // through the 90% black overlay).
+      this.overlayModal = this.focusRestore.keyboardInitiated();
       this.appState.updateState({
         showArticle: true,
         activeapparatus: 'none',
@@ -574,6 +648,91 @@ export class ExhibitComponent implements OnInit, OnDestroy {
       }
       element = element.parentElement;
     }
+
+    // A table-of-contents entry chosen from the keyboard: its menu closes (document click) and the focused entry
+    // with it, so focus goes to the chapter the entry scrolled to (WCAG 2.4.3), without scrolling again; the
+    // entry's javascript: address runs after this click. A mouse click moves nothing.
+    const item = (event.target as Element | null)?.closest?.('.dropdown-menu a[href]');
+    if (item && container.contains(item) && event.detail === 0) {
+      const toggle = item.closest('[dropdown]')?.querySelector<HTMLElement>('[dropdown-toggle]') || null;
+      this.later(() => {
+        const chapter = articleMenuTarget(item);
+        if (!(chapter && this.focusRestore.focus(chapter, { preventScroll: true })) && toggle) {
+          this.focusRestore.focus(toggle, { preventScroll: true });
+        }
+      }, 50);
+    }
+  }
+
+  /**
+   * The article's table of contents from the keyboard: Enter or Space on the toggle opens and closes it; the down
+   * arrow on the toggle opens it and goes to the first entry; up and down arrows (Home, End) move between entries.
+   */
+  onArticleKeydown(event: KeyboardEvent): void {
+    if (event.ctrlKey || event.altKey || event.metaKey) {
+      return;
+    }
+    const container = event.currentTarget as Element;
+    const target = event.target as HTMLElement;
+    const dropdown = target.closest?.('[dropdown]');
+    if (!dropdown || !container.contains(dropdown)) {
+      return;
+    }
+    const toggle = dropdown.querySelector<HTMLElement>('[dropdown-toggle]');
+    const items = articleMenuItems(dropdown);
+    const isOpen = dropdown.classList.contains('open');
+    if (target === toggle) {
+      const native = toggle.tagName === 'BUTTON' || toggle.hasAttribute('href');
+      if ((event.key === 'Enter' || event.key === ' ' || event.key === 'Spacebar') && !native && !event.shiftKey) {
+        event.preventDefault();
+        if (!event.repeat) {
+          toggle.click();
+        }
+      } else if (event.key === 'ArrowDown' && items.length) {
+        event.preventDefault();
+        if (!isOpen) {
+          toggle.click();
+        }
+        items[0].focus();
+      }
+      return;
+    }
+    const index = items.indexOf(target);
+    if (index < 0 || !isOpen) {
+      return;
+    }
+    const next: Record<string, number> = { ArrowDown: index + 1, ArrowUp: index - 1, Home: 0, End: items.length - 1 };
+    if (event.key in next) {
+      event.preventDefault();
+      items[(next[event.key] + items.length) % items.length].focus();
+    }
+  }
+
+  /** Tab out of an open table of contents closes it (D10); a mouse press elsewhere closes it on click, as before. */
+  onArticleFocusout(event: FocusEvent): void {
+    const to = event.relatedTarget as Node | null;
+    const dropdown = (event.target as Element | null)?.closest?.('[dropdown].open');
+    if (!dropdown || !to || dropdown.contains(to) || !this.focusRestore.keyboardInitiated()) {
+      return;
+    }
+    dropdown.classList.remove('open');
+    dropdown.querySelector('[dropdown-toggle]')?.setAttribute('aria-expanded', 'false');
+  }
+
+  /** An open table of contents that holds focus: closed, and focus put on its toggle. True when there was one. */
+  private closeFocusedDropdown(): boolean {
+    const active = document.activeElement;
+    const dropdown = active?.closest?.('[dropdown].open');
+    if (!dropdown || !this.articleContainers().some(container => container.contains(dropdown))) {
+      return false;
+    }
+    dropdown.classList.remove('open');
+    const toggle = dropdown.querySelector<HTMLElement>('[dropdown-toggle]');
+    toggle?.setAttribute('aria-expanded', 'false');
+    if (toggle && active !== toggle) {
+      this.focusRestore.focus(toggle);
+    }
+    return true;
   }
 
   /** A click outside an open drop-down of the article closes it. */
@@ -590,6 +749,8 @@ export class ExhibitComponent implements OnInit, OnDestroy {
 
   @HostListener('document:keydown.escape')
   onEscape(): void {
+    // Focus inside the menu that closes goes back to its toggle (it would be lost with the hidden entry).
+    this.closeFocusedDropdown();
     this.articleContainers().forEach(container => closeArticleDropdowns(container));
   }
 

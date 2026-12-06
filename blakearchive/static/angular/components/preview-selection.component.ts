@@ -28,7 +28,8 @@ import { SearchService } from '../services/search.service';
     <br>
     <div class="object-img-container text-center" auto-height adjust="350" breakpoint="992">
         <a href="/{{s.getPreviewHref(tree, results) ?? ''}}">
-            <img [attr.src]="previewImage ? '/images/' + previewImage + '.100.jpg' : null">
+            <!-- alt="": the object's label below names the link (only with a picture: an <img> without src stays as it was). -->
+            <img [attr.src]="previewImage ? '/images/' + previewImage + '.100.jpg' : null" [attr.alt]="previewImage ? '' : null">
             <p></p>
             <p class="object-subtitle">
                 <!-- The AngularJS template printed ps.getPreviewTitle(...), which did not exist: only the line break showed. -->
@@ -37,7 +38,7 @@ import { SearchService } from '../services/search.service';
                 <span *ngIf="work?.virtual && (work?.bad_id == 'letters' || work?.bad_id == 'shakespearewc')" class="object-no">{{label}}</span>
                 <span *ngIf="!work?.virtual" class="object-no">{{label}}</span></p>
         </a>
-        <button *ngIf="s.type != 'copy-info'" tooltip="Add to Lightbox" tooltip-placement="bottom" type="button " class="btn btn-default " style="height:21px;line-height:0.6;background-image: url('/static/img/global/edit-icons.png');background-repeat: no-repeat;background-position:2px 3px;background-size:20px;position:absolute;top:45px;margin-left:-10px;background-color:black" (click)="s.addToLightBox(tree, results)">
+        <button *ngIf="s.type != 'copy-info'" tooltip="Add to Lightbox" tooltip-placement="bottom" type="button" aria-label="Add to Lightbox" class="btn btn-default " style="height:21px;line-height:0.6;background-image: url('/static/img/global/edit-icons.png');background-repeat: no-repeat;background-position:2px 3px;background-size:20px;position:absolute;top:45px;margin-left:-10px;background-color:black" (click)="s.addToLightBox(tree, results)">
                         </button>
     </div>
 </div>
