@@ -62,8 +62,8 @@ interface Plan {
  * - The class, the move and the height are planned and set in the same pass, before the list is drawn.
  * - When the list closes, or fits and lies inside the window by the ring's reach again, the style attribute is given
  *   back exactly as it was (a list that had only the class: not touched at all), the class and the tabindex that it
- *   added are taken away (a class the list had before stays); when it closes the frame watch stops (only the watch of the parent's class stays, which is how an
- *   opening is seen).
+ *   added are taken away (a class the list had before stays); when it closes the frame watch stops (only the watch
+ *   of the parent's class stays, which is how an opening is seen).
  * No key handling, no focus moved, nothing announced: with focus on an entry the browser's own keys scroll the list.
  */
 @Directive({
@@ -127,10 +127,9 @@ export class ListFitDirective implements OnInit, OnDestroy {
   /**
    * While the list is open: once a frame (before it is drawn), its edges, the banner's two bottom edges over it
    * (drawn and cover, see bannerEdges), the window's height, its width without the page's scrollbar and the list's
-   * content size are read; when any of them changed,
-   * the list is fitted again. That covers the page scrolled, the window resized, the page's scrollbar come or gone,
-   * the copies arriving, and the bar moving because the page above it is laid out again some frames after a resize
-   * (measured: the 'resize' event comes before that).
+   * content size are read; when any of them changed, the list is fitted again. That covers the page scrolled, the
+   * window resized, the page's scrollbar come or gone, the copies arriving, and the bar moving because the page above
+   * it is laid out again some frames after a resize (measured: the 'resize' event comes before that).
    */
   private listen(): void {
     this.listening = true;
@@ -160,7 +159,8 @@ export class ListFitDirective implements OnInit, OnDestroy {
    * The parts of the banner whose box reaches below the banner's own box, not counting tooltips and popovers passing
    * over it (PASSING); how far each is drawn or takes clicks over the list is read in bannerEdges. Looked for each
    * time the list is measured (measure()), so that the frame watch reads only these: the banner holds some 1,200
-   * elements, most of them the hidden works menu.
+   * elements, most of them the hidden works menu. A part whose box ends at the banner's bottom edge or above it is
+   * not among them, also where its text is drawn below its box.
    */
   private hanging: Element[] = [];
 
@@ -223,7 +223,10 @@ export class ListFitDirective implements OnInit, OnDestroy {
     }
   }
 
-  /** The list as it lies by itself (nothing of ours set on it). */
+  /**
+   * The list as it lies by itself (nothing of ours set on it). Its bannerBottom is not read: plan() and the keyboard
+   * page scroll measure the banner again over the place the list is drawn at.
+   */
   private measure(): ListFitMeasure & { width: number; left: number; cssLeft: number } {
     const list = this.list;
     const box = list.getBoundingClientRect();
@@ -392,10 +395,12 @@ interface BannerEdges {
  * The bottom edges of the banner fixed to the top of the window above the list (between left and right), 0 when it
  * is not shown (no height) or not fixed, and never above the window's top. Parts of the banner below its own box
  * count too where they are over the list: the 100/300 DPI switch hangs under the banner's right end (measured at
- * every width from 768 to 1400 pixels; at 1024 the switch is drawn from 55 to 76; over the place the list is drawn
- * at from 912 to 1400 pixels wide), and the banner is drawn over the list. A part counts for drawn down to where it
- * is drawn, not down to the end of a box that draws nothing there; for cover also down to the end of its box where
- * that takes clicks (partEdges). The banner's own overflow, clip and opacity are not looked at.
+ * every width from 768 to 1400 pixels; at 1024 the switch is drawn from 55 to 76). Of the widths measured, it hangs
+ * over the place the list is drawn at on /copy/songsie.b from 905 to 1400 pixels wide, on /copy/bb134.3 from 905 to
+ * 1216 (not from 1232 up), on /copy/america.e from 905 to 1300 (not at 1400); the banner is drawn over the list
+ * there. A part counts for drawn down to where it is drawn, not down to the end of a box that draws nothing there;
+ * for cover also down to the end of its box where that takes clicks (partEdges). The banner's own overflow, clip and
+ * opacity are not looked at.
  */
 function bannerEdges(banner: Element | null, parts: Element[], left: number, right: number): BannerEdges {
   if (!banner) {
@@ -422,14 +427,19 @@ function bannerEdges(banner: Element | null, parts: Element[], left: number, rig
  * How far down a part of the banner is drawn over the list (between left and right), and how far down it covers the
  * list for a mouse (drawn, or its box where it takes clicks): -Infinity when it does neither there. Its box counts as
  * drawn when it draws something itself (a background, a border, a shadow, an image, or content of ::before/::after,
- * such as an icon); otherwise only its own text counts, down to where the text is drawn. The labels of the 100/300 DPI
- * switch are such boxes: inline-block, 21 pixels high, set 7 pixels lower than their button by its padding, so that
- * they end 7 pixels below the switch as it is drawn (measured at 1,400 pixels: the switch 52 to 73, the labels' boxes
- * 59 to 80, their text 54 to 70). Counted as drawn to the end of the box, they cut a list that nothing
- * covers; but a click in those 7 pixels goes to the switch. A part that is hidden (visibility) or transparent (opacity
- * 0, on it or on one of its parents in the banner) does neither. A part cut off by a clip (overflow other than visible
- * on a parent that holds it, or the property clip on it or on such a parent, as Bootstrap's .sr-only uses it) counts
- * only down to the clip's edge, and not at all where the clip leaves nothing of it over the list.
+ * such as an icon; any content other than none or normal counts, also a blank one that draws nothing, such as the " "
+ * of Bootstrap's clearfix), and then only its box counts, not its text drawn below it; otherwise only its own text
+ * counts, down to where the text is drawn. The labels of the 100/300 DPI switch are such boxes: inline-block, 21
+ * pixels high, set 7 pixels lower than their button by its padding, so that they end 7 pixels below the switch as it
+ * is drawn (measured at 1,400 pixels: the switch 52 to 73, the labels' boxes 59 to 80, their text 54 to 70). Counted
+ * as drawn to the end of the box, they cut a list that nothing covers; but a click in those 7 pixels goes to the
+ * switch. A part that is hidden (visibility) or transparent (opacity 0, on it or on one of its parents in the banner)
+ * does neither. A part cut off by a clip (overflow other than visible, in either direction, on a parent that holds
+ * it, or the property clip on it or on such a parent, as Bootstrap's .sr-only uses it) counts only down to the clip's
+ * bottom edge, and not at all where the clip (the clipping parent's box, or the rectangle the property clip leaves)
+ * lies beside the list or only touches its side, or where the property clip leaves no height. The clip is compared
+ * with the list, not with the part: a part over the list that lies outside its clipping parent's box, where that box
+ * is over the list too, still counts down to the inside of the parent's bottom border.
  */
 function partEdges(part: Element, banner: Element, box: DOMRect, left: number, right: number): BannerEdges {
   const none = { drawn: -Infinity, cover: -Infinity };
@@ -504,7 +514,10 @@ function drawnBottom(part: Element, cs: CSSStyleDeclaration, box: DOMRect, left:
   return bottom;
 }
 
-/** Whether a box clips what it holds (overflow other than visible). */
+/**
+ * Whether a box clips what it holds (overflow other than visible in either direction; read as a clip at its bottom
+ * too, which it is not where only overflow-x is clip and overflow-y is visible).
+ */
 function clips(s: CSSStyleDeclaration): boolean {
   const visible = (v: string) => !v || v === 'visible';
   return !visible(s.overflowX) || !visible(s.overflowY) || !visible(s.overflow);
