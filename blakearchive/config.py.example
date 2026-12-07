@@ -1,6 +1,8 @@
 app_secret_key = "[secret_key_for_your_app]"
 db_connection_string = 'postgresql://[username]:[password]@[host]/[dbname]'
 production = False
+# Flask's debug mode; keep it False on the servers ("python run.py" turns it on for a local run).
+debug = False
 solr = 'local'
 local_image_path = ""
 local_data_path = ""

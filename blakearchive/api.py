@@ -1,34 +1,77 @@
 import json
+import os
 
-from flask import Blueprint, request, current_app, jsonify, abort
+from flask import Blueprint, Response, request, current_app, jsonify, abort
+from werkzeug.security import safe_join
 
 from blakearchive import config
+from blakearchive.solr_query import InvalidSearchRequest
 
 api = Blueprint('api', __name__, url_prefix='/api')
 
 
+@api.errorhandler(InvalidSearchRequest)
+def invalid_search_request(error):
+    """services.py refuses a searchString or date that cannot go into a Solr query (solr_query.py): the
+    request is at fault, so answer 400, not 500."""
+    return "Bad Request", 400
+
+
+# A search request from the browser application is a few hundred bytes.
+MAX_SEARCH_REQUEST_BYTES = 64 * 1024
+
+
+def get_search_request():
+    """
+    Return the JSON object of a search request.
+
+    The body's size is checked before it is read: Werkzeug 2.1 reads all of it into memory for get_json and does
+    not apply MAX_CONTENT_LENGTH there. Without a Content-Length (a chunked body) the size is not known: 411.
+    Above MAX_SEARCH_REQUEST_BYTES: 413. A body that is not a JSON object (a list, a number, null, or not JSON
+    at all) cannot be a search: 400.
+    """
+    if request.content_length is None:
+        abort(411)
+    if request.content_length > MAX_SEARCH_REQUEST_BYTES:
+        abort(413)
+    request_config = request.get_json()
+    if not isinstance(request_config, dict):
+        abort(400)
+    return request_config
+
+
+def search_response(results):
+    """
+    The search results as JSON, labelled application/json; a plain string would be labelled text/html.
+
+    json.dumps, not jsonify: jsonify sorts the keys, and the browser application may show the result groups in
+    the order given here.
+    """
+    return Response(json.dumps(results), mimetype="application/json")
+
+
 @api.route('/query_objects', methods=["POST"])
 def query_objects():
-    request_config = request.get_json()
+    request_config = get_search_request()
     blake_data_service = current_app.config["BLAKE_DATA_SERVICE"]
     results = blake_data_service.query_objects(request_config)
-    return json.dumps(results)
+    return search_response(results)
 
 
 @api.route('/query_copies', methods=["POST"])
 def query_copies():
-    request_config = request.get_json()
+    request_config = get_search_request()
     blake_data_service = current_app.config["BLAKE_DATA_SERVICE"]
     results = blake_data_service.query_copies(request_config)
-    return json.dumps(results)
+    return search_response(results)
 
 
 @api.route('/query_works', methods=["POST"])
 def query_works():
-    request_config = request.get_json()
+    request_config = get_search_request()
     blake_data_service = current_app.config["BLAKE_DATA_SERVICE"]
     results = blake_data_service.query_works(request_config)
-    return json.dumps(results)
+    return search_response(results)
 
 
 @api.route('/object/<desc_id>')
@@ -226,7 +269,14 @@ def get_exhibit_image_captions(exhibit_id, image_id):
 
 @api.route("/exhibit-html/<exhibit_id>")
 def get_exhibit_html(exhibit_id):
-    filename = config.local_data_path+"exhibits/"+exhibit_id+"/"+exhibit_id+".exhibit.html"
+    # safe_join gives None when exhibit_id would leave the exhibits folder ('..'). An empty local_data_path (the
+    # value in config.py.example) would read from the process's working folder. Those, a missing file, a folder
+    # and a name too long for the file system get the answer of run.py's FileNotFoundError handler: 404.
+    filename = None
+    if config.local_data_path:
+        filename = safe_join(config.local_data_path+"exhibits/", exhibit_id, exhibit_id+".exhibit.html")
+    if filename is None or not os.path.isfile(filename):
+        return "Not Found", 404
     exhib_html_file = open(filename, 'rb')
     return exhib_html_file.read()
 

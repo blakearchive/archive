@@ -4,6 +4,7 @@ from sqlalchemy.sql import func
 from sqlalchemy.orm import joinedload
 from blakearchive import models
 from blakearchive import config
+from blakearchive import solr_query
 
 if hasattr(config, "solr") and config.solr == "local":
     blake_object_solr = pysolr.Solr('http://127.0.0.1:8983/solr/blake_object')
@@ -43,8 +44,10 @@ class BlakeDataService(object):
 
     @classmethod
     def generate_date_filter(cls, cfg):
-        min_date = cfg.get("minDate", "*")
-        max_date = cfg.get("maxDate", "*")
+        # date_limit refuses anything but a year or "no limit" (InvalidSearchRequest, a 400 answer), so the
+        # request cannot close the range and add its own clauses.
+        min_date = solr_query.date_limit(cfg.get("minDate", "*"))
+        max_date = solr_query.date_limit(cfg.get("maxDate", "*"))
         date_string = ""
         if cfg.get("searchAllDateTypes"):
             date_ranges = (min_date, max_date, min_date, max_date)
@@ -66,7 +69,10 @@ class BlakeDataService(object):
     @classmethod
     def generate_search_element(cls, prefix, cfg):
         regex = re.compile(r"\s+(and|or)\s+", re.IGNORECASE)
-        search_string_parts = re.split(regex, cfg["searchString"])
+        # The visitor's words stay inside "prefix:(...)": see solr_query.escape_search_string. Escaping adds
+        # only backslashes, so the split below finds the same and/or as in the words as typed.
+        search_string = solr_query.escape_search_string(solr_query.checked_search_string(cfg.get("searchString")))
+        search_string_parts = re.split(regex, search_string)
         medium_list = cls.generate_medium_filter(cfg)
         mediums = " AND " + medium_list if medium_list else ""
         dates = cls.generate_date_filter(cfg)
@@ -307,18 +313,6 @@ class BlakeDataService(object):
     @classmethod
     def get_copy(cls, bad_id):
         result = models.BlakeCopy.query.filter(models.BlakeCopy.bad_id == bad_id).first()
-        # Debug logging for but653.1 issue
-        if 'but653' in bad_id:
-            import sys
-            print(f"DEBUG get_copy: Querying for bad_id='{bad_id}'", file=sys.stderr)
-            print(f"DEBUG get_copy: Result = {result}", file=sys.stderr)
-            if result:
-                print(f"DEBUG get_copy: Found copy_id={result.copy_id}, work_id={result.work_id}", file=sys.stderr)
-            # Also check all copies in database
-            all_copies = models.BlakeCopy.query.all()
-            print(f"DEBUG get_copy: Total copies in database = {len(all_copies)}", file=sys.stderr)
-            but_copies = [c for c in all_copies if 'but653' in c.bad_id.lower()]
-            print(f"DEBUG get_copy: Copies with 'but653' in bad_id = {[(c.bad_id, c.copy_id) for c in but_copies]}", file=sys.stderr)
         return result
 
     @classmethod
@@ -331,11 +325,6 @@ class BlakeDataService(object):
         else:
             query = cls.get_sorted_object_query()
         results = query.join(models.BlakeCopy).filter(models.BlakeCopy.bad_id == bad_id).all()
-        # Debug logging for but653.1 issue
-        if 'but653' in bad_id:
-            import sys
-            print(f"DEBUG get_objects_for_copy: Querying for bad_id='{bad_id}'", file=sys.stderr)
-            print(f"DEBUG get_objects_for_copy: Found {len(results)} objects", file=sys.stderr)
         return results
 
     @classmethod
@@ -356,13 +345,6 @@ class BlakeDataService(object):
             .join(models.BlakeWork) \
             .filter(models.BlakeWork.bad_id == bad_id) \
             .order_by(models.BlakeCopy.print_date_value, models.BlakeCopy.composition_date_value).all()
-        # Debug logging for but653 issue
-        if 'but653' in bad_id:
-            import sys
-            print(f"DEBUG get_copies_for_work: Querying for work bad_id='{bad_id}'", file=sys.stderr)
-            print(f"DEBUG get_copies_for_work: Found {len(results)} copies", file=sys.stderr)
-            for c in results:
-                print(f"DEBUG get_copies_for_work: copy bad_id={c.bad_id}, copy_id={c.copy_id}", file=sys.stderr)
         return results
 
     @classmethod
