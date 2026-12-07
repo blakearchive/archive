@@ -17,8 +17,8 @@ import { ApplicationStateService } from '../services/application-state.service';
  *   the phrase contains the regular spelling, the original is highlighted too.
  * - On the copy page's "Objects with Text Matches" tab the phrase is the
  *   matching passage itself, highlighted with class "highlightedMatch".
- * - Only the text is marked: never the inside of a tag, a character reference
- *   such as &amp; or &#160;, or the marks themselves (see MarkedText).
+ * - Only the text is marked: never the inside of a comment, a tag, a character
+ *   reference such as &amp; or &#160;, or the marks themselves (see MarkedText).
  *
  * With no phrase the text is returned unchanged (but still marked safe).
  */
@@ -52,8 +52,10 @@ export class HighlightPipe implements PipeTransform {
     // limit; a phrase that passes it marks nothing, and the text is shown as
     // it is. (One quoted character that makes up most of the text passes it
     // too.) The limit bounds the size of the text, not the number of words:
-    // the longest phrase an address can carry takes under a tenth of a second
-    // on the Archive's longest transcription (42,000 characters).
+    // the longest phrase an address can carry takes about 40 ms on the
+    // Archive's longest transcription (42,000 characters), and about as much
+    // again for each of the object's alternative spellings that is in it
+    // (0.7 s in all, measured on a letter with 34 of them).
     const limit = 20 * original.length + 2000;
     const marked = new MarkedText(original);
     let kept = true;
@@ -177,12 +179,21 @@ export function escapeRegExp(text: string): string {
 }
 
 // What the marking must leave alone: comments, tags, character references,
-// and any private-use character that is in the text already. A comment, a
-// tag or a quoted attribute value that is not closed runs to the end of the
-// text, as it does in a browser, so the pattern never has to go back over a
-// comment or tag it has begun. Pieces that follow each other with no text
-// between them (a run of &#160;) are taken as one.
-const MARKUP = /(?:<!--[\s\S]*?(?:-->|$)|<[a-zA-Z\/!?](?:=\s*"[^"]*(?:"|$)|=\s*'[^']*(?:'|$)|[^>])*(?:>|$)|&(?:[a-zA-Z][a-zA-Z0-9]*|#[0-9]+|#[xX][0-9a-fA-F]+);|[\uE000-\uF8FF])+/g;
+// and any private-use character that is in the text already, each as a
+// browser reads it. A comment ends at "-->" or "--!>" ("<!-->" and "<!--->"
+// are whole comments), and a numeric reference needs no semicolon. A comment,
+// a tag or a quoted attribute value that is not closed runs to the end of
+// the text, so the pattern never has to go back over a comment or tag it has
+// begun. Pieces that follow each other with no text between them (a run of
+// &#160;) are taken as one.
+//
+// Three things are taken as the Archive's HTML has them, where a browser
+// reads other HTML differently: in a tag, a quotation mark after "=" opens a
+// value (a tag such as <a ="x>y"> may be cut in another place); a name after
+// "&" is a reference only with its semicolon ("&c." is text, and so is
+// "&copy"); and what is inside <textarea>, <title>, <style> or <script> is
+// marked like any other text.
+const MARKUP = /(?:<!--(?:-?>|[\s\S]*?(?:--!?>|$))|<[a-zA-Z\/!?](?:=\s*"[^"]*(?:"|$)|=\s*'[^']*(?:'|$)|[^>])*(?:>|$)|&(?:[a-zA-Z][a-zA-Z0-9]*;|#[0-9]+;?|#[xX][0-9a-fA-F]+;?)|[\uE000-\uF8FF])+/g;
 const PRIVATE_USE = /[\uE000-\uF8FF]/;
 
 // While a text is marked, private-use characters stand in for its markup:

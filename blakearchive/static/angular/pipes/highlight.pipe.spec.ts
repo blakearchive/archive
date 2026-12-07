@@ -1,8 +1,11 @@
 import { HighlightPipe, escapeRegExp } from './highlight.pipe';
 
 // The cases below are the AngularJS "highlight" filter's answers for the same
-// input, except where that marked the inside of a tag, of a character
-// reference or of its own marks.
+// input, except where that marked the inside of a comment, of a tag, of a
+// character reference or of its own marks, missed a word right after a
+// reference without its semicolon, used the phrase as a pattern, marked every
+// blank or every character for a phrase with nothing to find, or made the
+// text longer than the limit.
 describe('HighlightPipe', () => {
   let selectedTab: string | undefined;
   const pipe = new HighlightPipe(
@@ -26,6 +29,7 @@ describe('HighlightPipe', () => {
   it('returns the text as it is without a phrase', () => {
     expect(hl(text)).toBe(text);
     expect(hl(text, '')).toBe(text);
+    expect([hl(null), hl(undefined, 'tyger'), hl('null and void', null)]).toEqual(['', '', 'null and void']);
   });
 
   it('marks every word of the phrase from a word boundary', () => {
@@ -34,10 +38,13 @@ describe('HighlightPipe', () => {
 
   it('matches a quoted phrase whole', () => {
     expect(hl('burning bright, burning', '"burning bright"')).toBe(mark('burning bright') + ', burning');
+    // A phrase in quotation marks loses every one of them, and a quoted part its apostrophes too.
+    expect(hl('a b, thels', '"a" "b"')).toBe(mark('a b') + ', thels');
+    expect(hl('a b, thels', 'x "thel\'s"')).toBe('a b, ' + mark('thels'));
   });
 
   it('drops AND between words, but not at the very start of the phrase', () => {
-    expect(hl(text, 'feet AND time')).toBe('And did those ' + mark('feet') + ' in ancient ' + mark('time') + ' ANDROID');
+    expect(hl(text, 'feet AND time AND did')).toBe('And ' + mark('did') + ' those ' + mark('feet') + ' in ancient ' + mark('time') + ' ANDROID');
     expect(hl(text, 'AND feet')).toBe(mark('And') + ' did those ' + mark('feet') + ' in ancient time ' + mark('ANDROID'));
   });
 
@@ -46,8 +53,10 @@ describe('HighlightPipe', () => {
   });
 
   it('also marks the original spelling of a regularised word', () => {
-    expect(hl('The Tyger and the tiger', 'tiger', [{ reg: 'tiger', orig: 'tyger' }]))
-      .toBe('The ' + mark('Tyger') + ' and the ' + mark('tiger'));
+    // The regular spelling is looked for in the phrase in small letters, and replaced where it first occurs.
+    const spelling = [{ reg: 'tiger', orig: 'tyger' }];
+    expect(hl('The Tyger and the tiger', 'Tiger', spelling)).toBe('The ' + mark('Tyger') + ' and the ' + mark('tiger'));
+    expect(hl('The Tyger', 'tiger tiger', spelling)).toBe('The ' + mark('Tyger'));
   });
 
   it('marks each line of a matching passage on the text-matches tab', () => {
@@ -67,6 +76,11 @@ describe('HighlightPipe', () => {
     ['td class style align span tei', 'amp 160', '"&"', '"<"', '">"', '"="', '";"', '"#"', '"class="', '"</span>"', '"&amp;"', ' <', 'x "-"']
       .forEach(phrase => expect([phrase, hl(row, phrase)]).toEqual([phrase, row]));
     expect(hl('Cherubim & Seraphim &amp; more', '"&"')).toBe('Cherubim ' + mark('&') + ' Seraphim &amp; more');
+    // A numeric reference needs no semicolon in a browser, a named one does (the Archive has "&#8230that" and "&c.").
+    expect(hl('to Work &amp; find &#8230that Felpham &#x2026 that, &c.', '8230 x2026 that c'))
+      .toBe('to Work &amp; find &#8230' + mark('that') + ' Felpham &#x2026 ' + mark('that') + ', &' + mark('c') + '.');
+    expect(hl('&frac12; 12 &#xA0;xa0 &#X2a; a', 'frac12 xa0 x2a 12 a'))
+      .toBe('&frac12; ' + mark('12') + ' &#xA0;' + mark('xa0') + ' &#X2a; ' + mark('a'));
 
     // A later word that is also in the marks of an earlier one: "high", "span", "class", the "s" of a possessive.
     const tyger = '<i title="The Tyger">The Tyger</i> burning bright on high';
@@ -136,18 +150,28 @@ describe('HighlightPipe', () => {
     ['"\uE000\uF000"', '"\uF800"', ' \uF801', '"\uF800 burning"', 'x "\uF000"']
       .forEach(phrase => expect([phrase, hl(odd, phrase)]).toEqual([phrase, odd]));
     expect(hl(odd, 'tyger "\uF000"')).toBe(odd.replace('Tyger', mark('Tyger')));
+    // Nor does it find the stand-in of a tag (here of <i>, the first piece), or that of a mark an earlier run put in.
+    const tag = String.fromCharCode(0xF000);
+    const close = String.fromCharCode(0xF801);
+    ['"' + tag + '"', '"' + tag + 'Tyger"'].forEach(phrase => expect([phrase, hl('<i>Tyger</i> burning', phrase)]).toEqual([phrase, '<i>Tyger</i> burning']));
+    expect(hl('Tyger', '"' + close + '"', [{ reg: close, orig: 'tyger' }])).toBe(mark('Tyger'));
 
     // 5,000 tags, each one different: stand-ins of one, two and three characters.
     const lines = Array.from({ length: 5000 }, (_, i) => 'Tyger ' + i + '<br class="line' + i + '">').join('');
     expect(hl(lines, 'tyger line') === lines.replace(/Tyger/g, mark('Tyger'))).toBe(true);
 
-    // A tag or comment that is not closed runs to the end of the text, a quoted ">" does not end a tag,
-    // and a "<" before a blank or a digit is text.
+    // A tag, a comment or a quoted value that is not closed runs to the end of the text, a quoted ">" does not
+    // end a tag, a comment ends where a browser ends it, and a "<" before a blank or a digit is text.
     [
-      ['The Tyger <b class="tyger', 'The ' + mark('Tyger') + ' <b class="tyger'],
-      ['Tyger <!-- tyger', mark('Tyger') + ' <!-- tyger'],
-      ['<p title="a > tyger">Tyger</p>', '<p title="a > tyger">' + mark('Tyger') + '</p>'],
-      ['<p title = \'a > tyger\'>Tyger</p>', '<p title = \'a > tyger\'>' + mark('Tyger') + '</p>'],
+      ['The Tyger <b class="a > tyger', 'The ' + mark('Tyger') + ' <b class="a > tyger'],
+      ['The Tyger <b class = \'a > tyger', 'The ' + mark('Tyger') + ' <b class = \'a > tyger'],
+      ['Tyger <!-- a > tyger', mark('Tyger') + ' <!-- a > tyger'],
+      ['<!-- a > tyger --> Tyger <!-- b -->', '<!-- a > tyger --> ' + mark('Tyger') + ' <!-- b -->'],
+      ['<!--> Tyger <!---> tyger <!-- x --!> tygers -->',
+        '<!--> ' + mark('Tyger') + ' <!---> ' + mark('tyger') + ' <!-- x --!> ' + mark('tygers') + ' -->'],
+      ['<?xml tyger?><!DOCTYPE tyger> Tyger', '<?xml tyger?><!DOCTYPE tyger> ' + mark('Tyger')],
+      ['<p title="a > tyger" lang = "b > tyger">Tyger</p>', '<p title="a > tyger" lang = "b > tyger">' + mark('Tyger') + '</p>'],
+      ['<p title=\'a > tyger\' lang = \'b > tyger\'>Tyger</p>', '<p title=\'a > tyger\' lang = \'b > tyger\'>' + mark('Tyger') + '</p>'],
       ['a < tyger > b, x<3 tygers', 'a < ' + mark('tyger') + ' > b, x<3 ' + mark('tygers')]
     ].forEach(([piece, expected]) => expect(hl(piece, 'tyger')).toBe(expected));
   });
@@ -216,16 +240,21 @@ describe('HighlightPipe', () => {
     const tygers = 'tyger '.repeat(1000);                                                       // 6,000 characters: the limit is 122,000
     expect(hl(tygers, repeated('tyger', 3))).toBe((nested('tyger', 3) + ' ').repeat(1000));     // 105,000
     expect(hl(tygers, repeated('tyger', 4))).toBe(tygers);                                      // 138,000
-    expect(hl('tyger', repeated('tyger', 63))).toBe(nested('tyger', 63));                       // 2,084: the limit is 2,100
-    expect(hl('tyger', repeated('tyger', 64))).toBe('tyger');                                   // 2,117
+    const line = 'The Tyger burning bright.';                                                   // 25 characters: the limit is 2,500
+    expect(hl(line, repeated('tyger', 75))).toBe('The ' + nested('Tyger', 75) + ' burning bright.');   // 2,500: just the limit
+    expect(hl(line, repeated('tyger', 76))).toBe(line);                                         // 2,533
     // One quoted character that makes up the text passes the limit in a single step.
-    expect(hl('a'.repeat(100), '"a"')).toBe(mark('a').repeat(100));                             // 3,400: the limit is 4,000
-    expect(hl('a'.repeat(200), '"a"')).toBe('a'.repeat(200));                                   // 6,800: the limit is 6,000
-    // The runs for alternative spellings count as well.
+    expect(hl('a'.repeat(151) + 'bbbbbb', '"a"')).toBe(mark('a').repeat(151) + 'bbbbbb');       // 157 characters; 5,140: just the limit
+    expect(hl('a'.repeat(152) + 'bbbbbb', '"a"')).toBe('a'.repeat(152) + 'bbbbbb');             // 158 characters; 5,174: the limit is 5,160
+    // The runs for alternative spellings count as well, also for a phrase that starts with a blank.
     const both = 'tyger tiger '.repeat(500);                                                    // 6,000 characters
-    const spellings = (times: number) => Array.from({ length: times }, () => ({ reg: 'tiger', orig: 'tyger' }));
+    const spellings = (times: number, reg = 'tiger') => Array.from({ length: times }, () => ({ reg, orig: 'tyger' }));
     expect(hl(both, 'tiger', spellings(6))).toBe((nested('tyger', 6) + ' ' + mark('tiger') + ' ').repeat(500));   // 121,500
     expect(hl(both, 'tiger', spellings(7))).toBe(both);                                         // 138,000
+    expect(hl(line, ' tyger', spellings(74, 'tyger'))).toBe('The' + nested(' Tyger', 75) + ' burning bright.');   // 2,500: just the limit
+    expect(hl(line, ' tyger', spellings(75, 'tyger'))).toBe(line);                              // 2,533
+    // Once past the limit the marking stays dropped, whatever the runs after it find (here they have no word to find).
+    expect(hl(line, '-', [...spellings(76, '-'), { reg: '-', orig: '-' }])).toBe(line);
     selectedTab = textMatches;
     expect(hl('tyger', repeated('tyger', 55))).toBe(nested('tyger', 55, 'highlightedMatch'));   // 2,095
     expect(hl('tyger', repeated('tyger', 56))).toBe('tyger');                                   // 2,133
