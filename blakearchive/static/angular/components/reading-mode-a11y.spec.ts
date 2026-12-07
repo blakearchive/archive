@@ -96,12 +96,15 @@ describe('ReadingModeComponent (rendered, keyboard and screen readers)', () => {
     expect(items[0].getAttribute('aria-label')).toBe('Compare with copy D (Printed 1789)');
   });
 
-  it('a copy with no print date is named without "Printed null"; the text shown is as before', () => {
-    bds.workCopies.push({ bad_id: 'thel.e', archive_copy_id: '5', print_date_string: null }, { bad_id: 'thel.f', archive_copy_id: '6', print_date_string: '' });
+  it('a copy with no print date is named with the words the entry shows, without "null" or "undefined"', () => {
+    bds.workCopies.push({ bad_id: 'thel.e', archive_copy_id: '5', print_date_string: null }, { bad_id: 'thel.f', archive_copy_id: '6', print_date_string: '' },
+      { bad_id: 'thel.g', archive_copy_id: '7' });
     const { $$ } = render();
     const items = Array.from($$('ul.dropdown-menu')[0].querySelectorAll('a')) as HTMLElement[];
-    expect(items.map(a => a.getAttribute('aria-label'))).toEqual(['Compare with copy D (Printed 1789)', 'Compare with copy 5', 'Compare with copy 6']);
-    expect(items.map(a => a.textContent)).toEqual(['D (Printed 1789)', '5 (Printed )', '6 (Printed )']);
+    expect(items.map(a => a.getAttribute('aria-label'))).toEqual(['Compare with copy D (Printed 1789)', 'Compare with copy 5 (Printed )', 'Compare with copy 6 (Printed )', 'Compare with copy 7 (Printed )']);
+    expect(items.map(a => a.textContent)).toEqual(['D (Printed 1789)', '5 (Printed )', '6 (Printed )', '7 (Printed )']);
+    // Each name holds the text shown, as it is shown (WCAG 2.5.3).
+    items.forEach(a => expect(a.getAttribute('aria-label')!.endsWith(a.textContent!.replace(/\s+/g, ' ').trim())).toBe(true));
   });
 
   it('the copy-information overlays are dialogs named by their headings, with a named close button', () => {

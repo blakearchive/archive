@@ -384,7 +384,7 @@ const LETTER_APPARATUS = ['transcriptions', 'illustrationdescriptions', 'editors
     </button>
     <ul class="dropdown-menu" style="border-radius:0px;top:inherit;bottom:100%;margin:2px 0 2px">
         <ng-container *ngFor="let copy of bds.workCopies; trackBy: trackByIndex"><li *ngIf="copy.archive_copy_id != bds.copy?.archive_copy_id">
-            <a (click)="showCompareWithFaster(copy.bad_id)" a11yPressable [attr.aria-label]="'Compare with ' + copyName(copy.archive_copy_id, copy.print_date_string)">{{copy.archive_copy_id}} (Printed {{copy.print_date_string}})</a>
+            <a (click)="showCompareWithFaster(copy.bad_id)" a11yPressable [attr.aria-label]="entryName(copy.archive_copy_id, copy.print_date_string)">{{copy.archive_copy_id}} (Printed {{copy.print_date_string}})</a>
         </li></ng-container>
     </ul>
     </span>
@@ -458,8 +458,8 @@ export class ReadingModeComponent implements OnInit, DoCheck, OnDestroy {
   /** Counts the copies chosen in "Compare with": only the answer for the last one is announced. */
   private compareRequest = 0;
 
-  /** The spoken name of a copy in the "Compare with" list (no "Printed null" when no date is recorded). */
-  readonly copyName = copyName;
+  /** The spoken name of an entry of the "Compare with" list: the words it shows (no "Printed null"). */
+  readonly entryName = compareEntryName;
 
   private groupCache: { source: any; length: number; group: any; result: any[] } | null = null;
   private mainCache: { source: any; length: number; result: any[] } | null = null;
@@ -1019,8 +1019,20 @@ export class ReadingModeComponent implements OnInit, DoCheck, OnDestroy {
 }
 
 /**
- * A copy as "Compare with" names it to screen readers: "copy C (Printed 1789, 1794)", or "copy 5" when no
- * print date is recorded (the list shows "5 (Printed )" there; "Printed null" is not read out).
+ * The name of an entry of the "Compare with" list: "Compare with copy " and the words the entry shows, in their
+ * order (WCAG 2.5.3): "Compare with copy C (Printed 1789, 1794)", and for a copy with no print date "Compare with
+ * copy 5 (Printed )", as the entry shows "5 (Printed )" (Angular draws null and undefined as nothing; they are
+ * not read out as "null" or "undefined").
+ */
+export function compareEntryName(copyId: string | null | undefined, printDate: string | null | undefined): string {
+  const id = String(copyId ?? '').replace(/\s+/g, ' ').trim();
+  const date = String(printDate ?? '').replace(/\s+/g, ' ').trim();
+  return 'Compare with copy ' + id + ' (Printed ' + date + ')';
+}
+
+/**
+ * A copy as the "Compare with" announcement names it: "copy C (Printed 1789, 1794)", or "copy 5" when no
+ * print date is recorded (no empty brackets; "Printed null" is not read out).
  */
 export function copyName(copyId: string | null | undefined, printDate: string | null | undefined): string {
   const date = (printDate || '').trim();

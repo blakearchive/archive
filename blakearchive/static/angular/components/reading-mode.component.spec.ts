@@ -1,6 +1,6 @@
 import { Subject, of, throwError } from 'rxjs';
 import { ApplicationStateService } from '../services/application-state.service';
-import { ReadingModeComponent, trueSize } from './reading-mode.component';
+import { ReadingModeComponent, compareAnnouncement, compareEntryName, trueSize } from './reading-mode.component';
 
 describe('ReadingModeComponent', () => {
   let appState: ApplicationStateService;
@@ -85,6 +85,17 @@ describe('ReadingModeComponent', () => {
       answers['thel.e'].next({ archive_copy_id: 'E', print_date_string: '1789' });
       answers['thel.d'].next({ archive_copy_id: 'D', print_date_string: 'c. 1789' });
       expect(announcer.announce.mock.calls.map(c => c[0])).toEqual(['Comparing with copy E (Printed 1789): its objects are shown beside the objects of this copy']);
+    });
+
+    it('the entries of "Compare with" are named with the words they show; the announcement has no empty brackets', () => {
+      expect(compareEntryName('C', '1789, 1794')).toBe('Compare with copy C (Printed 1789, 1794)');
+      expect(compareEntryName('5', null)).toBe('Compare with copy 5 (Printed )');
+      expect(compareEntryName('5', undefined)).toBe('Compare with copy 5 (Printed )');
+      expect(compareEntryName('5', '')).toBe('Compare with copy 5 (Printed )');
+      expect(compareEntryName('5', '  ')).toBe('Compare with copy 5 (Printed )');
+      expect(compareEntryName(null, null)).toBe('Compare with copy  (Printed )');
+      expect(compareAnnouncement('5', null as any, 0, 2)).toBe('Comparing with copy 5: none of its objects matches an object of this copy, so nothing is shown beside them');
+      expect(compareAnnouncement('5', undefined as any, 2, 2)).toBe('Comparing with copy 5: its objects are shown beside the objects of this copy');
     });
 
     describe('an answer that comes late (the page is changed by it as before; only the announcement is held back)', () => {
