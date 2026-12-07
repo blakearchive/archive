@@ -1,6 +1,6 @@
 /**
- * The arithmetic of D23 (the "Compare with" list of Reading Mode that opens upward): places measured in the
- * window go in, "no change" or a height comes out. No layout is read here (list-fit.directive.ts measures), so
+ * The arithmetic of D23 and D24 (the "Compare with" list of Reading Mode that opens upward): places measured in the
+ * window go in, "no change", a height or a move to the left comes out. No layout is read here (list-fit.directive.ts measures), so
  * it is tested without a browser.
  *
  * All values are CSS pixels in window coordinates (y grows downward).
@@ -63,6 +63,33 @@ export function listRoomScroll(m: ListRoomScroll): number {
   }
   const can = Math.floor(Math.min(m.scrollY, m.viewportHeight - m.buttonBottom));
   return Math.max(0, Math.min(need, can));
+}
+
+/** What decides how far the list is drawn further left (D24). */
+export interface ListShift {
+  /** The list's left border edge where it lies by itself (nothing of ours set on it). */
+  left: number;
+  /** Its right border edge there, with the width it has now (wider once it scrolls and its scrollbar takes room). */
+  right: number;
+  /** The width of the window without the page's own vertical scrollbar (document.documentElement.clientWidth). */
+  viewportWidth: number;
+}
+
+/** Less than a layout unit of the browser (1/64 px): a list that ends within that of the edge ends at the edge. */
+const EDGE_SLACK = 0.01;
+
+/**
+ * How many pixels further left to draw the list (D24) so that its right border is not past the window's right edge:
+ * 0 when it lies inside the window; otherwise exactly as far as it runs past, but never so far that its left border
+ * would go past the window's left edge (a window narrower than the list: then it reaches past the right edge as
+ * before), and never to the right.
+ */
+export function listShiftLeft(s: ListShift): number {
+  const past = s.right - s.viewportWidth;
+  if (past <= EDGE_SLACK) {
+    return 0;
+  }
+  return Math.max(0, Math.min(past, s.left));
 }
 
 /**

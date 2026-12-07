@@ -1,7 +1,7 @@
 import { Component } from '@angular/core';
 import { NgFor } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
-import { listFitHeight, listFitWidth, listRoomScroll } from './list-fit';
+import { listFitHeight, listFitWidth, listRoomScroll, listShiftLeft } from './list-fit';
 import { ListFitDirective, listFitBrowser, scrollerIsTabStop } from './list-fit.directive';
 import { resetInputModalityForTests, simulateInputForTests } from './input-modality';
 
@@ -63,6 +63,34 @@ describe('listFitWidth (D23, R7)', () => {
 
   it('widens by the scrollbar when it would cut the text off', () => {
     expect(listFitWidth({ naturalWidth: 212, scrollbarWidth: 15, contentWidth: 210, innerWidth: 195 })).toBe(227);
+  });
+});
+
+describe('listShiftLeft (D24)', () => {
+  // /copy/songsie.b at 1024 wide (measured on the old site): the list runs from 799 to 1073, the window without the
+  // page's scrollbar ends at 1009.
+  it('is 0 when the list lies inside the window, also when it ends exactly at its edge (E2)', () => {
+    expect(listShiftLeft({ left: 799, right: 1007.4, viewportWidth: 1009 })).toBe(0);
+    expect(listShiftLeft({ left: 799, right: 1009, viewportWidth: 1009 })).toBe(0);
+    expect(listShiftLeft({ left: 799, right: 1009.005, viewportWidth: 1009 })).toBe(0);
+  });
+
+  it('is exactly as far as the list runs past the edge, no more (E1)', () => {
+    expect(listShiftLeft({ left: 799, right: 1073, viewportWidth: 1009 })).toBe(64);
+    expect(listShiftLeft({ left: 799.28, right: 1073.5, viewportWidth: 1009 })).toBeCloseTo(64.5, 6);
+    // Wider once it scrolls (its scrollbar takes 15 px): it grows to the left, its right border stays at the edge.
+    expect(listShiftLeft({ left: 799, right: 1088, viewportWidth: 1009 })).toBe(79);
+  });
+
+  it('measures against the window without the page scrollbar there is now (E7)', () => {
+    expect(listShiftLeft({ left: 799, right: 1073, viewportWidth: 1024 })).toBe(49);
+    expect(listShiftLeft({ left: 799, right: 1073, viewportWidth: 1094 })).toBe(0);
+  });
+
+  it('never moves the left border past the window\'s left edge, and never moves the list right (E6)', () => {
+    expect(listShiftLeft({ left: 40, right: 340, viewportWidth: 250 })).toBe(40);
+    expect(listShiftLeft({ left: 0, right: 300, viewportWidth: 250 })).toBe(0);
+    expect(listShiftLeft({ left: -10, right: 300, viewportWidth: 250 })).toBe(0);
   });
 });
 
