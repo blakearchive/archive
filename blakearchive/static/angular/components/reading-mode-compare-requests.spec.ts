@@ -34,6 +34,8 @@ describe('ReadingModeComponent "Compare with": what is said when the requests fa
     bds.blakeData.object = o1;
     focusRestore = { focusIfLost: jest.fn(), keyboardInitiated: jest.fn(() => true) };
     announcer = { announce: jest.fn() };
+    // Reading Mode is shown (the copy page only hides this view in Gallery Mode).
+    TestBed.inject(ApplicationStateService).updateState({ persistentMode: 'reading' });
     reading = new ReadingModeComponent(bds, TestBed.inject(ApplicationStateService),
       { getFullTitle: () => 'T', getCaptionFromReading: () => 'C' } as any, {} as any, { open: jest.fn() } as any,
       {} as any, focusRestore as any, announcer as any, { nativeElement: document.createElement('div') } as any);

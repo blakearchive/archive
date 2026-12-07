@@ -17,6 +17,8 @@ describe('ReadingModeComponent', () => {
 
   beforeEach(() => {
     appState = new ApplicationStateService();
+    // Reading Mode is shown (the copy page only hides this view in Gallery Mode).
+    appState.updateState({ persistentMode: 'reading' });
     bds = {
       copy: { bad_id: 'thel.b', archive_copy_id: 'B' },
       work: {},
@@ -130,6 +132,27 @@ describe('ReadingModeComponent', () => {
         objects.next(late);
         expect(announcer.announce).not.toHaveBeenCalled();
         expect(reading.compareCopyObjects['thel.b.illbk.01']).toBe(late[0]);
+      });
+
+      it('after Reading Mode was left for Gallery Mode on the same page (G; the view is only hidden): nothing is said', () => {
+        appState.setPersistentMode('gallery');
+        objects.next(late);
+        expect(announcer.announce).not.toHaveBeenCalled();
+        expect(reading.compareCopyObjects['thel.b.illbk.01']).toBe(late[0]);
+        expect(reading.apparatus).toBe('comparewith');
+      });
+
+      it('after an object was chosen here (it opens in Gallery Mode): nothing is said', () => {
+        reading.changeObject(o2);
+        objects.next(late);
+        expect(announcer.announce).not.toHaveBeenCalled();
+      });
+
+      it('back in Reading Mode (G, then R) before it comes: the comparison is shown again and it is said once', () => {
+        appState.setPersistentMode('gallery');
+        appState.updateState({ persistentMode: 'reading' });
+        objects.next(late);
+        expect(announcer.announce.mock.calls.map(c => c[0])).toEqual(['Comparing with copy D (Printed c. 1789): its objects are shown beside 1 of the 2 objects of this copy']);
       });
 
       it('while the comparison is still shown: said once when it comes', () => {

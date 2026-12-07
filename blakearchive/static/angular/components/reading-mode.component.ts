@@ -799,12 +799,16 @@ export class ReadingModeComponent implements OnInit, DoCheck, OnDestroy {
     let copy: 'known' | 'unnamed' | 'stale' | null = null;
     let objects: { matched: number | null; total: number } | null = null;
     // An answer that comes late is not announced once the comparison is no longer what the page shows: another
-    // copy was chosen since, another view was chosen in the bar, or Reading Mode was left (this view destroyed).
+    // copy was chosen since, another view was chosen in the bar, or Reading Mode was left: for another page (this
+    // view destroyed) or for Gallery Mode on this page (G, or an object chosen here: this view is only hidden then,
+    // persistentMode 'gallery'). Back in Reading Mode before the answer comes, the comparison is shown again and
+    // the answer is announced.
     // What a late answer does to the page is not changed (it fills compareCopyObjects, as on the AngularJS site).
     // An answer given at once (before this method has set the view to 'comparewith') is announced at its end.
     let started = false;
     const announceWhenKnown = () => {
       if (started && byKey && request === this.compareRequest && !this.destroyed && this.apparatus == 'comparewith'
+          && this.appState.getCurrentState().persistentMode == 'reading'
           && (copy === 'known' || copy === 'unnamed') && objects) {
         this.announcer.announce(compareAnnouncement(copy === 'known' ? this.compareCopyId : null,
           this.compareCopyPrintDateString, objects.matched, objects.total));

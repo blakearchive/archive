@@ -198,6 +198,8 @@ describe('ReadingModeComponent (rendered, keyboard and screen readers)', () => {
       document.head.appendChild(style);
       jest.useFakeTimers();
       resetInputModalityForTests();
+      // Reading Mode is shown (the copy page only hides this view in Gallery Mode).
+      TestBed.inject(ApplicationStateService).updateState({ persistentMode: 'reading' });
     });
     afterEach(() => {
       style.remove();
