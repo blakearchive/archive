@@ -17,6 +17,8 @@ import { ApplicationStateService } from '../services/application-state.service';
  *   the phrase contains the regular spelling, the original is highlighted too.
  * - On the copy page's "Objects with Text Matches" tab the phrase is the
  *   matching passage itself, highlighted with class "highlightedMatch".
+ * - Only the text is marked: never the inside of a tag, a character reference
+ *   such as &amp; or &#160;, or the marks themselves (see MarkedText).
  *
  * With no phrase the text is returned unchanged (but still marked safe).
  */
@@ -43,48 +45,45 @@ export class HighlightPipe implements PipeTransform {
 
     phrase = String(phrase);
 
-    // The words of a phrase are marked one after another, each in the text as
-    // the words before it left it, with their markup. A word that is also in
-    // that markup ("span", "class", "highlighted", or the beginning of one)
-    // marks the markup too, so every repetition of such a word multiplied the
-    // text: a link with a dozen of them made a text of hundreds of megabytes
-    // and froze the tab. Marking a real phrase stays far below this limit; a
-    // phrase that passes it marks nothing, and the text is shown as it is.
-    // What passes it in practice: three or four such words after a marked
-    // word (a search with three or four possessives, each "'s" being a word
-    // "s"), or one quoted character that makes up most of the text. The limit
-    // bounds the size of the text, not the number of words: the longest
-    // phrase an address can carry takes under a tenth of a second on the
-    // Archive's longest transcription (42,000 characters).
+    // The words of a phrase are marked one after another, and a word that is
+    // in the phrase several times is marked again inside its own mark. With
+    // no limit, a link with one word a few thousand times would make a text
+    // of many megabytes that way. Marking a real phrase stays far below this
+    // limit; a phrase that passes it marks nothing, and the text is shown as
+    // it is. (One quoted character that makes up most of the text passes it
+    // too.) The limit bounds the size of the text, not the number of words:
+    // the longest phrase an address can carry takes under a tenth of a second
+    // on the Archive's longest transcription (42,000 characters).
     const limit = 20 * original.length + 2000;
-    let result: string | null = original;
+    const marked = new MarkedText(original);
+    let kept = true;
 
     if (alt && alt.length > 0) {
       alt.forEach(spelling => {
         let newPhrase = phrase.toLowerCase();
-        if (result !== null && newPhrase.indexOf(spelling.reg) > -1) {
+        if (kept && newPhrase.indexOf(spelling.reg) > -1) {
           newPhrase = newPhrase.replace(spelling.reg, spelling.orig);
-          result = this.runReplace(newPhrase, result, limit);
+          kept = this.runReplace(newPhrase, marked, limit);
         }
       });
     }
-    if (result !== null) {
-      result = this.runReplace(phrase, result, limit);
+    if (kept) {
+      kept = this.runReplace(phrase, marked, limit);
     }
 
-    return this.sanitizer.bypassSecurityTrustHtml(result === null ? original : result);
+    return this.sanitizer.bypassSecurityTrustHtml(kept ? marked.html() : original);
   }
 
   /**
-   * The text with the phrase marked in it, or null as soon as the marking has
-   * made the text longer than limit characters (see transform()).
+   * Marks the phrase in the text. False as soon as the marking has made the
+   * text longer than limit characters (see transform()).
    */
-  private runReplace(phrase: string, text: string, limit: number): string | null {
+  private runReplace(phrase: string, marked: MarkedText, limit: number): boolean {
     // Nothing to find in an empty phrase or in one of blanks only. A phrase of
     // blanks was matched whole (see below), which marked every blank in the
-    // text and so broke up every tag that has an attribute.
+    // text.
     if (phrase.trim() === '') {
-      return text;
+      return true;
     }
     let tooLong = false;
 
@@ -98,20 +97,20 @@ export class HighlightPipe implements PipeTransform {
         phrase = phrase.replace(/"/g, '');
         // Only quotation marks (a link with ?search=%22), or blanks between
         // them: the empty pattern matched between every two characters of the
-        // text, inside its tags too, and the page showed broken markup.
+        // text.
         if (phrase.trim() === '') {
-          return text;
+          return true;
         }
-        text = text.replace(new RegExp('(' + escapeRegExp(phrase) + ')', 'gi'), '<span class="highlighted">$1</span>');
-        return text.length > limit ? null : text;
+        marked.mark('(' + escapeRegExp(phrase) + ')', 'highlighted');
+        return marked.length <= limit;
       }
 
       // The AngularJS filter tested indexOf(' ') and indexOf('AND') for
       // truth, so a phrase that starts with a space is matched whole, as one
       // pattern, and an "AND" at the very start is kept as a word to find.
       if (!phrase.indexOf(' ')) {
-        text = text.replace(new RegExp('(' + escapeRegExp(phrase) + ')', 'gi'), '<span class="highlighted">$1</span>');
-        return text.length > limit ? null : text;
+        marked.mark('(' + escapeRegExp(phrase) + ')', 'highlighted');
+        return marked.length <= limit;
       }
       if (phrase.indexOf('AND')) {
         phrase = phrase.replace(/AND/g, '');
@@ -125,7 +124,7 @@ export class HighlightPipe implements PipeTransform {
         }
         // A quoted part with nothing in it but apostrophes or blanks ("'",
         // " "): with nothing to find, the word pattern below marked every
-        // word of the text, the names of its tags included.
+        // word of the text.
         if (ph.trim() === '') {
           return;
         }
@@ -152,19 +151,19 @@ export class HighlightPipe implements PipeTransform {
             }
             // Drop the separator pattern after the last word.
             line = line.substring(0, line.length - '[\\s*,!\\.;]*'.length);
-            text = text.replace(new RegExp('(\\b' + line + '[a-zA-Z]*\\b)', 'gi'), '<span class="highlightedMatch">$1</span>');
-            tooLong = text.length > limit;
+            marked.mark('(\\b' + line + '[a-zA-Z]*\\b)', 'highlightedMatch');
+            tooLong = marked.length > limit;
           });
         } else {
-          text = text.replace(new RegExp('(\\b' + escapeRegExp(ph) + '[a-zA-Z]*\\b)', 'gi'), '<span class="highlighted">$1</span>');
-          tooLong = text.length > limit;
+          marked.mark('(\\b' + escapeRegExp(ph) + '[a-zA-Z]*\\b)', 'highlighted');
+          tooLong = marked.length > limit;
         }
       });
     } catch (error) {
       // Kept as a safety net: with the phrase escaped, every pattern above is valid.
     }
 
-    return tooLong ? null : text;
+    return !tooLong;
   }
 }
 
@@ -175,4 +174,95 @@ export class HighlightPipe implements PipeTransform {
  */
 export function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+// What the marking must leave alone: comments, tags, character references,
+// and any private-use character that is in the text already. A comment, a
+// tag or a quoted attribute value that is not closed runs to the end of the
+// text, as it does in a browser, so the pattern never has to go back over a
+// comment or tag it has begun. Pieces that follow each other with no text
+// between them (a run of &#160;) are taken as one.
+const MARKUP = /(?:<!--[\s\S]*?(?:-->|$)|<[a-zA-Z\/!?](?:=\s*"[^"]*(?:"|$)|=\s*'[^']*(?:'|$)|[^>])*(?:>|$)|&(?:[a-zA-Z][a-zA-Z0-9]*|#[0-9]+|#[xX][0-9a-fA-F]+);|[\uE000-\uF8FF])+/g;
+const PRIVATE_USE = /[\uE000-\uF8FF]/;
+
+// While a text is marked, private-use characters stand in for its markup:
+// for a piece of markup its number, in digits to the base 64 from U+E000
+// with the last digit from U+F000; for the tags of a mark one character each.
+const STAND_IN = /[\uE000-\uE03F]*[\uF000-\uF03F]|[\uF800-\uF802]/g;
+const CLOSE = '\uF801';
+const OPEN = { highlighted: '\uF800', highlightedMatch: '\uF802' };
+const TAGS: { [standIn: string]: string } = {
+  [OPEN.highlighted]: '<span class="highlighted">',
+  [OPEN.highlightedMatch]: '<span class="highlightedMatch">',
+  [CLOSE]: '</span>'
+};
+
+/** The stand-in for the piece of markup with this number. */
+function standInFor(number: number): string {
+  let standIn = String.fromCharCode(0xF000 + (number & 63));
+  for (number >>= 6; number > 0; number >>= 6) {
+    standIn = String.fromCharCode(0xE000 + (number & 63)) + standIn;
+  }
+  return standIn;
+}
+
+/**
+ * A piece of the Archive's HTML while its words are being marked.
+ *
+ * The words were looked for in the HTML as it stood, so a word that is also
+ * in a tag ("line" in class="tei-line", "left" in a style, "net" in a
+ * namespace address), in a character reference ("a" finds the "amp" of
+ * &amp;) or in the marks already put in ("high", "class", the "s" of a
+ * possessive) was marked there too, and the page showed pieces of code. Here
+ * every tag, comment and character reference is first replaced by a stand-in
+ * of private-use characters, which no word and no phrase can match, and the
+ * marks themselves are put in as stand-ins as well. html() puts everything
+ * back. What is found in the text between the markup, and where a word begins
+ * and ends, is the same as before: every piece of markup begins and ends with
+ * a character that is not part of a word, and so does a stand-in.
+ */
+class MarkedText {
+  /** The text with stand-ins for its markup and for the marks, once there is something to mark. */
+  private text: string | undefined;
+  /** The markup the stand-ins stand for, by number. */
+  private pieces: string[] = [];
+  /** The length the marked HTML has. */
+  length: number;
+
+  constructor(private original: string) {
+    this.length = original.length;
+  }
+
+  /** Marks what the first group of the pattern finds, with a span of the class given. */
+  mark(pattern: string, name: 'highlighted' | 'highlightedMatch'): void {
+    // A phrase with a private-use character in it could find the stand-ins.
+    if (PRIVATE_USE.test(pattern)) {
+      return;
+    }
+    if (this.text === undefined) {
+      this.text = this.original.replace(MARKUP, piece => standInFor(this.pieces.push(piece) - 1));
+    }
+    const before = this.text.length;
+    this.text = this.text.replace(new RegExp(pattern, 'gi'), OPEN[name] + '$1' + CLOSE);
+    // Each mark adds two stand-ins here, and its two tags to the HTML.
+    this.length += (this.text.length - before) / 2 * (TAGS[OPEN[name]].length + TAGS[CLOSE].length);
+  }
+
+  /** The marked HTML. */
+  html(): string {
+    if (this.text === undefined) {
+      return this.original;
+    }
+    return this.text.replace(STAND_IN, standIn => {
+      const tag = TAGS[standIn];
+      if (tag !== undefined) {
+        return tag;
+      }
+      let number = 0;
+      for (let i = 0; i < standIn.length; i++) {
+        number = number * 64 + (standIn.charCodeAt(i) & 63);
+      }
+      return this.pieces[number];
+    });
+  }
 }
