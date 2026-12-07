@@ -67,8 +67,8 @@ describe('listFitWidth (D23, R7)', () => {
 });
 
 describe('listShiftLeft (D24)', () => {
-  // /copy/songsie.b at 1024 wide (measured on the old site): the list runs from 799 to 1073, the window without the
-  // page's scrollbar ends at 1009.
+  // /copy/songsie.b at 1024 wide (measured on the old site): the list runs from 799.28 to 1072.78, the window without
+  // the page's scrollbar ends at 1009 (63.78 past it). Whole numbers below unless a fraction is the point.
   it('is 0 when the list lies inside the window, also when it ends exactly at its edge (E2)', () => {
     expect(listShiftLeft({ left: 799, right: 1007.4, viewportWidth: 1009 })).toBe(0);
     expect(listShiftLeft({ left: 799, right: 1009, viewportWidth: 1009 })).toBe(0);
@@ -142,11 +142,16 @@ class HostComponent {
 describe('ListFitDirective (D23, D24)', () => {
   const ENTRY = 26;
   const FRAME = 12; // padding 5 + 5, border 1 + 1
-  type Part = { left: number; right: number; bottom: number };
+  // A box below the banner's top: it starts at the banner's bottom edge unless top is given.
+  type Part = { left: number; right: number; bottom: number; top?: number };
   let page: {
     scrollY: number; listBottomAtTop: number; banner: number; innerHeight: number; hang: Part | null; tip: Part | null; hidden?: boolean;
-    // A label of the banner that draws only its text (as the DPI switch's labels): its box, and where its text is drawn.
+    // A label of the banner that draws only its text (as the DPI switch's labels): its box, and where its text is drawn
+    // (16 high unless top is given).
     label?: Part | null; labelText?: Part | null;
+    // The banner's top edge (0 unless given: the banner then reaches from bannerTop to banner); the boxes of other
+    // elements; where the texts of the banner are drawn, by their words (before labelText).
+    bannerTop?: number; boxes?: Map<Element, Part>; texts?: Record<string, Part>;
     // D24: where the list's left border lies by itself; how much wider the browser makes it once it scrolls (Chrome
     // widens a box sized by its content by its scrollbar); the window's width; the page's vertical scrollbar
     // (always, never, or only while the page also scrolls sideways: a page a few pixels shorter than the window).
@@ -198,6 +203,7 @@ describe('ListFitDirective (D23, D24)', () => {
     };
     const bottom = () => page.listBottomAtTop - page.scrollY;
     const rect = (top: number, h: number, w = 160, left = 0) => ({ top, bottom: top + h, height: h, left, right: left + w, width: w, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
+    const partRect = (p: Part) => rect(p.top ?? page.banner, p.bottom - (p.top ?? page.banner), p.right - p.left, p.left);
     const listWidth = () => parseFloat(list.style.width) || page.listW + (list.style.overflowY === 'auto' ? page.grow : 0);
     // Reading Mode's bar is centred: without the page's vertical scrollbar it lies page.barMove further right.
     const listLeft = () => page.listLeft + (page.bars ? 0 : page.barMove) + (parseFloat(list.style.left) || 0);
@@ -222,7 +228,11 @@ describe('ListFitDirective (D23, D24)', () => {
         return page.hidden ? rect(0, 0, 0) : rect(bottom() - height(), height(), listWidth(), listLeft());
       }
       if (this === nav) {
-        return rect(0, page.banner, 1400);
+        return rect(page.bannerTop ?? 0, page.banner - (page.bannerTop ?? 0), 1400);
+      }
+      const box = page.boxes?.get(this);
+      if (box) {
+        return partRect(box);
       }
       if (this === toggle) {
         return rect(bottom() + 2, 21);
@@ -233,13 +243,14 @@ describe('ListFitDirective (D23, D24)', () => {
         : this.classList.contains('label') ? page.label ?? null
         : this.classList.contains('tooltip') || this.classList.contains('tooltip-inner') ? page.tip : null;
       if (h) {
-        return { top: page.banner, bottom: h.bottom, height: h.bottom - page.banner, left: h.left, right: h.right, width: h.right - h.left, x: h.left, y: page.banner, toJSON: () => ({}) } as DOMRect;
+        return partRect(h);
       }
       return this.tagName === 'LI' ? rect(0, ENTRY) : rect(0, 0);
     });
     jest.spyOn(listFitBrowser, 'textRects').mockImplementation(node => {
-      const t = node.parentElement?.classList.contains('label') ? page.labelText : null;
-      return t ? [{ top: t.bottom - 16, bottom: t.bottom, height: 16, left: t.left, right: t.right, width: t.right - t.left, x: t.left, y: t.bottom - 16, toJSON: () => ({}) } as DOMRect] : [];
+      const t = page.texts?.[(node.textContent || '').trim()]
+        ?? (node.parentElement?.classList.contains('label') ? page.labelText : null);
+      return t ? [partRect({ ...t, top: t.top ?? t.bottom - 16 })] : [];
     });
     list.style.padding = '5px 0';
     list.style.border = '1px solid #ccc';
@@ -579,6 +590,449 @@ describe('ListFitDirective (D23, D24)', () => {
     await open('key');
     expect((window.scrollBy as jest.Mock).mock.calls[0][0].top).toBe(-88);
     expect(list.style.maxHeight).toBe('116px');
+  });
+
+  describe('the banner over the list, part by part (D23: down to what is drawn, and what takes clicks)', () => {
+    // The list is 272 high and hangs from 330 (page.listBottomAtTop) unless a test says otherwise: under the banner's
+    // own box (52) it has 278 and fits; it fits under anything drawn down to 58.5 at most. A list that does not fit
+    // gets the room below what is drawn or takes clicks over it. The list lies from 20 to 180.
+    /** Opens the list with the mouse, gives what it got ('unchanged', or its max-height), and closes it again. */
+    const result = async (t: ReturnType<typeof build>) => {
+      const before = t.list.outerHTML;
+      await t.open('pointer');
+      const got = t.list.outerHTML === before ? 'unchanged' : t.list.style.maxHeight || 'changed: ' + t.list.outerHTML;
+      await t.open('pointer', false);
+      return got;
+    };
+    const part = (t: ReturnType<typeof build>, selector: string) => t.fixture.nativeElement.querySelector(selector) as HTMLElement;
+
+    it('a part that draws its box itself counts to the end of its box: a background image or a colour that shows, a shadow, a border on any side', async () => {
+      const t = build();
+      const label = part(t, '.label');
+      page.listBottomAtTop = 330;
+      page.label = { left: 110, right: 160, bottom: 63 }; // its box, taking clicks down to 63
+      page.labelText = { left: 112, right: 158, bottom: 54 }; // its text, drawn above that
+      expect(await result(t)).toBe('unchanged');
+      const draws: Array<[string, (s: CSSStyleDeclaration) => void]> = [
+        ['a background image', s => { s.backgroundImage = 'url(icon.png)'; }],
+        ['a background colour half transparent', s => { s.backgroundColor = 'rgba(255, 255, 0, 0.5)'; }],
+        ['a shadow', s => { s.boxShadow = '0 1px 2px #000'; }],
+        ['a border on top', s => { s.borderTop = '1px solid #ccc'; }],
+        ['a border on the right', s => { s.borderRight = '1px solid #ccc'; }],
+        ['a border at the bottom', s => { s.borderBottom = '1px solid #ccc'; }],
+        ['a border on the left', s => { s.borderLeft = '1px solid #ccc'; }]
+      ];
+      for (const [what, set] of draws) {
+        label.removeAttribute('style');
+        set(label.style);
+        expect([what, await result(t)]).toEqual([what, '267px']);
+      }
+    });
+
+    it('a part whose box draws nothing counts only its text: not a border of style hidden, transparent or 0 wide, nor a transparent background', async () => {
+      const t = build();
+      const label = part(t, '.label');
+      page.listBottomAtTop = 330;
+      page.label = { left: 110, right: 160, bottom: 63 };
+      page.labelText = { left: 112, right: 158, bottom: 54 };
+      const drawsNothing: Array<[string, (s: CSSStyleDeclaration) => void]> = [
+        // (A browser gives a border of style hidden a computed width of 0 as well; jsdom keeps the width written, so
+        // here the style decides. jsdom keeps no border of style none at all.)
+        ['a border of style hidden', s => { s.borderBottom = '1px hidden #ccc'; }],
+        ['a transparent border', s => { s.borderBottom = '1px solid transparent'; }],
+        ['a border 0 wide', s => { s.borderBottom = '0px solid #ccc'; }],
+        ['a transparent background', s => { s.backgroundColor = 'transparent'; }],
+        ['a background with an alpha of 0', s => { s.backgroundColor = 'rgba(0, 0, 255, 0)'; }]
+      ];
+      for (const [what, set] of drawsNothing) {
+        label.removeAttribute('style');
+        set(label.style);
+        expect([what, await result(t)]).toEqual([what, 'unchanged']);
+      }
+    });
+
+    it('an image, an icon in SVG, a form field or another element that draws its own content counts to the end of its box; a component\'s element named like one does not', async () => {
+      const t = build();
+      const nav = part(t, 'nav');
+      page.listBottomAtTop = 330;
+      page.boxes = new Map();
+      for (const tag of ['img', 'svg', 'canvas', 'video', 'iframe', 'embed', 'object', 'input', 'select', 'textarea']) {
+        const el = tag === 'svg' ? document.createElementNS('http://www.w3.org/2000/svg', 'svg') : document.createElement(tag);
+        // Without a background or border of its own (jsdom gives form fields a white background and a border).
+        (el as HTMLElement).style.backgroundColor = 'transparent';
+        (el as HTMLElement).style.borderWidth = '0px';
+        nav.appendChild(el);
+        page.boxes.set(el, { left: 110, right: 160, bottom: 63 });
+        expect([tag, await result(t)]).toEqual([tag, '267px']);
+        el.remove();
+      }
+      // The element of a component (drawing nothing itself) whose name holds the name of one.
+      const host = document.createElement('search-input');
+      nav.appendChild(host);
+      page.boxes.set(host, { left: 110, right: 160, bottom: 63 });
+      expect(await result(t)).toBe('unchanged');
+    });
+
+    it('content of ::before or ::after (an icon font\'s glyph) is drawn: the part counts to the end of its box; content none or normal draws nothing', async () => {
+      const t = build();
+      const label = part(t, '.label');
+      page.listBottomAtTop = 330;
+      page.label = { left: 110, right: 160, bottom: 63 };
+      page.labelText = { left: 112, right: 158, bottom: 54 };
+      // jsdom computes no style for ::before and ::after: the directive's calls for them on this label are answered
+      // here with the content a browser gives; every other call goes to jsdom. Restored at the end of the test.
+      let content: Record<string, string> = {};
+      const real = window.getComputedStyle;
+      const spy = jest.spyOn(window, 'getComputedStyle').mockImplementation((el: Element, pseudo?: string | null) =>
+        el === label && pseudo ? ({ content: content[pseudo] ?? 'none' } as unknown as CSSStyleDeclaration) : real(el, pseudo));
+      const cases: Array<[Record<string, string>, string]> = [
+        [{ '::before': '"\\e080"', '::after': 'none' }, '267px'],
+        [{ '::before': 'none', '::after': '"x"' }, '267px'],
+        [{ '::before': 'none', '::after': 'normal' }, 'unchanged'],
+        [{ '::before': 'normal', '::after': 'none' }, 'unchanged']
+      ];
+      for (const [c, expected] of cases) {
+        content = c;
+        expect([c, await result(t)]).toEqual([c, expected]);
+      }
+      spy.mockRestore();
+    });
+
+    it('a part that draws only its text counts down to its text where it is drawn over the list and seen: not a transparent text, blank space, text beside the list or touching its side, nor a line of no height', async () => {
+      const t = build();
+      const label = part(t, '.label');
+      page.listBottomAtTop = 330;
+      page.label = { left: 0, right: 400, bottom: 63 }; // a box over the whole list, taking clicks down to 63
+      const over = { left: 112, right: 158, bottom: 62 }; // its text over the list, drawn down to 62: room 268
+      page.labelText = over;
+      expect(await result(t)).toBe('267px');
+      const unseen: Array<[string, () => void]> = [
+        ['text in a transparent colour', () => { label.style.color = 'transparent'; }],
+        ['text in a colour with an alpha of 0', () => { label.style.color = 'rgba(0, 0, 0, 0)'; }],
+        ['blank space only', () => { label.textContent = '   '; }],
+        ['text beside the list', () => { page.labelText = { left: 200, right: 240, bottom: 62 }; }],
+        ['text that ends where the list begins', () => { page.labelText = { left: 0, right: 20, bottom: 62 }; }],
+        ['text that begins where the list ends', () => { page.labelText = { left: 180, right: 220, bottom: 62 }; }],
+        ['a line of no height', () => { page.labelText = { left: 112, right: 158, top: 62, bottom: 62 }; }]
+      ];
+      for (const [what, set] of unseen) {
+        label.removeAttribute('style');
+        label.textContent = '100 DPI';
+        page.labelText = over;
+        set();
+        expect([what, await result(t)]).toEqual([what, 'unchanged']);
+      }
+    });
+
+    it('texts of a part drawn in another order than written (a column reversed) count down to the lowest; text drawn below the part\'s box counts down to the text, also for a list that has to scroll', async () => {
+      const t = build();
+      const label = part(t, '.label');
+      page.listBottomAtTop = 330;
+      page.label = { left: 110, right: 160, bottom: 63 };
+      label.textContent = '';
+      label.append(document.createTextNode('100'), document.createTextNode('DPI'));
+      page.texts = { '100': { left: 112, right: 158, bottom: 62 }, DPI: { left: 112, right: 158, top: 40, bottom: 56 } };
+      expect(await result(t)).toBe('267px');
+      // Its text drawn down to 70, below its box (63): a list that has to scroll stops below the text.
+      page.texts = { '100': { left: 112, right: 158, bottom: 70 } };
+      page.listBottomAtTop = 300;
+      expect(await result(t)).toBe('230px');
+    });
+
+    it('text in an element of its own that is clipped away (.sr-only in a label) does not count for the label', async () => {
+      const t = build();
+      const label = part(t, '.label');
+      page.listBottomAtTop = 330;
+      page.label = { left: 110, right: 160, bottom: 56 };
+      // The label's contents are laid out down to 62 (where the hidden text's lines lie), but nothing of them is seen.
+      page.labelText = { left: 112, right: 158, bottom: 62 };
+      label.textContent = '';
+      const sr = document.createElement('span');
+      sr.textContent = '100 DPI';
+      sr.style.position = 'absolute';
+      sr.style.clip = 'rect(0px, 0px, 0px, 0px)';
+      label.appendChild(sr);
+      expect(await result(t)).toBe('unchanged');
+    });
+
+    it('text cut off by the part\'s own overflow counts down to the inside of its bottom border', async () => {
+      const t = build();
+      const label = part(t, '.label');
+      page.listBottomAtTop = 333; // room 273 under 60, 270 under 63
+      page.label = { left: 110, right: 160, bottom: 63 };
+      page.labelText = { left: 112, right: 158, bottom: 70 };
+      label.style.overflow = 'hidden';
+      expect(await result(t)).toBe('270px');
+      label.style.borderBottom = '3px solid transparent'; // its text cut off at 60
+      expect(await result(t)).toBe('unchanged');
+    });
+
+    it('a clip of the part itself: what it leaves counts down to its end, also for clicks; a clip that leaves nothing over the list (empty, no height, beside the list or touching its side) leaves nothing, wherever the part lies', async () => {
+      const t = build();
+      const label = part(t, '.label');
+      page.listBottomAtTop = 330;
+      label.style.position = 'absolute';
+      page.label = { left: 0, right: 300, top: 60, bottom: 90 };
+      page.labelText = { left: 112, right: 158, bottom: 85 };
+      expect(await result(t)).toBe('240px');
+      const clips: Array<[string, string]> = [
+        ['rect(0px, 300px, 5px, 0px)', '265px'], // a strip from 60 to 65
+        ['rect(0px, 0px, 0px, 0px)', 'unchanged'],
+        ['rect(10px, 300px, 10px, 0px)', 'unchanged'],
+        ['rect(0px, 20px, 30px, 0px)', 'unchanged'], // 0 to 20: it ends where the list begins
+        ['rect(0px, 300px, 30px, 180px)', 'unchanged'] // 180 to 300: it begins where the list ends
+      ];
+      for (const [clip, expected] of clips) {
+        label.style.clip = clip;
+        expect([clip, label.style.clip, await result(t)]).toEqual([clip, clip, expected]);
+      }
+    });
+
+    it('the property clip cuts only a part placed absolutely or fixed', async () => {
+      const t = build();
+      const label = part(t, '.label');
+      page.listBottomAtTop = 330;
+      page.label = { left: 110, right: 160, bottom: 63 };
+      page.labelText = { left: 112, right: 158, bottom: 62 };
+      label.style.clip = 'rect(0px, 0px, 0px, 0px)';
+      expect(await result(t)).toBe('267px'); // in the flow: not cut
+      label.style.position = 'fixed';
+      expect(await result(t)).toBe('unchanged');
+      label.style.position = 'absolute';
+      expect(await result(t)).toBe('unchanged');
+    });
+
+    it('the clip is read as the browser writes it: with commas or spaces between the edges, auto for an edge of the box itself', async () => {
+      const t = build();
+      const label = part(t, '.label');
+      page.listBottomAtTop = 330;
+      label.style.position = 'absolute';
+      // jsdom keeps no clip with auto or without commas: the directive's call for this label's own style is answered
+      // with jsdom's style and the clip given here; every other call goes to jsdom. Restored at the end of the test.
+      let clip = '';
+      const real = window.getComputedStyle;
+      const spy = jest.spyOn(window, 'getComputedStyle').mockImplementation((el: Element, pseudo?: string | null) => {
+        const cs = real(el, pseudo);
+        if (el === label && !pseudo) {
+          Object.defineProperty(cs, 'clip', { value: clip });
+        }
+        return cs;
+      });
+      page.label = { left: 0, right: 300, top: 60, bottom: 90 };
+      page.labelText = { left: 112, right: 158, bottom: 85 };
+      const cases: Array<[string, string]> = [
+        ['rect(0px 300px 5px 0px)', '265px'],
+        ['rect(0px, auto, 5px, auto)', '265px'],
+        ['rect(auto, auto, auto, auto)', '240px']
+      ];
+      for (const [c, expected] of cases) {
+        clip = c;
+        expect([c, await result(t)]).toEqual([c, expected]);
+      }
+      // A part higher than it is wide: auto at the bottom is its own bottom edge.
+      page.label = { left: 100, right: 110, top: 60, bottom: 90 };
+      page.labelText = { left: 100, right: 110, bottom: 85 };
+      clip = 'rect(0px, auto, auto, 0px)';
+      expect(await result(t)).toBe('240px');
+      spy.mockRestore();
+    });
+
+    it('a parent that clips cuts off a part over the list entirely where it lies beside the list (or touches its side), and down to its own edge where it lies over it', async () => {
+      const t = build();
+      const wrap = part(t, '.wrap');
+      page.listBottomAtTop = 330;
+      page.hang = { left: 100, right: 300, bottom: 181 };
+      page.boxes = new Map();
+      wrap.style.overflow = 'hidden';
+      const boxes: Array<[Part, string]> = [
+        [{ left: 1200, right: 1400, top: 0, bottom: 181 }, 'unchanged'],
+        [{ left: 0, right: 20, top: 0, bottom: 181 }, 'unchanged'],
+        [{ left: 180, right: 400, top: 0, bottom: 181 }, 'unchanged'],
+        [{ left: 0, right: 400, top: 0, bottom: 100 }, '230px']
+      ];
+      for (const [box, expected] of boxes) {
+        page.boxes.set(wrap, box);
+        expect([box, await result(t)]).toEqual([box, expected]);
+      }
+    });
+
+    it('a parent that clips (overflow hidden, also in one direction only: the browser makes the other auto) cuts a part off at the inside of its bottom border', async () => {
+      const t = build();
+      const wrap = part(t, '.wrap');
+      const hang = part(t, '.hang');
+      page.listBottomAtTop = 330;
+      page.hang = { left: 100, right: 300, bottom: 181 };
+      page.boxes = new Map([[wrap, { left: 0, right: 400, top: 0, bottom: 100 }]]);
+      // The parent's own box draws nothing and takes no clicks; the part takes clicks.
+      wrap.style.borderBottom = '10px solid transparent';
+      wrap.style.pointerEvents = 'none';
+      hang.style.pointerEvents = 'auto';
+      for (const overflow of ['overflow', 'overflowX', 'overflowY'] as const) {
+        wrap.style.overflow = '';
+        wrap.style.overflowX = '';
+        wrap.style.overflowY = '';
+        wrap.style[overflow] = 'hidden';
+        expect([overflow, await result(t)]).toEqual([overflow, '240px']);
+      }
+    });
+
+    it('a parent\'s property clip cuts a part it holds down to the clip; a clip that leaves nothing over the list (empty, no height, beside it) cuts it off entirely', async () => {
+      const t = build();
+      const wrap = part(t, '.wrap');
+      const hang = part(t, '.hang');
+      page.listBottomAtTop = 330;
+      page.hang = { left: 100, right: 300, bottom: 181 };
+      page.boxes = new Map([[wrap, { left: 0, right: 400, top: 60, bottom: 90 }]]);
+      wrap.style.position = 'absolute';
+      wrap.style.pointerEvents = 'none';
+      hang.style.pointerEvents = 'auto';
+      const clips: Array<[string, string]> = [
+        ['rect(0px, 400px, 20px, 0px)', '250px'], // down to 80
+        ['rect(0px, 0px, 0px, 0px)', 'unchanged'],
+        ['rect(10px, 400px, 10px, 0px)', 'unchanged'],
+        ['rect(0px, 20px, 30px, 0px)', 'unchanged']
+      ];
+      for (const [clip, expected] of clips) {
+        wrap.style.clip = clip;
+        expect([clip, wrap.style.clip, await result(t)]).toEqual([clip, clip, expected]);
+      }
+    });
+
+    it('a part placed fixed is not cut off by a parent that clips, nor one placed absolutely by a parent written position:static; a transparent parent makes either transparent', async () => {
+      const t = build();
+      const wrap = part(t, '.wrap'); // its box: 0 high at the window's top
+      const hang = part(t, '.hang');
+      page.listBottomAtTop = 330;
+      page.hang = { left: 100, right: 300, bottom: 181 };
+      wrap.style.overflow = 'hidden';
+      hang.style.position = 'fixed';
+      expect(await result(t)).toBe('149px');
+      hang.style.position = 'absolute';
+      wrap.style.position = 'static';
+      expect(await result(t)).toBe('149px');
+      wrap.style.overflow = '';
+      wrap.style.position = '';
+      wrap.style.opacity = '0';
+      expect(await result(t)).toBe('unchanged');
+      hang.style.position = 'fixed';
+      expect(await result(t)).toBe('unchanged');
+    });
+
+    it('past a parent that is positioned, a part is held by the parents that hold that parent', async () => {
+      const t = build();
+      const wrap = part(t, '.wrap');
+      const hang = part(t, '.hang');
+      // A parent around the parent, clipping (its box 0 high at the window's top).
+      const outer = document.createElement('span');
+      wrap.parentElement!.insertBefore(outer, wrap);
+      outer.appendChild(wrap);
+      outer.style.overflow = 'hidden';
+      page.listBottomAtTop = 330;
+      page.hang = { left: 100, right: 300, bottom: 181 };
+      // Placed absolutely in a parent placed relatively, which lies in the flow of the one that clips.
+      hang.style.position = 'absolute';
+      wrap.style.position = 'relative';
+      expect(await result(t)).toBe('unchanged');
+      // In the flow of a parent placed fixed, which the one that clips does not hold.
+      hang.style.position = '';
+      wrap.style.position = 'fixed';
+      expect(await result(t)).toBe('149px');
+    });
+
+    it('a part that clips its own content still draws its border: it counts down to the end of its box', async () => {
+      const t = build();
+      const hang = part(t, '.hang');
+      page.listBottomAtTop = 330;
+      page.hang = { left: 100, right: 300, bottom: 181 };
+      hang.style.overflow = 'hidden';
+      hang.style.borderBottom = '4px solid #ccc';
+      expect(await result(t)).toBe('149px');
+    });
+
+    it('a banner that is not fixed to the top of the window (below 768 pixels) leaves the room up to the window\'s top', async () => {
+      const t = build();
+      part(t, 'nav').style.position = 'static';
+      page.listBottomAtTop = 200;
+      expect(await result(t)).toBe('200px');
+    });
+
+    it('a banner of no height draws nothing: the room reaches up to the window\'s top, wherever its box lies', async () => {
+      const t = build();
+      page.bannerTop = 30;
+      page.banner = 30;
+      page.listBottomAtTop = 200;
+      expect(await result(t)).toBe('200px');
+    });
+
+    it('a banner moved up out of the window (as a banner that hides on scrolling) leaves the room up to the window\'s top, not above it', async () => {
+      const t = build();
+      page.bannerTop = -60;
+      page.banner = -8;
+      page.listBottomAtTop = 200;
+      expect(await result(t)).toBe('200px');
+      page.listBottomAtTop = 270; // 278 below the banner's box, but 270 in the window
+      expect(await result(t)).toBe('270px');
+    });
+
+    it('a part of no width or no height draws nothing, and a part that only touches the list\'s side is not over it', async () => {
+      const t = build();
+      page.listBottomAtTop = 330;
+      const parts: Array<[Part, string]> = [
+        [{ left: 100, right: 300, bottom: 181 }, '149px'],
+        [{ left: 100, right: 100, bottom: 181 }, 'unchanged'],
+        [{ left: 100, right: 300, top: 181, bottom: 181 }, 'unchanged'],
+        [{ left: 180, right: 300, bottom: 181 }, 'unchanged'],
+        [{ left: 0, right: 20, bottom: 181 }, 'unchanged']
+      ];
+      for (const [p, expected] of parts) {
+        page.hang = p;
+        expect([p, await result(t)]).toEqual([p, expected]);
+      }
+    });
+
+    it('follows a part that takes clicks over the list reaching lower or less low while it is open, though nothing drawn moves (next frame)', async () => {
+      const { list, open } = build();
+      page.listBottomAtTop = 300;
+      page.hang = { left: 100, right: 300, bottom: 56 };
+      page.label = { left: 110, right: 160, bottom: 63 };
+      page.labelText = { left: 112, right: 158, bottom: 54 };
+      await open('pointer');
+      expect(list.style.maxHeight).toBe('237px');
+      page.label = { left: 110, right: 160, bottom: 66 };
+      frame();
+      expect(list.style.maxHeight).toBe('234px');
+      page.label = { left: 110, right: 160, bottom: 63 };
+      frame();
+      expect(list.style.maxHeight).toBe('237px');
+    });
+
+    it('in a browser that gives no boxes for a text (no getClientRects on a range, as jsdom), a part\'s text counts nowhere', async () => {
+      const t = build();
+      (listFitBrowser.textRects as jest.Mock).mockRestore(); // the directive's own textRects
+      expect('getClientRects' in Range.prototype).toBe(false);
+      page.listBottomAtTop = 300;
+      page.label = { left: 110, right: 160, bottom: 63 }; // its box takes clicks down to 63
+      expect(await result(t)).toBe('237px');
+    });
+
+    it('where the browser gives the boxes of a text, the part counts down to them', async () => {
+      const t = build();
+      (listFitBrowser.textRects as jest.Mock).mockRestore(); // the directive's own textRects
+      page.listBottomAtTop = 330;
+      page.label = { left: 110, right: 160, bottom: 56 };
+      // jsdom lays nothing out and has no Range.getClientRects: here the label's text is drawn from 46 to 62. Taken
+      // away at the end of the test.
+      const line = { top: 46, bottom: 62, height: 16, left: 112, right: 158, width: 46, x: 112, y: 46, toJSON: () => ({}) } as DOMRect;
+      Object.defineProperty(Range.prototype, 'getClientRects', {
+        configurable: true,
+        value: function (this: Range) { return this.toString() === '100 DPI' ? [line] : []; }
+      });
+      try {
+        expect(await result(t)).toBe('268px');
+      } finally {
+        delete (Range.prototype as unknown as { getClientRects?: unknown }).getClientRects;
+      }
+    });
   });
 
   // D24. The list runs from page.listLeft (its own place) for 160 pixels; the window is page.win wide.
