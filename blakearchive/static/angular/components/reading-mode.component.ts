@@ -464,6 +464,8 @@ export class ReadingModeComponent implements OnInit, DoCheck, OnDestroy {
   private groupCache: { source: any; length: number; group: any; result: any[] } | null = null;
   private mainCache: { source: any; length: number; result: any[] } | null = null;
   private destroy$ = new Subject<void>();
+  /** Set when Reading Mode is left: a late "Compare with" answer is then not announced. */
+  private destroyed = false;
 
   constructor(
     public bds: BlakeDataService,
@@ -536,6 +538,7 @@ export class ReadingModeComponent implements OnInit, DoCheck, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.destroyed = true;
     this.destroy$.next();
     this.destroy$.complete();
   }
@@ -795,8 +798,14 @@ export class ReadingModeComponent implements OnInit, DoCheck, OnDestroy {
     // names that copy, which is not the one shown (as on the AngularJS site; what is drawn is not changed).
     let copy: 'known' | 'unnamed' | 'stale' | null = null;
     let objects: { matched: number | null; total: number } | null = null;
+    // An answer that comes late is not announced once the comparison is no longer what the page shows: another
+    // copy was chosen since, another view was chosen in the bar, or Reading Mode was left (this view destroyed).
+    // What a late answer does to the page is not changed (it fills compareCopyObjects, as on the AngularJS site).
+    // An answer given at once (before this method has set the view to 'comparewith') is announced at its end.
+    let started = false;
     const announceWhenKnown = () => {
-      if (byKey && request === this.compareRequest && (copy === 'known' || copy === 'unnamed') && objects) {
+      if (started && byKey && request === this.compareRequest && !this.destroyed && this.apparatus == 'comparewith'
+          && (copy === 'known' || copy === 'unnamed') && objects) {
         this.announcer.announce(compareAnnouncement(copy === 'known' ? this.compareCopyId : null,
           this.compareCopyPrintDateString, objects.matched, objects.total));
       }
@@ -848,6 +857,8 @@ export class ReadingModeComponent implements OnInit, DoCheck, OnDestroy {
     if (byKey) {
       this.focusRestore.focusIfLost(() => this.compareButton());
     }
+    started = true;
+    announceWhenKnown();
   }
 
   /**

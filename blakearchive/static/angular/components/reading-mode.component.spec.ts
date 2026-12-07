@@ -87,6 +87,46 @@ describe('ReadingModeComponent', () => {
       expect(announcer.announce.mock.calls.map(c => c[0])).toEqual(['Comparing with copy E (Printed 1789): its objects are shown beside the objects of this copy']);
     });
 
+    describe('an answer that comes late (the page is changed by it as before; only the announcement is held back)', () => {
+      let objects: Subject<any>;
+      const late = [{ desc_id: 'thel.d.illbk.01', bentley_id: 1 }];
+      beforeEach(() => {
+        focusRestore.keyboardInitiated.mockReturnValue(true);
+        objects = new Subject<any>();
+        bds.getObjectsForCopyOrFail = jest.fn(() => objects);
+        reading.showCompareWithFaster('thel.d');
+      });
+
+      it('after the comparison was ended (another view chosen in the bar): nothing is said', () => {
+        reading.showTranscriptions();
+        objects.next(late);
+        expect(announcer.announce).not.toHaveBeenCalled();
+        expect(reading.compareCopyObjects['thel.b.illbk.01']).toBe(late[0]);
+        expect(reading.apparatus).toBe('transcriptions');
+      });
+
+      it('after the comparison was ended by Images Only or a copy opened from here: nothing is said', () => {
+        reading.showImagesOnly();
+        objects.next(late);
+        reading.showCompareWithFaster('thel.d');
+        reading.changeCopy('thel.d', 'thel.d.illbk.01');
+        objects.next(late);
+        expect(announcer.announce).not.toHaveBeenCalled();
+      });
+
+      it('after Reading Mode was left (the view destroyed): nothing is said', () => {
+        reading.ngOnDestroy();
+        objects.next(late);
+        expect(announcer.announce).not.toHaveBeenCalled();
+        expect(reading.compareCopyObjects['thel.b.illbk.01']).toBe(late[0]);
+      });
+
+      it('while the comparison is still shown: said once when it comes', () => {
+        objects.next(late);
+        expect(announcer.announce.mock.calls.map(c => c[0])).toEqual(['Comparing with copy D (Printed c. 1789): its objects are shown beside 1 of the 2 objects of this copy']);
+      });
+    });
+
     describe('what is announced after a copy is chosen in "Compare with" from the keyboard', () => {
       const said = () => announcer.announce.mock.calls.map(c => c[0]);
       beforeEach(() => focusRestore.keyboardInitiated.mockReturnValue(true));
