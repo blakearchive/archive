@@ -10,19 +10,7 @@ module.exports = {
         clean: true
     },
     resolve: {
-        extensions: ['.ts', '.js'],
-        fallback: {
-            "path": require.resolve("path-browserify"),
-            "os": require.resolve("os-browserify/browser"),
-            "crypto": require.resolve("crypto-browserify"),
-            "url": require.resolve("url/"),
-            "http": require.resolve("stream-http"),
-            "https": require.resolve("https-browserify"),
-            "fs": false,
-            "canvas": false,
-            "xmldom": false,
-            "jsdom": false
-        }
+        extensions: ['.ts', '.js']
     },
     module: {
         rules: [
@@ -53,18 +41,25 @@ module.exports = {
                 }]
             },
             {
-                test: /\.js$/,
-                exclude: [/node_modules/, /ng-openseadragon/, /services/, /controllers/, /directives/],
-                use: [{
-                    loader: 'babel-loader',
-                    options: {
-                        presets: ['env']
+                // fabric 1.7 asks for Node's "url", "http", "https" and "fs" and for the
+                // packages "canvas", "jsdom" and "xmldom", each time in a branch that only
+                // runs under Node: where "document" and "window" exist it uses those, and its
+                // last part (the one with "url", "http" and "https") returns at its first
+                // line. So nothing is bundled in their place. This holds for fabric's own file
+                // only: another module that asks for one of these names stops the build
+                // instead of silently getting an empty module.
+                test: /[\\/]node_modules[\\/]fabric[\\/]dist[\\/]fabric\.js$/,
+                resolve: {
+                    alias: {
+                        url: false,
+                        http: false,
+                        https: false,
+                        fs: false,
+                        canvas: false,
+                        jsdom: false,
+                        xmldom: false
                     }
-                }]
-            },
-            {
-                test: /\.css$/i,
-                use: ['style-loader', 'css-loader']
+                }
             }
         ]
     },
