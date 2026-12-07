@@ -1,4 +1,5 @@
-from flask import send_file
+from flask import send_file, send_from_directory
+from werkzeug.exceptions import NotFound
 from blakearchive import app, models, services, config
 # from test.mock import MockBlakeDataService
 
@@ -20,29 +21,49 @@ def file_not_found(error):
     return "Not Found", 404
 
 
+def send_from_folder(folder, path, subfolder=""):
+    """
+    Send the file path (URL parts joined with '/') from folder + subfolder; answer 404 like file_not_found.
+
+    send_from_directory refuses a path that would leave folder + subfolder ('..', an absolute path) whatever the
+    web server in front lets through, and answers 404 for a missing file, a folder or a name too long for the
+    file system, where send_file raised an error (500). An empty folder (the value in config.py.example) would
+    make Flask look in the package folder blakearchive/, where config.py is, so it gives 404 as well.
+    folder and subfolder are joined as text, as before, so the file's path, and with it the ETag that send_file
+    derives from the path, stays the same. etag=True because Flask 2.1's send_from_directory sends no ETag
+    unless asked, while send_file sent one.
+    """
+    if not folder:
+        return file_not_found(None)
+    try:
+        return send_from_directory(folder + subfolder, path, etag=True)
+    except NotFound:
+        return file_not_found(None)
+
+
 @app.route('/images/<image>')
 def get_image(image=None):
-    return send_file(config.local_image_path+image)
+    return send_from_folder(config.local_image_path, image)
 
 
 @app.route('/images/<imageFiles>/<number>/<image>')
 def get_image_files(imageFiles=None, number=None, image=None):
-    return send_file(config.local_image_path+'/'+imageFiles+'/'+number+'/' + image)
+    return send_from_folder(config.local_image_path, imageFiles+'/'+number+'/' + image, '/')
 
 
 @app.route('/images/exhibits/<exhibitId>/<image>')
 def get_exhibit_image(exhibitId=None, image=None):
-    return send_file(config.local_image_path+'exhibits/'+exhibitId+'/' + image)
+    return send_from_folder(config.local_image_path, exhibitId+'/' + image, 'exhibits/')
 
 
 @app.route('/images/previews/<image>')
 def get_seadragon_image(previewId=None, image=None):
-    return send_file(config.local_image_path+'previews/'+ image)
+    return send_from_folder(config.local_image_path, image, 'previews/')
 
 
 @app.route('/images/previews/<previewId>/<image>')
 def get_preview_image(previewId=None, image=None):
-    return send_file(config.local_image_path+'previews/'+previewId+'/' + image)
+    return send_from_folder(config.local_image_path, previewId+'/' + image, 'previews/')
 
 
 @app.route('/lightbox')
@@ -57,12 +78,12 @@ def get_cropper(path=None):
 
 @app.route('/icon/<icon>')
 def get_icon(icon=None):
-    return send_file("static/img/global/"+icon)
+    return send_from_folder("static/img/global/", icon)
 
 
 @app.route('/bad/<bad>')
 def get_bad_file(bad=None):
-    return send_file(config.local_data_path+"works/"+bad)
+    return send_from_folder(config.local_data_path, bad, "works/")
 
 
 @app.route('/', defaults={'path': ''})

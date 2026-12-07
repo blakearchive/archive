@@ -1,6 +1,8 @@
 import json
+import os
 
 from flask import Blueprint, Response, request, current_app, jsonify, abort
+from werkzeug.security import safe_join
 
 from blakearchive import config
 from blakearchive.solr_query import InvalidSearchRequest
@@ -267,7 +269,14 @@ def get_exhibit_image_captions(exhibit_id, image_id):
 
 @api.route("/exhibit-html/<exhibit_id>")
 def get_exhibit_html(exhibit_id):
-    filename = config.local_data_path+"exhibits/"+exhibit_id+"/"+exhibit_id+".exhibit.html"
+    # safe_join gives None when exhibit_id would leave the exhibits folder ('..'). An empty local_data_path (the
+    # value in config.py.example) would read from the process's working folder. Those, a missing file, a folder
+    # and a name too long for the file system get the answer of run.py's FileNotFoundError handler: 404.
+    filename = None
+    if config.local_data_path:
+        filename = safe_join(config.local_data_path+"exhibits/", exhibit_id, exhibit_id+".exhibit.html")
+    if filename is None or not os.path.isfile(filename):
+        return "Not Found", 404
     exhib_html_file = open(filename, 'rb')
     return exhib_html_file.read()
 

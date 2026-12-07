@@ -8,8 +8,8 @@ Written for Flask 2.1.2 / Werkzeug 2.1.2; meant to keep passing on newer Flask.
 
 Run from the top folder: python -m unittest test.test_http_security
 """
+import functools
 import importlib
-import io
 import json
 import os
 import shutil
@@ -257,6 +257,189 @@ class SearchResponseTypeTests(AppTestCase):
         response = self.post_json("/api/query_works", BROWSER_SEARCH)
         self.assertEqual(response.mimetype, "application/json")
         self.assertEqual(response.get_data(), json.dumps(result).encode("utf-8"))
+
+
+SECRET = b"SECRET-OUTSIDE-THE-FOLDER"
+
+# Files the tests create under the temporary folder: path -> content.
+FILES = {
+    "topsecret.txt": SECRET,
+    "root/images/a.jpg": b"image a",
+    "root/images/not-in-exhibits.txt": SECRET,
+    "root/images/sub/1/b.png": b"image b",
+    "root/images/exhibits/e1/c.jpg": b"image c",
+    "root/images/previews/p.jpg": b"image p",
+    "root/images/previews/p1/d.jpg": b"image d",
+    "root/data/works/x.xml": b"<bad id='x'/>",
+    "root/data/not-in-works.txt": SECRET,
+    "root/data/exhibits/e1/e1.exhibit.html": b"<p>Exhibit \xe2\x80\x94 one</p>",
+    "root/data/exhibits/e2/e2.exhibit.html/inside.txt": b"a folder named like the exhibit file",
+}
+
+HEADERS = ["Content-Type", "Content-Length", "ETag", "Last-Modified", "Cache-Control", "Content-Disposition"]
+
+
+class FileServingTests(AppTestCase):
+    """BE-3: the file routes serve through send_from_directory / safe_join; working addresses answer as before."""
+
+    def setUp(self):
+        super().setUp()
+        self.tmp = tempfile.mkdtemp()
+        for name, content in FILES.items():
+            path = os.path.join(self.tmp, name)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "wb") as f:
+                f.write(content)
+        # As on the servers: absolute folders ending in a slash.
+        config.local_image_path = os.path.join(self.tmp, "root", "images") + "/"
+        config.local_data_path = os.path.join(self.tmp, "root", "data") + "/"
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+        super().tearDown()
+
+    def old_answer(self, url, path):
+        """What the old route answered for url: send_file on the path it built as text."""
+        with app.test_request_context(url):
+            response = run.send_file(path)
+            headers = {name: response.headers.get(name) for name in HEADERS}
+            response.close()
+        return headers
+
+    def view(self, url, function, *args):
+        """Call a view function directly (no URL normalisation by the test client) and return its response."""
+        with app.test_request_context(url):
+            return app.make_response(function(*args))
+
+    def working_addresses(self):
+        p, d = config.local_image_path, config.local_data_path
+        return [
+            ("/images/a.jpg", p + "a.jpg", b"image a"),
+            ("/images/sub/1/b.png", p + "/" + "sub" + "/" + "1" + "/" + "b.png", b"image b"),
+            ("/images/exhibits/e1/c.jpg", p + "exhibits/" + "e1" + "/" + "c.jpg", b"image c"),
+            ("/images/previews/p.jpg", p + "previews/" + "p.jpg", b"image p"),
+            ("/images/previews/p1/d.jpg", p + "previews/" + "p1" + "/" + "d.jpg", b"image d"),
+            ("/icon/272-cross.png", "static/img/global/" + "272-cross.png", None),
+            ("/bad/x.xml", d + "works/" + "x.xml", b"<bad id='x'/>"),
+        ]
+
+    def test_working_addresses_answer_as_before(self):
+        for url, old_path, content in self.working_addresses():
+            with self.subTest(url=url):
+                old = self.old_answer(url, old_path)
+                response = self.client.get(url)
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual({name: response.headers.get(name) for name in HEADERS}, old)
+                self.assertIsNotNone(old["ETag"])
+                if content is not None:
+                    self.assertEqual(response.get_data(), content)
+                response.close()
+
+    def test_a_browsers_cached_copy_stays_valid(self):
+        for url, old_path, _ in self.working_addresses():
+            with self.subTest(url=url):
+                etag = self.old_answer(url, old_path)["ETag"]
+                response = self.client.get(url, headers={"If-None-Match": etag})
+                self.assertEqual(response.status_code, 304)
+                response.close()
+
+    def test_the_old_code_let_a_url_part_climb_out(self):
+        # Shows what the new routes prevent: the old text join reached a file outside the image folder.
+        old_path = config.local_image_path + "/" + ".." + "/" + ".." + "/" + "topsecret.txt"
+        with app.test_request_context("/"):
+            response = run.send_file(old_path)
+            response.direct_passthrough = False
+            self.assertEqual(response.get_data(), SECRET)
+            response.close()
+
+    def test_url_parts_cannot_climb_out_of_their_folder(self):
+        secret_path = os.path.join(self.tmp, "topsecret.txt")
+        cases = [
+            (run.get_image, ".."), (run.get_image, "."), (run.get_image, secret_path),
+            (run.get_image_files, "..", "..", "topsecret.txt"),
+            (run.get_image_files, "sub", "..", "../topsecret.txt"),
+            (run.get_image_files, "/" + self.tmp.strip("/"), "x", "topsecret.txt"),
+            (run.get_exhibit_image, "..", "not-in-exhibits.txt"),
+            (run.get_exhibit_image, "..", ".."),
+            (functools.partial(run.get_seadragon_image, image=".."),),
+            (run.get_preview_image, "..", "not-in-exhibits.txt"),
+            (run.get_preview_image, "..", "../../topsecret.txt"),
+            (run.get_icon, ".."), (run.get_icon, "../../run.py"), (run.get_icon, "../../__init__.py"),
+            (run.get_bad_file, ".."), (run.get_bad_file, "../not-in-works.txt"), (run.get_bad_file, secret_path),
+        ]
+        for function, *args in cases:
+            with self.subTest(view=getattr(function, "__name__", repr(function)), args=args):
+                response = self.view("/", function, *args)
+                self.assertEqual(response.status_code, 404)
+                self.assertEqual(response.get_data(), b"Not Found")
+                self.assertNotIn(SECRET, response.get_data())
+
+    def test_dot_dot_addresses_do_not_serve_outside_files(self):
+        # The test client may or may not remove '..' from the URL, so only the content is checked here; the
+        # 404 of the views themselves is checked above.
+        for url in ["/images/../../topsecret.txt", "/images/sub/../../../topsecret.txt",
+                    "/images/exhibits/../not-in-exhibits.txt", "/images/previews/../not-in-exhibits.txt",
+                    "/images/%2e%2e/%2e%2e/topsecret.txt", "/bad/../not-in-works.txt", "/bad/%2e%2e",
+                    "/icon/%2e%2e", "/api/exhibit-html/%2e%2e"]:
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                self.assertNotIn(SECRET, response.get_data())
+                response.close()
+
+    def test_an_empty_folder_setting_gives_404(self):
+        config.local_image_path = ""
+        config.local_data_path = ""
+        for url in ["/images/__init__.py", "/images/api.py", "/images/config.py",
+                    "/images/previews/__init__.py", "/bad/__init__.py", "/api/exhibit-html/e1"]:
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                self.assertEqual(response.status_code, 404)
+                self.assertEqual(response.get_data(), b"Not Found")
+        response = self.view("/", run.get_image, "__init__.py")
+        self.assertEqual(response.status_code, 404)
+
+    def test_an_empty_data_path_does_not_read_from_the_working_folder(self):
+        config.local_data_path = ""
+        cwd = os.getcwd()
+        os.chdir(os.path.join(self.tmp, "root", "data"))
+        try:
+            response = self.client.get("/api/exhibit-html/e1")
+        finally:
+            os.chdir(cwd)
+        self.assertEqual(response.status_code, 404)
+
+    def test_missing_files_folders_and_long_names_give_404(self):
+        long_name = "x" * 300 + ".jpg"
+        for url in ["/images/missing.jpg", "/images/sub", "/images/sub/1/missing.png", "/images/sub/1/2",
+                    "/images/exhibits/e1/missing.jpg", "/images/previews/p1",
+                    "/images/previews/missing.jpg", "/images/" + long_name, "/images/sub/1/" + long_name,
+                    "/icon/missing.png", "/icon/" + long_name, "/bad/missing.xml", "/bad/" + long_name,
+                    "/api/exhibit-html/missing", "/api/exhibit-html/e2", "/api/exhibit-html/" + "x" * 300]:
+            with self.subTest(url=url[:60]):
+                response = self.client.get(url)
+                self.assertEqual(response.status_code, 404)
+                self.assertEqual(response.get_data(), b"Not Found")
+
+    def test_a_null_byte_gives_404(self):
+        for function, *args in [(run.get_image, "a\x00.jpg"), (run.get_bad_file, "x\x00.xml"),
+                                (api_module.get_exhibit_html, "e\x001")]:
+            with self.subTest(view=function.__name__):
+                self.assertEqual(self.view("/", function, *args).status_code, 404)
+
+    def test_exhibit_html_answers_as_before(self):
+        response = self.client.get("/api/exhibit-html/e1")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["Content-Type"], "text/html; charset=utf-8")
+        self.assertEqual(response.get_data(), FILES["root/data/exhibits/e1/e1.exhibit.html"])
+
+    def test_exhibit_html_cannot_climb_out(self):
+        with open(os.path.join(self.tmp, "root", "data", "...exhibit.html"), "wb") as f:
+            f.write(SECRET)
+        for exhibit_id in ["..", ".", "/" + self.tmp.strip("/")]:
+            with self.subTest(exhibit_id=exhibit_id):
+                response = self.view("/", api_module.get_exhibit_html, exhibit_id)
+                self.assertEqual(response.status_code, 404)
+                self.assertNotIn(SECRET, response.get_data())
 
 
 class DebugSettingHttpTests(unittest.TestCase):
