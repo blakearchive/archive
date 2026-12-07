@@ -232,6 +232,47 @@ describe('HighlightPipe', () => {
       });
     });
 
+    it('keeps the marking up to twenty times the text plus 2,000 characters, and drops it just above', () => {
+      // A word marked again and again: every pass adds 33 characters to each place it is found.
+      const repeat = (word: string, times: number) => Array.from({ length: times }, () => word).join(' ');
+      const check = (piece: string, phrase: string, kept: boolean, alt?: any[]) => {
+        const before = highlightBefore(piece, phrase, alt, false);
+        const limit = 20 * piece.length + 2000;
+        expect([phrase.slice(0, 40), before.length <= limit]).toEqual([phrase.slice(0, 40), kept]);
+        expect(hl(piece, phrase, alt) === (kept ? before : piece)).toBe(true);
+      };
+      const tygers = repeat('tyger', 1000) + ' ';                 // 6,000 characters, limit 122,000
+      check(tygers, repeat('tyger', 3), true);                    // 105,000 characters: 17.5 times the text
+      check(tygers, repeat('tyger', 4), false);                   // 138,000 characters: 23 times the text
+      check('tyger', repeat('tyger', 63), true);                  // 2,084 characters, limit 2,100
+      check('tyger', repeat('tyger', 64), false);                 // 2,117 characters
+
+      // One quoted character that makes up the whole text passes the limit in a single step.
+      check(repeat('a', 100).replace(/ /g, ''), '"a"', true);     // 3,400 characters, limit 4,000
+      check(repeat('a', 200).replace(/ /g, ''), '"a"', false);    // 6,800 characters, limit 6,000
+
+      // A run for an alternative spelling that passes the limit ends the marking: the phrase itself
+      // is not run again on the text as it was, although alone it would stay below the limit.
+      const alt = [{ reg: 'tiger', orig: 'tyger' }];
+      const phrase = 'tiger night span span span';
+      const alone = highlightBefore(text2000, phrase, undefined, false);
+      expect(alone).not.toBe(text2000);
+      expect(alone.length).toBeLessThan(20 * text2000.length + 2000);
+      check(text2000, phrase, false, alt);
+
+      // A search with possessives on a transcription: every "'s" is a word "s", which also marks the
+      // "span" of the markup put in before it. Two are marked as before; with three or four the marking
+      // passes the limit on this text (on one with fewer words in "s", only with four), and it is shown as it is.
+      const lines = ["Albion's Angel stood beside the Stone of night, and saw", 'The terror like a comet, or more like the planet red',
+        "Then Los's hammer fell, and Urizen's nets were torn;", "Enitharmon's loom sang soft among the stars of night"];
+      let transcription = '';
+      for (let i = 0; transcription.length < 5000; i++) transcription += '<span class="tei-line">' + lines[i % lines.length] + '</span><br>';
+      check(transcription, "Albion's Los's", true);
+      expect(highlightBefore(transcription, "Albion's Los's", undefined, false).length).toBeGreaterThan(5 * transcription.length + 2000);
+      check(transcription, "Albion's Los's Urizen's", false);
+      check(transcription, "Albion's Los's Urizen's Enitharmon's", false);
+    });
+
     it('matches a phrase\'s pattern characters as themselves', () => {
       expect(hl('Tyger (1794) [plate 42] cost $5.00? a{2,1} x*y a|b c^d \\e', '"(1794)"'))
         .toBe('Tyger <span class="highlighted">(1794)</span> [plate 42] cost $5.00? a{2,1} x*y a|b c^d \\e');

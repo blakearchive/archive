@@ -50,6 +50,12 @@ export class HighlightPipe implements PipeTransform {
     // text: a link with a dozen of them made a text of hundreds of megabytes
     // and froze the tab. Marking a real phrase stays far below this limit; a
     // phrase that passes it marks nothing, and the text is shown as it is.
+    // What passes it in practice: three or four such words after a marked
+    // word (a search with three or four possessives, each "'s" being a word
+    // "s"), or one quoted character that makes up most of the text. The limit
+    // bounds the size of the text, not the number of words: the longest
+    // phrase an address can carry takes under a tenth of a second on the
+    // Archive's longest transcription (42,000 characters).
     const limit = 20 * original.length + 2000;
     let result: string | null = original;
 

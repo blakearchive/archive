@@ -62,9 +62,11 @@ module.exports = (env, argv) => {
                     // last part (the one with "url", "http" and "https") returns at its first
                     // line. So nothing is bundled in their place. This holds for fabric's own file
                     // only: another module that asks for one of these names does not silently get
-                    // an empty module. It stops the build, as long as node_modules holds only what
-                    // package-lock.json lists (a package named "url" left over from an older
-                    // install would be bundled instead).
+                    // an empty module. For "url", "http", "https" and "fs" the build then stops, as
+                    // long as node_modules holds only what package-lock.json lists (a package named
+                    // "url" left over from an older install would be bundled instead). "canvas",
+                    // "jsdom" and "xmldom" are fabric's optional packages: where npm has installed
+                    // one of them (xmldom usually is), such a request would bundle that package.
                     test: /[\\/]node_modules[\\/]fabric[\\/]dist[\\/]fabric\.js$/,
                     resolve: {
                         alias: {
