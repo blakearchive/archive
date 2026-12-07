@@ -7,6 +7,7 @@ import { Subject, of } from 'rxjs';
 import { catchError, takeUntil } from 'rxjs/operators';
 import { ApplicationState, ApplicationStateService } from '../services/application-state.service';
 import { BlakeDataService } from '../services/blake-data.service';
+import { apiId } from '../services/api-id';
 import { SafeHtmlPipe } from '../pipes/safe-html.pipe';
 import { AutoHeightDirective } from '../directives/auto-height.directive';
 import { LeftOnBroadcastDirective } from '../directives/left-on-broadcast.directive';
@@ -472,7 +473,8 @@ export class ExhibitComponent implements OnInit, OnDestroy {
         }
       });
 
-    this.http.get('/api/exhibit-html/' + exhibitId, { responseType: 'text' })
+    // The id comes from the address: one path segment (see api-id.ts).
+    this.http.get('/api/exhibit-html/' + apiId(exhibitId), { responseType: 'text' })
       .pipe(
         catchError(() => of(null)),
         takeUntil(this.load$)
