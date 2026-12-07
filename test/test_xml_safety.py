@@ -123,11 +123,15 @@ class ExternalEntityTests(TemporaryFolderTestCase):
                     xml_safety.parse_editors_xml(path)
                 if isinstance(caught.exception, xml_safety.UnexpandedEntityError):
                     self.assertIn(path, str(caught.exception))
+                else:
+                    # libxml2 2.9's own refusal: "Entity 'inner' not defined". Any other syntax error is a fault.
+                    self.assertIn("inner", str(caught.exception))
                 self.assertNotIn(SECRET, str(caught.exception))
                 try:
                     tree = etree.parse(path, xml_safety.safe_parser())
                 except etree.XMLSyntaxError as error:
                     self.assertIn(name, self.OLD_LIBXML2_REFUSES_ITSELF)
+                    self.assertIn("inner", str(error))
                     self.assertNotIn(SECRET, str(error))
                 else:
                     self.assertNotIn(SECRET, etree.tostring(tree, encoding="unicode"))

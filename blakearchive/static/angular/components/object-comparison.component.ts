@@ -196,8 +196,8 @@ export class ObjectComparisonComponent implements OnInit, DoCheck, AfterViewInit
  */
 export function makeSortable(element: HTMLElement, items: () => any[], zone: NgZone): any {
   // The library the AngularJS site used for ng-sortable (static/js/Sortable/),
-  // loaded as it is ("!!": without the build's Babel step, whose output of
-  // this file calls itself without end).
+  // loaded as it is: "!!" keeps the build's loaders away from this file (an
+  // earlier Babel step turned it into code that called itself without end).
   const Sortable = require('!!../../js/Sortable/Sortable.js');
   let nextSibling: Node | null = null;
 

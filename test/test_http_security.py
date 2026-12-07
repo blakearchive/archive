@@ -483,6 +483,10 @@ class JsonFormatTests(AppTestCase):
                 return [Row()]
 
         app.config["BLAKE_DATA_SERVICE"] = OneRowService
+        # Debugging off whatever this machine's config.py says: with it on, Flask 2.1 indents by itself and the
+        # test would pass without the setting it is about.
+        self.addCleanup(app.config.__setitem__, "DEBUG", app.config["DEBUG"])
+        app.config["DEBUG"] = False
         response = self.client.get("/api/object/")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.mimetype, "application/json")
@@ -490,7 +494,10 @@ class JsonFormatTests(AppTestCase):
         self.assertEqual(json.loads(data), {"results": [value]})
         self.assertTrue(
             data.startswith(b'{\n  "results": [\n    {\n      "a": [\n        1,'),
-            "the JSON is no longer indented; on Flask 2.3 and later run.py must set app.json.compact = False")
+            "the JSON is no longer indented; Flask 2.3 and later ignore JSONIFY_PRETTYPRINT_REGULAR, so there "
+            "run.py must set app.json.compact = False")
+        # Flask 2.2 and later end a line with "," where Flask 2.1 wrote ", ", so the exact bytes are compared
+        # on Flask 2.1 only.
         if tuple(int(n) for n in importlib_metadata.version("flask").split(".")[:2]) < (2, 2):
             # Flask 2.1 with debugging on: indent 2, keys sorted, ", " and ": " as separators, a final newline.
             self.assertEqual(data, (json.dumps({"results": [value]}, indent=2, separators=(", ", ": "),

@@ -9,7 +9,7 @@ from blakearchive import app, models, services, config
 app.config["DEBUG"] = bool(getattr(config, "debug", False))
 # Debugging used to be on on the servers, and with it Flask 2.1's jsonify indents its JSON. This keeps the API's
 # answers byte for byte as they were. Flask 2.3 and later ignore this setting: there app.json.compact = False
-# asks for indented JSON.
+# asks for indented JSON, which differs from Flask 2.1's in one way: no blank between a comma and the line break.
 app.config["JSONIFY_PRETTYPRINT_REGULAR"] = True
 app.config["SECRET_KEY"] = config.app_secret_key
 app.config["SQLALCHEMY_DATABASE_URI"] = config.db_connection_string
