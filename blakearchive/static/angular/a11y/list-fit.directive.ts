@@ -13,7 +13,8 @@ interface Plan {
  * D23: a drop-down list that opens UPWARD from its button (Reading Mode's "Compare with": ul.dropdown-menu with
  * bottom:100%) scrolls inside itself when it is taller than the room between its button and the banner fixed to
  * the top of the window (including a part of the banner that hangs below it over the list, such as the 100/300
- * DPI switch; not a tooltip passing over it, nor a part at opacity 0). Before, its top entries lay above the top
+ * DPI switch, down to where it is drawn; not a tooltip passing over it, nor a part at opacity 0). Before, its top
+ * entries lay above the top
  * of the page or under the banner, where nobody could see or click them and keyboard focus went out of sight.
  * D24: where the open list would run past the window's right edge (songsie.b's at 991 to 1024 pixels: entries cut
  * off, the page scrolling sideways, a scrolling list's scrollbar outside the window), it is drawn that much further
@@ -354,7 +355,8 @@ export class ListFitDirective implements OnInit, OnDestroy {
  * The bottom edge of the banner fixed to the top of the window above the list (between left and right), 0 when it
  * is not shown or not fixed. Parts of the banner drawn below its own box count too where they are over the list:
  * the 100/300 DPI switch hangs under the banner's right end (measured at 1024 pixels: 21 pixels, over the list's
- * first entry), and the banner is drawn over the list.
+ * first entry), and the banner is drawn over the list. A part counts down to where it is drawn (drawnBottom), not
+ * down to the end of a box that draws nothing there.
  */
 function bannerBottom(banner: Element | null, parts: Element[], left: number, right: number): number {
   if (!banner) {
@@ -367,11 +369,90 @@ function bannerBottom(banner: Element | null, parts: Element[], left: number, ri
   let bottom = box.bottom;
   for (const part of parts) {
     const r = part.getBoundingClientRect();
-    if (r.bottom > bottom && r.width > 0 && r.height > 0 && r.left < right && r.right > left && drawn(part, banner)) {
-      bottom = r.bottom;
+    if (r.width > 0 && r.height > 0 && r.left < right && r.right > left) {
+      bottom = Math.max(bottom, drawnBottom(part, banner, r, left, right));
     }
   }
   return Math.max(0, bottom);
+}
+
+/**
+ * How far down a part of the banner is drawn over the list (between left and right): -Infinity when it draws nothing
+ * there. Its box counts when it draws something itself (a background, a border, a shadow, an image, or content of
+ * ::before/::after, such as an icon); otherwise only its own text counts, down to where the text is drawn. The labels
+ * of the 100/300 DPI switch are such boxes: inline-block, 21 pixels high, set 7 pixels lower than their button by its
+ * padding, so that they end 7 pixels below the switch as it is drawn (measured at 1,400 pixels: the switch 52 to 73,
+ * the labels' boxes 59 to 80, their text 54 to 70). Counted to the end of the box, they cut a list that nothing
+ * covers. A part that is hidden (visibility) or transparent (opacity 0, on it or on one of its parents in the banner)
+ * draws nothing.
+ */
+function drawnBottom(part: Element, banner: Element, box: DOMRect, left: number, right: number): number {
+  const cs = getComputedStyle(part);
+  if (cs.visibility === 'hidden') {
+    return -Infinity;
+  }
+  for (let e: Element | null = part; e && e !== banner; e = e.parentElement) {
+    if (parseFloat((e === part ? cs : getComputedStyle(e)).opacity) === 0) {
+      return -Infinity;
+    }
+  }
+  let bottom = -Infinity;
+  if (paintsItself(part, cs)) {
+    bottom = box.bottom;
+  } else if (!cs.color || !invisibleColor(cs.color)) {
+    for (const node of Array.from(part.childNodes)) {
+      if (node.nodeType !== 3 || !(node.textContent || '').trim()) {
+        continue;
+      }
+      for (const r of listFitBrowser.textRects(node as Text)) {
+        if (r.height > 0 && r.left < right && r.right > left) {
+          bottom = Math.max(bottom, r.bottom);
+        }
+      }
+    }
+  }
+  return bottom;
+}
+
+/** Elements that draw their content themselves, whatever their style. */
+const REPLACED = /^(img|svg|canvas|video|iframe|embed|object|input|select|textarea)$/i;
+
+/** Whether an element draws something over its own box (not counting its text). */
+function paintsItself(part: Element, cs: CSSStyleDeclaration): boolean {
+  if (REPLACED.test(part.localName || part.tagName)) {
+    return true;
+  }
+  if (!invisibleColor(cs.backgroundColor) || (cs.backgroundImage && cs.backgroundImage !== 'none')) {
+    return true;
+  }
+  if (cs.boxShadow && cs.boxShadow !== 'none') {
+    return true;
+  }
+  for (const side of ['Top', 'Right', 'Bottom', 'Left']) {
+    const style = cs.getPropertyValue('border-' + side.toLowerCase() + '-style');
+    const width = parseFloat(cs.getPropertyValue('border-' + side.toLowerCase() + '-width')) || 0;
+    if (width > 0 && style && style !== 'none' && style !== 'hidden'
+      && !invisibleColor(cs.getPropertyValue('border-' + side.toLowerCase() + '-color'))) {
+      return true;
+    }
+  }
+  for (const pseudo of ['::before', '::after']) {
+    const content = getComputedStyle(part, pseudo).content;
+    if (content && content !== 'none' && content !== 'normal') {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** A colour that draws nothing: none given, transparent, or with an alpha of 0. */
+function invisibleColor(c: string): boolean {
+  if (!c || c === 'transparent') {
+    return true;
+  }
+  const m = /^rgba?\((.*)\)$/.exec(c.trim());
+  const parts = m ? m[1].split(/[\s,/]+/).filter(Boolean) : [];
+  return parts.length === 4 && parseFloat(parts[3]) === 0;
 }
 
 /**
@@ -381,19 +462,6 @@ function bannerBottom(banner: Element | null, parts: Element[], left: number, ri
  * as banner, it cut a list that fits (a change a mouse user sees) and made the page scroll too far (R5).
  */
 const PASSING = '.tooltip, .popover';
-
-/** Not hidden (visibility) and not transparent (opacity 0, on the part or on one of its parents in the banner). */
-function drawn(part: Element, banner: Element): boolean {
-  if (getComputedStyle(part).visibility === 'hidden') {
-    return false;
-  }
-  for (let e: Element | null = part; e && e !== banner; e = e.parentElement) {
-    if (parseFloat(getComputedStyle(e).opacity) === 0) {
-      return false;
-    }
-  }
-  return true;
-}
 
 /** The banner, when it is fixed to the top of the window (below 768 pixels it is not). */
 function fixedBanner(selector: string): Element | null {
@@ -421,5 +489,11 @@ const PASSES = 4;
 export const listFitBrowser = {
   scrollerIsTabStop: () => scrollerIsTabStop(),
   /** The width of the window without the page's own vertical scrollbar (document.documentElement.clientWidth). */
-  viewportWidth: () => document.documentElement.clientWidth || window.innerWidth
+  viewportWidth: () => document.documentElement.clientWidth || window.innerWidth,
+  /** Where a text is drawn: one box per line (empty where the browser gives none). */
+  textRects: (node: Text): DOMRect[] => {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    return typeof range.getClientRects === 'function' ? Array.from(range.getClientRects()) : [];
+  }
 };

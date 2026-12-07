@@ -126,7 +126,7 @@ describe('listRingCut (D24, the focus ring at the window\'s edge)', () => {
   standalone: true,
   imports: [ListFitDirective, NgFor],
   template: `
-    <nav class="navbar-fixed-top" style="position:fixed;top:0"><span class="hang"></span><div class="tooltip bottom fade"><div class="tooltip-inner">Reading Mode</div></div></nav>
+    <nav class="navbar-fixed-top" style="position:fixed;top:0"><span class="wrap"><span class="hang" style="background-color:#eee"></span></span><span class="label">100 DPI</span><div class="tooltip bottom fade"><div class="tooltip-inner">Reading Mode</div></div></nav>
     <span class="dropdown" [class.open]="open"><button dropdown-toggle>Compare with</button>
       <ul class="dropdown-menu" style="border-radius:0px;top:inherit;bottom:100%;margin:2px 0 2px" [a11yListFit]="true">
         <li *ngFor="let c of copies"><a tabindex="0">{{ c }}</a></li>
@@ -145,6 +145,8 @@ describe('ListFitDirective (D23, D24)', () => {
   type Part = { left: number; right: number; bottom: number };
   let page: {
     scrollY: number; listBottomAtTop: number; banner: number; innerHeight: number; hang: Part | null; tip: Part | null; hidden?: boolean;
+    // A label of the banner that draws only its text (as the DPI switch's labels): its box, and where its text is drawn.
+    label?: Part | null; labelText?: Part | null;
     // D24: where the list's left border lies by itself; how much wider the browser makes it once it scrolls (Chrome
     // widens a box sized by its content by its scrollbar); the window's width; the page's vertical scrollbar
     // (always, never, or only while the page also scrolls sideways: a page a few pixels shorter than the window).
@@ -228,11 +230,16 @@ describe('ListFitDirective (D23, D24)', () => {
       // A part of the banner drawn below it (as the 100/300 DPI switch is), and a tooltip of the banner hanging
       // below it (as the R button's does, measured 45 to 181 at 991 pixels).
       const h = this.classList.contains('hang') ? page.hang
+        : this.classList.contains('label') ? page.label ?? null
         : this.classList.contains('tooltip') || this.classList.contains('tooltip-inner') ? page.tip : null;
       if (h) {
         return { top: page.banner, bottom: h.bottom, height: h.bottom - page.banner, left: h.left, right: h.right, width: h.right - h.left, x: h.left, y: page.banner, toJSON: () => ({}) } as DOMRect;
       }
       return this.tagName === 'LI' ? rect(0, ENTRY) : rect(0, 0);
+    });
+    jest.spyOn(listFitBrowser, 'textRects').mockImplementation(node => {
+      const t = node.parentElement?.classList.contains('label') ? page.labelText : null;
+      return t ? [{ top: t.bottom - 16, bottom: t.bottom, height: 16, left: t.left, right: t.right, width: t.right - t.left, x: t.left, y: t.bottom - 16, toJSON: () => ({}) } as DOMRect] : [];
     });
     list.style.padding = '5px 0';
     list.style.border = '1px solid #ccc';
@@ -415,6 +422,39 @@ describe('ListFitDirective (D23, D24)', () => {
     page.listBottomAtTop = 330; // room 278 under the banner, 257 under the part; list 272
     await open('pointer');
     expect(list.style.maxHeight).toBe('257px');
+  });
+
+  it('counts a part of the banner down to where it is drawn: a label that draws only its text, to its text (the DPI switch)', async () => {
+    const { fixture, list, open } = build();
+    const label = fixture.nativeElement.querySelector('.label') as HTMLElement;
+    page.listBottomAtTop = 330; // room 278 under the banner, list 272
+    page.hang = { left: 100, right: 300, bottom: 56 }; // the switch's button, drawn to 56: room 274, the list fits
+    page.label = { left: 110, right: 160, bottom: 63 }; // its label's box ends 7 px lower (room 267), drawing nothing there
+    page.labelText = { left: 112, right: 158, bottom: 54 }; // its text is drawn inside the button
+    const before = list.outerHTML;
+    await open('pointer');
+    expect(list.outerHTML).toBe(before);
+    frame();
+    expect(list.outerHTML).toBe(before);
+    // Its text drawn lower than the button counts, down to where it is drawn.
+    page.labelText = { left: 112, right: 158, bottom: 62 };
+    frame();
+    expect(list.style.maxHeight).toBe('268px');
+    await open('pointer', false);
+    page.labelText = { left: 112, right: 158, bottom: 54 };
+    // A label that draws its box itself (a background, a border) counts to the end of its box.
+    label.style.backgroundColor = '#fff';
+    await open('pointer');
+    expect(list.style.maxHeight).toBe('267px');
+    await open('pointer', false);
+    label.style.backgroundColor = 'rgba(0, 0, 0, 0)';
+    await open('pointer');
+    expect(list.outerHTML).toBe(before);
+    await open('pointer', false);
+    label.style.backgroundColor = '';
+    label.style.borderBottom = '1px solid #ccc';
+    await open('pointer');
+    expect(list.style.maxHeight).toBe('267px');
   });
 
   it('a tooltip of the banner hanging over a list that fits changes nothing (R1), nor does a part at opacity 0', async () => {
