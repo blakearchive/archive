@@ -15,9 +15,32 @@ def invalid_search_request(error):
     return "Bad Request", 400
 
 
+# A search request from the browser application is a few hundred bytes.
+MAX_SEARCH_REQUEST_BYTES = 64 * 1024
+
+
+def get_search_request():
+    """
+    Return the JSON object of a search request.
+
+    The body's size is checked before it is read: Werkzeug 2.1 reads all of it into memory for get_json and does
+    not apply MAX_CONTENT_LENGTH there. Without a Content-Length (a chunked body) the size is not known: 411.
+    Above MAX_SEARCH_REQUEST_BYTES: 413. A body that is not a JSON object (a list, a number, null, or not JSON
+    at all) cannot be a search: 400.
+    """
+    if request.content_length is None:
+        abort(411)
+    if request.content_length > MAX_SEARCH_REQUEST_BYTES:
+        abort(413)
+    request_config = request.get_json()
+    if not isinstance(request_config, dict):
+        abort(400)
+    return request_config
+
+
 @api.route('/query_objects', methods=["POST"])
 def query_objects():
-    request_config = request.get_json()
+    request_config = get_search_request()
     blake_data_service = current_app.config["BLAKE_DATA_SERVICE"]
     results = blake_data_service.query_objects(request_config)
     return json.dumps(results)
@@ -25,7 +48,7 @@ def query_objects():
 
 @api.route('/query_copies', methods=["POST"])
 def query_copies():
-    request_config = request.get_json()
+    request_config = get_search_request()
     blake_data_service = current_app.config["BLAKE_DATA_SERVICE"]
     results = blake_data_service.query_copies(request_config)
     return json.dumps(results)
@@ -33,7 +56,7 @@ def query_copies():
 
 @api.route('/query_works', methods=["POST"])
 def query_works():
-    request_config = request.get_json()
+    request_config = get_search_request()
     blake_data_service = current_app.config["BLAKE_DATA_SERVICE"]
     results = blake_data_service.query_works(request_config)
     return json.dumps(results)
