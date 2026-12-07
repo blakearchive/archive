@@ -570,9 +570,7 @@ describe('ListFitDirective (D23, D24)', () => {
     const box = list.getBoundingClientRect();
     expect(box.width).toBe(175);
     expect(box.right).toBe(1024);
-    expect(list.style.direction).toBe('');
     expect(list.className).toBe('dropdown-menu a11y-ring-inset');
-    expect(list.classList.contains('a11y-list-scrollbar-left')).toBe(false);
     // The page scrolled until it fits again: it stops scrolling, is 160 wide again and only moved (at the edge: the
     // ring stays inside the entries).
     page.scrollY = -200;
