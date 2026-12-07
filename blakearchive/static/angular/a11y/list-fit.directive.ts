@@ -20,11 +20,13 @@ import { ListFitMeasure, listFitHeight, listFitWidth, listRoomScroll } from './l
  *   a11y-ring-inset (the focus ring is drawn inside the entries, as the scrolling box would clip the outer one),
  *   in Firefox tabindex="-1" (Firefox makes any box that scrolls a Tab stop of its own, also one with links in it;
  *   in Firefox such a box takes focus from a click anyway, so nothing changes for the mouse there), and, where a
- *   scrollbar that is always shown would cut off text, a width that much wider. The bottom edge, border, shadow,
- *   gap to the button and the entries are left as they are; it opens showing its first entries.
+ *   scrollbar that is always shown would cut off text, a width that much wider; where the list reaches past the
+ *   window's right edge (its scrollbar would lie outside the window), class a11y-list-scrollbar-left (the
+ *   scrollbar is drawn on its left side). The bottom edge, border, shadow, gap to the button and the entries are
+ *   left as they are; it opens showing its first entries.
  * - After a keyboard opening only (D18: not after a real mouse, touch or pen press), when there is less room than
  *   four entries, the page is first scrolled up just far enough to make it, as far as the button stays in the window.
- * - When the list closes or fits again, the style attribute is given back exactly as it was, the class and the
+ * - When the list closes or fits again, the style attribute is given back exactly as it was, the classes and the
  *   tabindex are taken away; when it closes the frame watch stops (only the watch of the parent's class stays,
  *   which is how an opening is seen).
  * No key handling: with focus on an entry the browser's own keys scroll the list.
@@ -48,6 +50,7 @@ export class ListFitDirective implements OnInit, OnDestroy {
   private savedStyle: string | null = null;
   private addedClass = false;
   private addedTabindex = false;
+  private addedScrollbarLeft = false;
 
   constructor(private element: ElementRef<HTMLElement>, private zone: NgZone) {}
 
@@ -165,6 +168,10 @@ export class ListFitDirective implements OnInit, OnDestroy {
       list.removeAttribute('tabindex');
       this.addedTabindex = false;
     }
+    if (this.addedScrollbarLeft) {
+      list.classList.remove(SCROLLBAR_LEFT);
+      this.addedScrollbarLeft = false;
+    }
   }
 
   private measure(): ListFitMeasure & { width: number } {
@@ -241,6 +248,14 @@ export class ListFitDirective implements OnInit, OnDestroy {
         list.style.maxHeight = wider + 'px';
       }
     }
+    // A list that reaches past the window's right edge (songsie.b at 991 to 1024 pixels wide, as before D23) would
+    // have its scrollbar, classic or overlay, outside the window, where it cannot be used: it goes to the list's left
+    // side then (css/a11y.css section 8). The box does not move or change size.
+    const box = list.getBoundingClientRect();
+    if (box.left >= 0 && box.right - (parseFloat(cs.borderRightWidth) || 0) > listFitBrowser.viewportWidth() + 0.5) {
+      list.classList.add(SCROLLBAR_LEFT);
+      this.addedScrollbarLeft = true;
+    }
     list.scrollTop = scrollTop;
   }
 
@@ -311,5 +326,12 @@ export function scrollerIsTabStop(userAgent = typeof navigator !== 'undefined' ?
   return /\bGecko\/\d/.test(userAgent);
 }
 
+/** The class that puts the list's scrollbar on its left side (css/a11y.css section 8). */
+const SCROLLBAR_LEFT = 'a11y-list-scrollbar-left';
+
 /** What the directive asks of the browser (replaceable in unit tests). */
-export const listFitBrowser = { scrollerIsTabStop: () => scrollerIsTabStop() };
+export const listFitBrowser = {
+  scrollerIsTabStop: () => scrollerIsTabStop(),
+  /** The width of the window without the page's own scrollbar. */
+  viewportWidth: () => document.documentElement.clientWidth || window.innerWidth
+};

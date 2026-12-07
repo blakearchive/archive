@@ -329,6 +329,38 @@ describe('ListFitDirective (D23)', () => {
     expect(list.style.maxHeight).toBe('116px');
   });
 
+  it('puts the scrollbar on the left side of a scrolling list that reaches past the window, only then (R2)', async () => {
+    const { list, open, written } = build();
+    const width = jest.spyOn(listFitBrowser, 'viewportWidth').mockReturnValue(1400);
+    page.listBottomAtTop = 200;
+    await open('pointer');
+    expect(list.classList.contains('a11y-list-scrollbar-left')).toBe(false);
+    await open('pointer', false);
+    // The window ends at 150; the list runs from 0 to 160 (its right border from 159).
+    width.mockReturnValue(150);
+    await open('pointer');
+    expect(list.style.maxHeight).toBe('148px');
+    expect(list.classList.contains('a11y-list-scrollbar-left')).toBe(true);
+    expect(list.style.width).toBe('');
+    // The window made wider while it is open: the scrollbar goes back to the right.
+    width.mockReturnValue(1400);
+    page.scrollY = 1;
+    frame();
+    expect(list.classList.contains('a11y-list-scrollbar-left')).toBe(false);
+    width.mockReturnValue(150);
+    page.scrollY = 0;
+    frame();
+    expect(list.classList.contains('a11y-list-scrollbar-left')).toBe(true);
+    await open('pointer', false);
+    expect(list.className).toBe('dropdown-menu');
+    expect(list.getAttribute('style')).toBe(written);
+    // A list that fits is left alone, also when it reaches past the window.
+    page.listBottomAtTop = 400;
+    const before = list.outerHTML;
+    await open('pointer');
+    expect(list.outerHTML).toBe(before);
+  });
+
   it('widens the list by an always-shown scrollbar that would cut the text off', async () => {
     const { list, open } = build();
     page.listBottomAtTop = 200;

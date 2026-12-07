@@ -336,3 +336,20 @@ nav.navbar.menu-closed ul.navbar-nav {
 #archive #object-detail-tray .panel-group .panel.panel-default > .panel-heading .panel-title:has(> a.new-window:hover) > a.accordion-toggle {
   text-decoration: underline !important;
 }
+
+/* ---------------------------------------------------------------------------
+ * 8. Decision D23: Reading Mode's "Compare with" list scrolls inside itself
+ *    when it is taller than the room above its button. Where the list also
+ *    reaches past the window's right edge (songsie.b at 991 to 1024 pixels,
+ *    as before D23), its scrollbar would lie outside the window and could not
+ *    be used: the class below, set only by ListFitDirective in exactly that
+ *    case and taken away with the rest, draws the scrollbar on the list's
+ *    left side instead (Chrome, Firefox). The entries keep their own
+ *    left-to-right text; the list keeps its place, width and look.
+ * ------------------------------------------------------------------------- */
+.a11y-list-scrollbar-left {
+  direction: rtl;
+}
+.a11y-list-scrollbar-left > * {
+  direction: ltr;
+}
