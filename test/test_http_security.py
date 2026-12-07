@@ -231,5 +231,33 @@ class RequestBodyLimitTests(AppTestCase):
                 self.assertEqual(StubDataService.calls, [(name, None)])
 
 
+class SearchResponseTypeTests(AppTestCase):
+    """BE-6: the three searches answer the same bytes as before, labelled application/json."""
+
+    def test_same_bytes_labelled_json_with_keys_in_the_given_order(self):
+        for path, name in zip(SEARCH_PATHS, ["query_objects", "query_copies", "query_works"]):
+            with self.subTest(path=path):
+                response = self.post_json(path, BROWSER_SEARCH)
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.mimetype, "application/json")
+                expected = getattr(StubDataService, name)(dict(BROWSER_SEARCH))
+                # What the old code sent: json.dumps of the result, unchanged.
+                self.assertEqual(response.get_data(), json.dumps(expected).encode("utf-8"))
+                self.assertTrue(response.get_data().startswith(b'{"title": [], "tag": '))
+
+    def test_non_ascii_results_are_sent_as_before(self):
+        result = {"z": "Thél", "a": ["日本"]}
+
+        class NonAsciiService(StubDataService):
+            @classmethod
+            def query_works(cls, cfg):
+                return result
+
+        app.config["BLAKE_DATA_SERVICE"] = NonAsciiService
+        response = self.post_json("/api/query_works", BROWSER_SEARCH)
+        self.assertEqual(response.mimetype, "application/json")
+        self.assertEqual(response.get_data(), json.dumps(result).encode("utf-8"))
+
+
 if __name__ == "__main__":
     unittest.main()

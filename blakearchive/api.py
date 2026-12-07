@@ -1,6 +1,6 @@
 import json
 
-from flask import Blueprint, request, current_app, jsonify, abort
+from flask import Blueprint, Response, request, current_app, jsonify, abort
 
 from blakearchive import config
 from blakearchive.solr_query import InvalidSearchRequest
@@ -38,12 +38,22 @@ def get_search_request():
     return request_config
 
 
+def search_response(results):
+    """
+    The search results as JSON, labelled application/json; a plain string would be labelled text/html.
+
+    json.dumps, not jsonify: jsonify sorts the keys, and the browser application may show the result groups in
+    the order given here.
+    """
+    return Response(json.dumps(results), mimetype="application/json")
+
+
 @api.route('/query_objects', methods=["POST"])
 def query_objects():
     request_config = get_search_request()
     blake_data_service = current_app.config["BLAKE_DATA_SERVICE"]
     results = blake_data_service.query_objects(request_config)
-    return json.dumps(results)
+    return search_response(results)
 
 
 @api.route('/query_copies', methods=["POST"])
@@ -51,7 +61,7 @@ def query_copies():
     request_config = get_search_request()
     blake_data_service = current_app.config["BLAKE_DATA_SERVICE"]
     results = blake_data_service.query_copies(request_config)
-    return json.dumps(results)
+    return search_response(results)
 
 
 @api.route('/query_works', methods=["POST"])
@@ -59,7 +69,7 @@ def query_works():
     request_config = get_search_request()
     blake_data_service = current_app.config["BLAKE_DATA_SERVICE"]
     results = blake_data_service.query_works(request_config)
-    return json.dumps(results)
+    return search_response(results)
 
 
 @api.route('/object/<desc_id>')
