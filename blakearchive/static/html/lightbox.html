@@ -23,7 +23,8 @@
   <link rel="stylesheet" href="/static/css/override.css">
   <link rel="stylesheet" href="/static/css/tei.css">
   <link rel="stylesheet" href="/static/css/a11y.css">
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/cropper/2.3.4/cropper.css">
+  <!-- The "integrity" value is the fingerprint of the exact file this page was written for: a browser refuses the file if what the outside server sends differs by a single character. It has to be replaced together with the version in the address. -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/cropper/2.3.4/cropper.css" integrity="sha512-prBz+3xCDxsqj9riT2/0OPS2lshmHXOD1nTAYmknk3JhrsG5TFmJ1Mn9nG3XCZ2g3LM/GB6GQbnYOkSJ3nxsvA==" crossorigin="anonymous" referrerpolicy="no-referrer">
 
   <base href="/">
   <link rel="icon" href="/static/img/favicon.ico" type="image/x-icon">
@@ -53,6 +54,7 @@
 
 </body>
 <!-- Cropper.js, for the cropper window (CropperComponent uses window.Cropper). It is loaded before the application so that it is there when the image to crop has loaded. -->
-<script src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/0.8.1/cropper.js"></script>
+<!-- It comes from an outside server, so it carries an "integrity" fingerprint (see the style sheet above): a changed file is refused and never runs. -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/0.8.1/cropper.js" integrity="sha512-8RQkVsBlgFSxQkghD08cRqRafcXj6704SVnAfVp9NEeEbQ2bgcB2PLq4PnSlcT5bVTEjK62RBhqQv9cTN2GzYg==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 <script src="/static/build/bundle.js"></script>
 </html>
