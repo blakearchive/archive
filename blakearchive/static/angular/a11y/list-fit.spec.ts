@@ -111,11 +111,19 @@ class HostComponent {
   copies = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'];
 }
 
-describe('ListFitDirective (D23)', () => {
+describe('ListFitDirective (D23, D24)', () => {
   const ENTRY = 26;
   const FRAME = 12; // padding 5 + 5, border 1 + 1
   type Part = { left: number; right: number; bottom: number };
-  let page: { scrollY: number; listBottomAtTop: number; banner: number; innerHeight: number; hang: Part | null; tip: Part | null; hidden?: boolean };
+  let page: {
+    scrollY: number; listBottomAtTop: number; banner: number; innerHeight: number; hang: Part | null; tip: Part | null; hidden?: boolean;
+    // D24: where the list's left border lies by itself; how much wider the browser makes it once it scrolls (Chrome
+    // widens a box sized by its content by its scrollbar); the window's width; the page's vertical scrollbar
+    // (always, never, or only while the page also scrolls sideways: a page a few pixels shorter than the window).
+    listLeft: number; listW: number; grow: number; win: number; vbar: 'always' | 'never' | 'withH'; bars: boolean;
+  };
+  /** The window's width without the page's vertical scrollbar, as a browser lays it out (from the state before). */
+  let viewport: () => number;
   // Animation frames, run by hand: frame() runs the callbacks asked for since the last frame.
   let frames: Map<number, FrameRequestCallback>;
   let frameIds = 0;
@@ -127,13 +135,15 @@ describe('ListFitDirective (D23)', () => {
 
   beforeEach(() => {
     resetInputModalityForTests();
-    page = { scrollY: 0, listBottomAtTop: 861, banner: 52, innerHeight: 900, hang: null, tip: null };
+    page = { scrollY: 0, listBottomAtTop: 861, banner: 52, innerHeight: 900, hang: null, tip: null, listLeft: 0, listW: 160, grow: 0, win: 1400, vbar: 'never', bars: false };
+    viewport = () => page.win;
     Object.defineProperty(window, 'scrollY', { configurable: true, get: () => page.scrollY });
     Object.defineProperty(window, 'innerHeight', { configurable: true, get: () => page.innerHeight });
     (window as any).scrollBy = jest.fn((o: ScrollToOptions) => { page.scrollY += o.top || 0; });
     frames = new Map();
     jest.spyOn(window, 'requestAnimationFrame').mockImplementation(cb => { frames.set(++frameIds, cb); return frameIds; });
     jest.spyOn(window, 'cancelAnimationFrame').mockImplementation(id => { frames.delete(id); });
+    jest.spyOn(listFitBrowser, 'viewportWidth').mockImplementation(() => viewport());
   });
 
   afterEach(() => {
@@ -155,11 +165,27 @@ describe('ListFitDirective (D23)', () => {
       return isNaN(max) ? natural() : Math.min(max, natural());
     };
     const bottom = () => page.listBottomAtTop - page.scrollY;
-    const rect = (top: number, h: number, w = 160) => ({ top, bottom: top + h, height: h, left: 0, right: w, width: w, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
+    const rect = (top: number, h: number, w = 160, left = 0) => ({ top, bottom: top + h, height: h, left, right: left + w, width: w, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
+    const listWidth = () => parseFloat(list.style.width) || page.listW + (list.style.overflowY === 'auto' ? page.grow : 0);
+    const listLeft = () => page.listLeft + (parseFloat(list.style.left) || 0);
+    // The page's scrollbars, laid out as a browser does: starting from the state they were in, a horizontal one while
+    // the list runs past the window, and with it a vertical one where the page needs it only then (vbar 'withH').
+    viewport = () => {
+      for (let i = 0; i < 3; i++) {
+        const inner = page.win - (page.bars ? 15 : 0);
+        const sideways = !page.hidden && listLeft() + listWidth() > inner + 0.01;
+        const bars = page.vbar === 'always' || (page.vbar === 'withH' && sideways);
+        if (bars === page.bars) {
+          break;
+        }
+        page.bars = bars;
+      }
+      return page.win - (page.bars ? 15 : 0);
+    };
     jest.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
       if (this === list) {
         // Not displayed (the bar is hidden below 768 pixels): a box of nothing at 0,0.
-        return page.hidden ? rect(0, 0, 0) : rect(bottom() - height(), height(), parseFloat(list.style.width) || 160);
+        return page.hidden ? rect(0, 0, 0) : rect(bottom() - height(), height(), listWidth(), listLeft());
       }
       if (this === nav) {
         return rect(0, page.banner, 1400);
@@ -390,48 +416,173 @@ describe('ListFitDirective (D23)', () => {
     expect(list.style.maxHeight).toBe('116px');
   });
 
-  it('puts the scrollbar on the left side of a scrolling list that reaches past the window, only then (R2)', async () => {
+  // D24. The list runs from page.listLeft (its own place) for 160 pixels; the window is page.win wide.
+  it('moves a list that fits but runs past the window exactly that far left, and sets nothing else (E1, E2)', async () => {
     const { list, open, written } = build();
-    const width = jest.spyOn(listFitBrowser, 'viewportWidth').mockReturnValue(1400);
-    page.listBottomAtTop = 200;
+    page.listBottomAtTop = 400; // room 348, list 272: it fits in height
+    page.listLeft = 900; page.win = 1024; // 900 to 1060: 36 past the edge
     await open('pointer');
-    expect(list.classList.contains('a11y-list-scrollbar-left')).toBe(false);
-    await open('pointer', false);
-    // The window ends at 150; the list runs from 0 to 160 (its right border from 159).
-    width.mockReturnValue(150);
-    await open('pointer');
-    expect(list.style.maxHeight).toBe('148px');
-    expect(list.classList.contains('a11y-list-scrollbar-left')).toBe(true);
+    expect(list.style.left).toBe('-36px');
+    expect(list.getBoundingClientRect().right).toBe(1024);
+    expect(list.style.maxHeight).toBe('');
+    expect(list.style.overflowY).toBe('');
     expect(list.style.width).toBe('');
-    // The window made wider while it is open: the scrollbar goes back to the right.
-    width.mockReturnValue(1400);
-    page.scrollY = 1;
-    frame();
-    expect(list.classList.contains('a11y-list-scrollbar-left')).toBe(false);
-    width.mockReturnValue(150);
-    page.scrollY = 0;
-    frame();
-    expect(list.classList.contains('a11y-list-scrollbar-left')).toBe(true);
-    await open('pointer', false);
     expect(list.className).toBe('dropdown-menu');
+    expect(list.hasAttribute('tabindex')).toBe(false);
+    expect(window.scrollBy).not.toHaveBeenCalled();
+    await open('pointer', false);
     expect(list.getAttribute('style')).toBe(written);
-    // A list that fits is left alone, also when it reaches past the window.
-    page.listBottomAtTop = 400;
+    // Inside the window (it ends at 1060 of 1100), it is left alone (E2 with R1).
+    page.win = 1100;
     const before = list.outerHTML;
     await open('pointer');
     expect(list.outerHTML).toBe(before);
     await open('pointer', false);
-    // With an always-shown scrollbar that would cut the text off, the extra width goes to the left: the entries
-    // stay where they were.
-    page.listBottomAtTop = 200;
-    Object.defineProperty(list, 'clientWidth', { configurable: true, get: () => (list.style.overflowY === 'auto' ? 143 : 158) });
-    Object.defineProperty(list, 'scrollWidth', { configurable: true, get: () => 155 });
+    // Fractions: exactly as far as it runs past.
+    page.listLeft = 899.28; page.win = 1009;
     await open('pointer');
-    expect(list.classList.contains('a11y-list-scrollbar-left')).toBe(true);
-    expect(list.style.width).toBe('175px');
-    expect(list.style.left).toBe('-15px');
+    expect(parseFloat(list.style.left)).toBeCloseTo(-50.28, 6);
+    expect(list.className).toBe('dropdown-menu');
+  });
+
+  it('a scrolling list that runs past the window grows to the left: its right border stays at the edge, its scrollbar on the right (E1, E3, E4)', async () => {
+    const { list, open, written } = build();
+    page.listBottomAtTop = 200; // room 148, list 272: it scrolls
+    page.listLeft = 900; page.win = 1024; page.grow = 15; // Chrome makes it 175 wide once it scrolls
+    await open('pointer');
+    expect(list.style.maxHeight).toBe('148px');
+    expect(list.style.left).toBe('-51px');
+    const box = list.getBoundingClientRect();
+    expect(box.width).toBe(175);
+    expect(box.right).toBe(1024);
+    expect(list.style.direction).toBe('');
+    expect(list.className).toBe('dropdown-menu a11y-ring-inset');
+    expect(list.classList.contains('a11y-list-scrollbar-left')).toBe(false);
+    // The page scrolled until it fits again: it stops scrolling, is 160 wide again and only moved.
+    page.scrollY = -200;
+    frame();
+    expect(list.style.maxHeight).toBe('');
+    expect(list.style.left).toBe('-36px');
+    expect(list.className).toBe('dropdown-menu');
     await open('pointer', false);
     expect(list.getAttribute('style')).toBe(written);
+    expect(list.className).toBe('dropdown-menu');
+  });
+
+  it('follows the window made wider and narrower while it is open, and is back in its own place when there is room (E3)', async () => {
+    const { list, open, written } = build();
+    page.listBottomAtTop = 400;
+    page.listLeft = 900; page.win = 1024;
+    await open('pointer');
+    expect(list.style.left).toBe('-36px');
+    page.win = 1040;
+    frame();
+    expect(list.style.left).toBe('-20px');
+    page.win = 1060;
+    frame();
+    expect(list.getAttribute('style')).toBe(written);
+    page.win = 1200;
+    frame();
+    expect(list.getAttribute('style')).toBe(written);
+    page.win = 1000;
+    frame();
+    expect(list.style.left).toBe('-60px');
+    // The bar moves with the window (the button further right): the list follows.
+    page.listLeft = 950;
+    frame();
+    expect(list.style.left).toBe('-110px');
+    expect(list.getBoundingClientRect().right).toBe(1000);
+    // Narrower than 768 pixels while open: not displayed, nothing set.
+    page.hidden = true;
+    frame();
+    expect(list.getAttribute('style')).toBe(written);
+    page.hidden = false;
+    frame();
+    expect(list.style.left).toBe('-110px');
+    await open('pointer', false);
+    expect(list.getAttribute('style')).toBe(written);
+  });
+
+  it('a list that grows wider while open (entries changed) keeps its right border at the edge (E3)', async () => {
+    const { list, open } = build();
+    page.listBottomAtTop = 400;
+    page.listLeft = 900; page.win = 1024;
+    await open('pointer');
+    expect(list.style.left).toBe('-36px');
+    // Longer entries arrive: the browser makes it 190 wide.
+    page.listW = 190;
+    frame();
+    expect(list.style.left).toBe('-66px');
+    expect(list.getBoundingClientRect().right).toBe(1024);
+  });
+
+  it('measures the room under the banner where the list is drawn: a part hanging over the moved list counts, one over the place it left does not (E5)', async () => {
+    const { list, open } = build();
+    page.listBottomAtTop = 330; // room 278 under the banner, list 272: it fits under the banner's own box
+    page.listLeft = 900; page.win = 1024; // moved to 864 to 1024
+    page.hang = { left: 960, right: 1024, bottom: 80 }; // the DPI switch, over the moved list: room 250
+    await open('pointer');
+    expect(list.style.left).toBe('-36px');
+    expect(list.style.maxHeight).toBe('250px');
+    await open('pointer', false);
+    // A part hanging only over the place the list left (1040 to 1060), not over the moved list.
+    page.hang = { left: 1030, right: 1100, bottom: 80 };
+    await open('pointer');
+    expect(list.style.left).toBe('-36px');
+    expect(list.style.maxHeight).toBe('');
+    await open('pointer', false);
+    // A part beside the list's own place that the moved list reaches under.
+    page.hang = { left: 870, right: 895, bottom: 80 };
+    await open('pointer');
+    expect(list.style.maxHeight).toBe('250px');
+  });
+
+  it('a window narrower than the list: its left border is not moved past the window\'s left edge (E6)', async () => {
+    const { list, open } = build();
+    page.listBottomAtTop = 400;
+    page.listLeft = 20; page.win = 150; // 20 to 180 in a window 150 wide
+    await open('pointer');
+    expect(list.style.left).toBe('-20px');
+    expect(list.getBoundingClientRect().left).toBe(0);
+    await open('pointer', false);
+    page.listLeft = 0;
+    const before = list.outerHTML;
+    await open('pointer');
+    expect(list.outerHTML).toBe(before);
+  });
+
+  it('measures again once the page\'s scrollbars have gone: the list ends exactly at the edge (E7)', async () => {
+    const { list, open } = build();
+    page.listBottomAtTop = 400;
+    // A page a few pixels shorter than the window: while the open list runs past the window it scrolls sideways, its
+    // horizontal scrollbar takes 15 pixels of height and brings a vertical scrollbar (the window 1009 wide); once the
+    // list is inside, both are gone and the window is 1024 wide.
+    page.listLeft = 900; page.win = 1024; page.vbar = 'withH';
+    await open('pointer');
+    expect(list.style.left).toBe('-36px');
+    expect(page.bars).toBe(false);
+    expect(list.getBoundingClientRect().right).toBe(1024);
+    frame();
+    frame();
+    expect(list.style.left).toBe('-36px');
+    expect(page.bars).toBe(false);
+    await open('pointer', false);
+    // A page that always has its vertical scrollbar: the window is 1009 wide.
+    page.vbar = 'always'; page.bars = true;
+    await open('pointer');
+    expect(list.style.left).toBe('-51px');
+    expect(list.getBoundingClientRect().right).toBe(1009);
+  });
+
+  it('after a keyboard opening the room for four entries is measured where the list is drawn (E5 with R5)', async () => {
+    const { list, open } = build();
+    page.listBottomAtTop = 600; page.scrollY = 500; // room 48 under the banner, four entries need 116
+    page.listLeft = 900; page.win = 1024;
+    page.hang = { left: 1030, right: 1100, bottom: 80 }; // over the place the list leaves only
+    await open('key');
+    expect((window.scrollBy as jest.Mock).mock.calls[0][0].top).toBe(-68);
+    expect(list.style.left).toBe('-36px');
+    expect(list.style.maxHeight).toBe('116px');
   });
 
   it('widens the list by an always-shown scrollbar that would cut the text off', async () => {

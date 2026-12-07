@@ -1,6 +1,6 @@
 import { Directive, ElementRef, Input, NgZone, OnDestroy, OnInit } from '@angular/core';
 import { lastInputWasPointer } from './input-modality';
-import { ListFitMeasure, listFitHeight, listFitWidth, listRoomScroll } from './list-fit';
+import { ListFitMeasure, listFitHeight, listFitWidth, listRoomScroll, listShiftLeft } from './list-fit';
 
 /**
  * D23: a drop-down list that opens UPWARD from its button (Reading Mode's "Compare with": ul.dropdown-menu with
@@ -8,28 +8,39 @@ import { ListFitMeasure, listFitHeight, listFitWidth, listRoomScroll } from './l
  * the top of the window (including a part of the banner that hangs below it over the list, such as the 100/300
  * DPI switch; not a tooltip passing over it, nor a part at opacity 0). Before, its top entries lay above the top
  * of the page or under the banner, where nobody could see or click them and keyboard focus went out of sight.
+ * D24: where the open list would run past the window's right edge (songsie.b's at 991 to 1024 pixels: entries cut
+ * off, the page scrolling sideways, a scrolling list's scrollbar outside the window), it is drawn that much further
+ * left, so that its right border is at the edge.
  *
  *   <ul class="dropdown-menu" [a11yListFit]="true"> ... </ul>
  *
  * (Bound as a property, so that no attribute of its own is written into the page.)
  *
- * - While the list is closed, and while it is open and fits, nothing is set: no style, attribute or class.
- * - While it is open and does not fit (measured when it opens, then once a frame while it stays open: the page
- *   scrolled, the window resized, the bar moved, the entries changed): a max-height of the room there is (never less than four entries; with
- *   less room it reaches under the banner as before), overflow-y auto (and overflow-x hidden), class
- *   a11y-ring-inset (the focus ring is drawn inside the entries, as the scrolling box would clip the outer one),
- *   in Firefox tabindex="-1" (Firefox makes any box that scrolls a Tab stop of its own, also one with links in it;
- *   in Firefox such a box takes focus from a click anyway, so nothing changes for the mouse there), and, where a
- *   scrollbar that is always shown would cut off text, a width that much wider; where the list reaches past the
- *   window's right edge (its scrollbar would lie outside the window), class a11y-list-scrollbar-left (the
- *   scrollbar is drawn on its left side, and the extra width for it goes to the left). The bottom edge, border,
- *   shadow, gap to the button and the entries are left as they are; it opens showing its first entries.
+ * - While the list is closed, and while it is open, fits and lies inside the window, nothing is set: no style,
+ *   attribute or class.
+ * - Measured when it opens (before it is drawn), then once a frame while it stays open (the page scrolled, the
+ *   window resized, the page's scrollbar come or gone, the bar moved, the entries changed):
+ *   - where it runs past the window's right edge (the window without the page's own scrollbar), an inline left that
+ *     much further left (listShiftLeft: exactly as far as it runs past; never past the window's left edge). Its
+ *     width, entries, top and bottom edge, border, shadow and gap to the button stay as they are;
+ *   - where it does not fit in height (the room measured where it is finally drawn: a part of the banner hanging over
+ *     the moved list counts, one hanging only over the place it left does not): a max-height of the room there is
+ *     (never less than four entries; with less room it reaches under the banner as before), overflow-y auto (and
+ *     overflow-x hidden), class a11y-ring-inset (the focus ring is drawn inside the entries, as the scrolling box
+ *     would clip the outer one), in Firefox tabindex="-1" (Firefox makes any box that scrolls a Tab stop of its own,
+ *     also one with links in it; in Firefox such a box takes focus from a click anyway, so nothing changes for the
+ *     mouse there), and, where a scrollbar that is always shown would cut off text, a width that much wider. It
+ *     opens showing its first entries; its scrollbar is on its right side. When it starts to scroll and its
+ *     scrollbar takes room, it grows to the left where it is at the edge.
+ *   The two depend on each other (a wider list reaches further left, under more of the banner; a list that no longer
+ *   runs past the window takes the page's horizontal scrollbar away, which can take the vertical one with it and
+ *   change the window's width): measured, set, measured again, at most PASSES times, until it holds.
  * - After a keyboard opening only (D18: not after a real mouse, touch or pen press), when there is less room than
  *   four entries, the page is first scrolled up just far enough to make it, as far as the button stays in the window.
- * - When the list closes or fits again, the style attribute is given back exactly as it was, the classes and the
- *   tabindex are taken away; when it closes the frame watch stops (only the watch of the parent's class stays,
- *   which is how an opening is seen).
- * No key handling: with focus on an entry the browser's own keys scroll the list.
+ * - When the list closes, or fits and lies inside the window again, the style attribute is given back exactly as it
+ *   was, the class and the tabindex are taken away; when it closes the frame watch stops (only the watch of the
+ *   parent's class stays, which is how an opening is seen).
+ * No key handling, no focus moved, nothing announced: with focus on an entry the browser's own keys scroll the list.
  */
 @Directive({
   selector: '[a11yListFit]',
@@ -50,7 +61,6 @@ export class ListFitDirective implements OnInit, OnDestroy {
   private savedStyle: string | null = null;
   private addedClass = false;
   private addedTabindex = false;
-  private addedScrollbarLeft = false;
 
   constructor(private element: ElementRef<HTMLElement>, private zone: NgZone) {}
 
@@ -89,10 +99,11 @@ export class ListFitDirective implements OnInit, OnDestroy {
   }
 
   /**
-   * While the list is open: once a frame (before it is drawn), its bottom edge, the banner's bottom edge, the
-   * window's height and the list's content size are read; when any of them changed, the list is fitted again.
-   * That covers the page scrolled, the window resized, the copies arriving, and the bar moving because the page
-   * above it is laid out again some frames after a resize (measured: the 'resize' event comes before that).
+   * While the list is open: once a frame (before it is drawn), its edges, the banner's bottom edge, the window's
+   * height, its width without the page's scrollbar and the list's content size are read; when any of them changed,
+   * the list is fitted again. That covers the page scrolled, the window resized, the page's scrollbar come or gone,
+   * the copies arriving, and the bar moving because the page above it is laid out again some frames after a resize
+   * (measured: the 'resize' event comes before that).
    */
   private listen(): void {
     this.listening = true;
@@ -113,8 +124,8 @@ export class ListFitDirective implements OnInit, OnDestroy {
   private key(): string {
     const list = this.list;
     const box = list.getBoundingClientRect();
-    return [box.bottom, box.left, box.right, this.bannerBottom(box), window.innerHeight, list.scrollHeight,
-      list.scrollWidth].join('|');
+    return [box.bottom, box.left, box.right, this.bannerBottom(box), window.innerHeight, listFitBrowser.viewportWidth(),
+      list.scrollHeight, list.scrollWidth].join('|');
   }
 
   /**
@@ -168,13 +179,10 @@ export class ListFitDirective implements OnInit, OnDestroy {
       list.removeAttribute('tabindex');
       this.addedTabindex = false;
     }
-    if (this.addedScrollbarLeft) {
-      list.classList.remove(SCROLLBAR_LEFT);
-      this.addedScrollbarLeft = false;
-    }
   }
 
-  private measure(): ListFitMeasure & { width: number } {
+  /** The list as it lies by itself (nothing of ours set on it). */
+  private measure(): ListFitMeasure & { width: number; left: number; cssLeft: number } {
     const list = this.list;
     const box = list.getBoundingClientRect();
     const cs = getComputedStyle(list);
@@ -188,8 +196,23 @@ export class ListFitDirective implements OnInit, OnDestroy {
       bannerBottom: this.bannerBottom(box),
       naturalHeight: box.height,
       minHeight,
-      width: box.width
+      width: box.width,
+      left: box.left,
+      cssLeft: px(cs.left)
     };
+  }
+
+  /**
+   * Where the list goes and how high it is, for the width it has now (D24, then D23): how far it is drawn further
+   * left, and the height it gets (null: it fits), with the room measured under the banner over the place it is
+   * drawn at (E5: the DPI switch counts where it hangs over the moved list, not where it hangs over the place the
+   * list left).
+   */
+  private plan(m: ListFitMeasure & { left: number }, width: number): { shift: number; height: number | null } {
+    const shift = listShiftLeft({ left: m.left, right: m.left + width, viewportWidth: listFitBrowser.viewportWidth() });
+    const left = m.left - shift;
+    const height = listFitHeight({ ...m, bannerBottom: this.bannerBottom({ left, right: left + width }) });
+    return { shift, height };
   }
 
   /** Measures the list without anything of ours on it and sets what is needed (see above). */
@@ -212,8 +235,10 @@ export class ListFitDirective implements OnInit, OnDestroy {
     }
     if (keyboardOpening) {
       const toggle = list.parentElement?.querySelector('[dropdown-toggle]') ?? list.parentElement;
+      const shift = listShiftLeft({ left: m.left, right: m.left + m.width, viewportWidth: listFitBrowser.viewportWidth() });
       const up = listRoomScroll({
         ...m,
+        bannerBottom: this.bannerBottom({ left: m.left - shift, right: m.left - shift + m.width }),
         buttonBottom: toggle ? toggle.getBoundingClientRect().bottom : m.listBottom,
         viewportHeight: window.innerHeight,
         scrollY: window.scrollY
@@ -223,12 +248,40 @@ export class ListFitDirective implements OnInit, OnDestroy {
         m = this.measure();
       }
     }
-    const height = listFitHeight(m);
+    // Measured, set, measured again: what is set changes what is measured (a list that scrolls is wider by its
+    // scrollbar; a list moved left reaches under other parts of the banner; a list that no longer runs past the
+    // window takes away the page's horizontal scrollbar, and with it perhaps the vertical one, which changes the
+    // window's width). Between clear() and apply() nothing reads the layout, so the browser never lays the page
+    // out again with the list back in its own place (and the page's scrollbars it brings) after the first pass.
+    let planned = this.plan(m, m.width);
+    for (let pass = 0; pass < PASSES; pass++) {
+      if (planned.shift === 0 && planned.height === null) {
+        // R1, E2: it fits and lies inside the window.
+        this.clear();
+        return;
+      }
+      this.clear();
+      this.apply(m, planned.shift, planned.height);
+      const again = this.plan(m, list.getBoundingClientRect().width);
+      if (again.shift === planned.shift && again.height === planned.height) {
+        break;
+      }
+      planned = again;
+    }
+    list.scrollTop = atEnd ? list.scrollHeight - list.clientHeight : scrollTop;
+  }
+
+  /** Sets the move (an inline left) and the height (with what goes with it) on the list, after clear(). */
+  private apply(m: ListFitMeasure & { width: number; cssLeft: number }, shift: number, height: number | null): void {
+    const list = this.list;
+    this.savedStyle = list.getAttribute('style');
+    this.applied = true;
+    if (shift > 0) {
+      list.style.left = m.cssLeft - shift + 'px';
+    }
     if (height === null) {
       return;
     }
-    this.savedStyle = list.getAttribute('style');
-    this.applied = true;
     list.style.maxHeight = height + 'px';
     list.style.overflowY = 'auto';
     list.style.overflowX = 'hidden';
@@ -236,13 +289,13 @@ export class ListFitDirective implements OnInit, OnDestroy {
       list.classList.add('a11y-ring-inset');
       this.addedClass = true;
     }
-    if (listFitBrowser.scrollerIsTabStop() &&!list.hasAttribute('tabindex')) {
+    if (listFitBrowser.scrollerIsTabStop() && !list.hasAttribute('tabindex')) {
       list.setAttribute('tabindex', '-1');
       this.addedTabindex = true;
     }
     const cs = getComputedStyle(list);
-    const borderRight = parseFloat(cs.borderRightWidth) || 0;
-    const scrollbarWidth = list.offsetWidth - list.clientWidth - (parseFloat(cs.borderLeftWidth) || 0) - borderRight;
+    const scrollbarWidth = list.offsetWidth - list.clientWidth - (parseFloat(cs.borderLeftWidth) || 0)
+      - (parseFloat(cs.borderRightWidth) || 0);
     const width = listFitWidth({
       naturalWidth: m.width,
       scrollbarWidth,
@@ -252,30 +305,6 @@ export class ListFitDirective implements OnInit, OnDestroy {
     if (width !== null) {
       list.style.width = width + 'px';
     }
-    // A list that reaches past the window's right edge (songsie.b at 991 to 1024 pixels wide, as before D23) would
-    // have its scrollbar, classic or overlay, outside the window, where it cannot be used: it goes to the list's left
-    // side then (css/a11y.css section 8). The room the scrollbar takes (the browser itself makes a list sized by its
-    // content that much wider, Chrome measured: 274 to 289 pixels; or the width above) is then added on the left, so
-    // that the entries stay exactly where they were and their text runs no further past the window than before.
-    let box = list.getBoundingClientRect();
-    if (box.left >= 0 && box.right - borderRight > listFitBrowser.viewportWidth() + 0.5) {
-      list.classList.add(SCROLLBAR_LEFT);
-      this.addedScrollbarLeft = true;
-      const grown = box.width - m.width;
-      if (grown > 0.5) {
-        list.style.left = (parseFloat(cs.left) || 0) - grown + 'px';
-        box = list.getBoundingClientRect();
-      }
-    }
-    if (box.width > m.width + 0.5) {
-      // Wider, it may now reach under a part of the banner that hangs below it.
-      const under = this.bannerBottom(box);
-      const wider = under > m.bannerBottom ? listFitHeight({ ...m, bannerBottom: under }) : null;
-      if (wider !== null) {
-        list.style.maxHeight = wider + 'px';
-      }
-    }
-    list.scrollTop = atEnd ? list.scrollHeight - list.clientHeight : scrollTop;
   }
 
   ngOnDestroy(): void {
@@ -345,12 +374,16 @@ export function scrollerIsTabStop(userAgent = typeof navigator !== 'undefined' ?
   return /\bGecko\/\d/.test(userAgent);
 }
 
-/** The class that puts the list's scrollbar on its left side (css/a11y.css section 8). */
-const SCROLLBAR_LEFT = 'a11y-list-scrollbar-left';
+/**
+ * How often fit() measures and sets at most. Each pass after the first reads what the one before set: the list's
+ * width once it scrolls, and the window's width once the page's horizontal (and with it perhaps its vertical)
+ * scrollbar has gone.
+ */
+const PASSES = 4;
 
 /** What the directive asks of the browser (replaceable in unit tests). */
 export const listFitBrowser = {
   scrollerIsTabStop: () => scrollerIsTabStop(),
-  /** The width of the window without the page's own scrollbar. */
+  /** The width of the window without the page's own vertical scrollbar (document.documentElement.clientWidth). */
   viewportWidth: () => document.documentElement.clientWidth || window.innerWidth
 };
