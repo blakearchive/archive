@@ -418,7 +418,14 @@ export class LightboxComponent implements AfterViewInit, OnDestroy {
       const canvas = this.canvas;
       this.zone.runOutsideAngular(() => {
         canvas.loadFromJSON(arrangement, canvas.renderAll.bind(canvas), (o: any, object: any) => {
-          object.lockUniScaling = true;
+          // fabric calls this with no object for an image it could not load
+          // (its address no longer answers, or it is not an image). Setting
+          // the property on nothing raised an error that stopped fabric half
+          // way: none of the file's images were shown. Now that image is left
+          // out and the others are placed.
+          if (object) {
+            object.lockUniScaling = true;
+          }
         });
       });
     }, false);

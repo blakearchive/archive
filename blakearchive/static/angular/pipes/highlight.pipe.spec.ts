@@ -134,7 +134,9 @@ describe('HighlightPipe', () => {
       "'tyger'", "blake's tyger", "\"Blake's\"", '"don\'t"', 'thel 1789', '1789', '1794 1821', 'a', 'i', 'the', 'b',
       'class', 'span', 'title', 'br', 'highlighted', 'note', 'p', 'apos', 'descId', '"tyger', 'tyger"',
       'x"y"z', '"a" "b"', 'tyger "burning bright" forests', 'songs "of innocence" AND experience', 'europe prophecy',
-      '"Copy AA"', 'copy aa', "'", "''", '"thel\'s motto"', '0', '42 1794', 'innocence experience 1789'
+      '"Copy AA"', 'copy aa', "'", "''", '"thel\'s motto"', '0', '42 1794', 'innocence experience 1789',
+      // a later word that is also in the markup put in for an earlier one (see the limit in transform())
+      'tyger span', 'tyger span span', 'tyger high', 'tyger class', 'bright s', 'tyger s c h', 'the highlighted'
     ];
 
     const text2000 = (() => {
@@ -196,6 +198,37 @@ describe('HighlightPipe', () => {
           // the pattern characters are not in the text, so only plain words can be marked
           expect(result.replace(/<span class="highlighted(Match)?">|<\/span>/g, '')).toBe(text2000);
         });
+      });
+    });
+
+    it('marks nothing when words that are also in the pipe\'s own markup would multiply the text', () => {
+      // Before: after a marked word, every "span" tripled the markup and every "class" doubled it;
+      // four of them made 2,000 characters into more than 100,000, twelve into hundreds of megabytes.
+      expect(highlightBefore(text2000, 'tyger span span span span', undefined, false).length).toBeGreaterThan(100000);
+
+      const multiplying = [
+        'tyger ' + 'span '.repeat(12), 'tyger ' + 'class '.repeat(14), 'tyger ' + 's '.repeat(12), 'tyger ' + 'h c '.repeat(8),
+        'tyger ' + 'highlighted '.repeat(16), 'TYGER SPAN SPAN SPAN SPAN SPAN SPAN', 'tyger sp spa span cl cla hi high s c h sp cl hi'
+      ];
+      const quick = (tab: string | undefined, phrase: string, alt?: any[]) => {
+        selectedTab = tab;
+        const start = Date.now();
+        const result = hl(text2000, phrase, alt);
+        const took = Date.now() - start;
+        expect([tab, phrase, took < 50, result === text2000]).toEqual([tab, phrase, true, true]);
+      };
+      [undefined, '#objects-with-text-matches'].forEach(tab => multiplying.forEach(phrase => quick(tab, phrase)));
+      // On the text-matches tab the lines of one quoted passage are marked one after another.
+      quick('#objects-with-text-matches', 'tyger "' + 'span<br>'.repeat(12) + 'span"');
+      // The limit counts from the text the pipe was given, so it holds across the runs for alternative spellings.
+      quick(undefined, 'tyger span span', Array.from({ length: 8 }, () => ({ reg: 'tyger', orig: 'tyger' })));
+
+      // Below the limit nothing changes: the output is what it was, the marked markup included.
+      selectedTab = undefined;
+      const piece = '<i title="The Tyger">The Tyger</i> burning bright';
+      ['tyger span', 'tyger span span', 'tyger class class', 'tyger high'].forEach(phrase => {
+        expect(hl(piece, phrase)).toBe(highlightBefore(piece, phrase, undefined, false));
+        expect(hl(piece, phrase)).not.toBe(piece);
       });
     });
 

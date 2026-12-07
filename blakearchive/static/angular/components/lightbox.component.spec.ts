@@ -381,6 +381,47 @@ describe('LightboxComponent', () => {
       expect(image.lockUniScaling).toBe(true);
     });
 
+    it('still places the other images when one image of the file cannot be loaded', async () => {
+      start();
+      const gone = { ...saved.objects[0], src: 'https://gone.example/a.jpg', left: 10 };
+      const third = { ...saved.objects[0], src: '/images/thel.b.p2.100.jpg', left: 20 };
+      await choose(JSON.stringify({ objects: [saved.objects[0], gone, third] }));
+      const [arrangement, , reviver] = component.canvas.loadFromJSON.mock.calls[0];
+      expect(arrangement.objects.length).toBe(3);
+
+      // fabric 1.7.22 calls the reviver with no object, and an error, for an image it could not load.
+      expect(() => reviver(arrangement.objects[1], null, true)).not.toThrow();
+
+      // The real fabric.util.enlivenObjects, which loadFromJSON runs, with the loading of images
+      // replaced: the second address fails. Before, the reviver threw there and fabric never
+      // finished, so none of the file's images were shown.
+      const noContext = jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+      const realFabric: any = jest.requireActual('fabric').fabric;
+      noContext.mockRestore();
+      const loadImage = jest.spyOn(realFabric.util, 'loadImage').mockImplementation((...args: any[]) => {
+        const [url, callback] = args;
+        if (String(url).indexOf('gone.example') > -1) {
+          callback(null, true);
+          return;
+        }
+        const img = document.createElement('img');
+        img.src = url;
+        img.width = 500;
+        img.height = 1000;
+        callback(img);
+      });
+      const finished = jest.fn();
+      realFabric.util.enlivenObjects(arrangement.objects, finished, null, reviver);
+      loadImage.mockRestore();
+
+      expect(finished).toHaveBeenCalledTimes(1);
+      const built = finished.mock.calls[0][0];
+      expect(built.length).toBe(3);
+      expect(1 in built).toBe(false);
+      expect([built[0].left, built[2].left]).toEqual([280, 20]);
+      expect([built[0].lockUniScaling, built[2].lockUniScaling]).toEqual([true, true]);
+    });
+
     it('never hands fabric clipTo or a pattern from the file', async () => {
       start();
       const evil = 'function(ctx){alert(document.domain)}';

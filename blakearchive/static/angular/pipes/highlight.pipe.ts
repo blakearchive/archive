@@ -35,34 +35,52 @@ export class HighlightPipe implements PipeTransform {
       return this.sanitizer.bypassSecurityTrustHtml('');
     }
 
-    let result = String(text);
+    const original = String(text);
 
     if (phrase === undefined || phrase === null) {
-      return this.sanitizer.bypassSecurityTrustHtml(result);
+      return this.sanitizer.bypassSecurityTrustHtml(original);
     }
 
     phrase = String(phrase);
 
+    // The words of a phrase are marked one after another, each in the text as
+    // the words before it left it, with their markup. A word that is also in
+    // that markup ("span", "class", "highlighted", or the beginning of one)
+    // marks the markup too, so every repetition of such a word multiplied the
+    // text: a link with a dozen of them made a text of hundreds of megabytes
+    // and froze the tab. Marking a real phrase stays far below this limit; a
+    // phrase that passes it marks nothing, and the text is shown as it is.
+    const limit = 20 * original.length + 2000;
+    let result: string | null = original;
+
     if (alt && alt.length > 0) {
       alt.forEach(spelling => {
         let newPhrase = phrase.toLowerCase();
-        if (newPhrase.indexOf(spelling.reg) > -1) {
+        if (result !== null && newPhrase.indexOf(spelling.reg) > -1) {
           newPhrase = newPhrase.replace(spelling.reg, spelling.orig);
-          result = this.runReplace(newPhrase, result);
+          result = this.runReplace(newPhrase, result, limit);
         }
       });
     }
+    if (result !== null) {
+      result = this.runReplace(phrase, result, limit);
+    }
 
-    return this.sanitizer.bypassSecurityTrustHtml(this.runReplace(phrase, result));
+    return this.sanitizer.bypassSecurityTrustHtml(result === null ? original : result);
   }
 
-  private runReplace(phrase: string, text: string): string {
+  /**
+   * The text with the phrase marked in it, or null as soon as the marking has
+   * made the text longer than limit characters (see transform()).
+   */
+  private runReplace(phrase: string, text: string, limit: number): string | null {
     // Nothing to find in an empty phrase or in one of blanks only. A phrase of
     // blanks was matched whole (see below), which marked every blank in the
     // text and so broke up every tag that has an attribute.
     if (phrase.trim() === '') {
       return text;
     }
+    let tooLong = false;
 
     // The phrase comes from the visitor, and from links (?search=...): each
     // piece of it is put into the patterns below with escapeRegExp(), so that
@@ -78,14 +96,16 @@ export class HighlightPipe implements PipeTransform {
         if (phrase.trim() === '') {
           return text;
         }
-        return text.replace(new RegExp('(' + escapeRegExp(phrase) + ')', 'gi'), '<span class="highlighted">$1</span>');
+        text = text.replace(new RegExp('(' + escapeRegExp(phrase) + ')', 'gi'), '<span class="highlighted">$1</span>');
+        return text.length > limit ? null : text;
       }
 
       // The AngularJS filter tested indexOf(' ') and indexOf('AND') for
       // truth, so a phrase that starts with a space is matched whole, as one
       // pattern, and an "AND" at the very start is kept as a word to find.
       if (!phrase.indexOf(' ')) {
-        return text.replace(new RegExp('(' + escapeRegExp(phrase) + ')', 'gi'), '<span class="highlighted">$1</span>');
+        text = text.replace(new RegExp('(' + escapeRegExp(phrase) + ')', 'gi'), '<span class="highlighted">$1</span>');
+        return text.length > limit ? null : text;
       }
       if (phrase.indexOf('AND')) {
         phrase = phrase.replace(/AND/g, '');
@@ -94,6 +114,9 @@ export class HighlightPipe implements PipeTransform {
       const textMatches = this.appState.getCurrentState().selectedTab === '#objects-with-text-matches';
 
       phraseArray.forEach(ph => {
+        if (tooLong) {
+          return;
+        }
         // A quoted part with nothing in it but apostrophes or blanks ("'",
         // " "): with nothing to find, the word pattern below marked every
         // word of the text, the names of its tags included.
@@ -118,19 +141,24 @@ export class HighlightPipe implements PipeTransform {
             lines[i] += word + '[\\s*,!\\.;]*';
           });
           lines.forEach(line => {
+            if (tooLong) {
+              return;
+            }
             // Drop the separator pattern after the last word.
             line = line.substring(0, line.length - '[\\s*,!\\.;]*'.length);
             text = text.replace(new RegExp('(\\b' + line + '[a-zA-Z]*\\b)', 'gi'), '<span class="highlightedMatch">$1</span>');
+            tooLong = text.length > limit;
           });
         } else {
           text = text.replace(new RegExp('(\\b' + escapeRegExp(ph) + '[a-zA-Z]*\\b)', 'gi'), '<span class="highlighted">$1</span>');
+          tooLong = text.length > limit;
         }
       });
     } catch (error) {
       // Kept as a safety net: with the phrase escaped, every pattern above is valid.
     }
 
-    return text;
+    return tooLong ? null : text;
   }
 }
 
