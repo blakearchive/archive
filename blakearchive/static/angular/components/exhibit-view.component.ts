@@ -1,6 +1,7 @@
 import { Component, Input, OnChanges } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { AutoHeightDirective } from '../directives/auto-height.directive';
+import { apiId } from '../services/api-id';
 
 /**
  * An exhibition's article in a white column (AngularJS exhibitView directive,
@@ -34,7 +35,8 @@ export class ExhibitViewComponent implements OnChanges {
 
   ngOnChanges(): void {
     // Given an exhibit, get its HTML content.
-    this.http.get('/api/exhibit-html/' + this.exhibitId, { responseType: 'text' })
+    // The id as one path segment (see api-id.ts).
+    this.http.get('/api/exhibit-html/' + apiId(this.exhibitId), { responseType: 'text' })
       .subscribe({
         next: html => this.exhibit_article_content = html,
         error: () => {}

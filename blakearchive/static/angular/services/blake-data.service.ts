@@ -13,6 +13,7 @@ import { BlakeExhibitCaptionService } from './blake-exhibit-caption.service';
 import { BlakePreviewService } from './blake-preview.service';
 import { BlakePreviewImageService } from './blake-preview-image.service';
 import { ApplicationStateService } from './application-state.service';
+import { apiId, apiIdList } from './api-id';
 
 export interface SearchConfig {
   searchTitle?: boolean;
@@ -87,6 +88,10 @@ export class BlakeDataService {
     this.directoryPrefix = (window as any).directoryPrefix || '';
   }
 
+  // Every id below goes into its address through apiId() (or apiIdList()):
+  // many come from the page's address, and a link must not be able to point
+  // a request at another file of the site (see api-id.ts).
+
   // Query methods
   queryObjects(config: SearchConfig): Observable<any> {
     const url = `${this.directoryPrefix}/api/query_objects`;
@@ -123,7 +128,7 @@ export class BlakeDataService {
 
   // Object methods
   getObject(descId: string): Observable<any> {
-    const url = `${this.directoryPrefix}/api/object/${descId}`;
+    const url = `${this.directoryPrefix}/api/object/${apiId(descId)}`;
     
     return this.http.get(url).pipe(
       map(response => this.createBlakeObject(response)),
@@ -136,7 +141,7 @@ export class BlakeDataService {
 
   getObjects(descIds: string[]): Observable<any> {
     const url = `${this.directoryPrefix}/api/object/`;
-    const params = new HttpParams().set('desc_ids', descIds.join(','));
+    const params = new HttpParams().set('desc_ids', apiIdList(descIds));
     
     return this.http.get(url, { params }).pipe(
       map((response: any) => this.createBlakeObject(response.results)),
@@ -148,7 +153,7 @@ export class BlakeDataService {
   }
 
   getFragmentPair(descId1: string, descId2: string): Observable<any> {
-    const url = `${this.directoryPrefix}/api/object/${descId1}/${descId2}/fragment_pair`;
+    const url = `${this.directoryPrefix}/api/object/${apiId(descId1)}/${apiId(descId2)}/fragment_pair`;
     
     return this.http.get(url).pipe(
       map(response => this.createBlakeFragmentPair(response)),
@@ -160,7 +165,7 @@ export class BlakeDataService {
   }
 
   getObjectsWithSameMotif(descId: string): Observable<any> {
-    const url = `${this.directoryPrefix}/api/object/${descId}/objects_with_same_motif`;
+    const url = `${this.directoryPrefix}/api/object/${apiId(descId)}/objects_with_same_motif`;
     
     return this.http.get(url).pipe(
       map((response: any) => this.createBlakeObject(response.results)),
@@ -172,7 +177,7 @@ export class BlakeDataService {
   }
 
   getObjectsFromSameMatrix(descId: string): Observable<any> {
-    const url = `${this.directoryPrefix}/api/object/${descId}/objects_from_same_matrix`;
+    const url = `${this.directoryPrefix}/api/object/${apiId(descId)}/objects_from_same_matrix`;
     
     return this.http.get(url).pipe(
       map((response: any) => this.createBlakeObject(response.results)),
@@ -184,7 +189,7 @@ export class BlakeDataService {
   }
 
   getSameMatrixObjectFromOtherCopy(descId: string, badId: string): Observable<any> {
-    const url = `${this.directoryPrefix}/api/object/${descId}/${badId}`;
+    const url = `${this.directoryPrefix}/api/object/${apiId(descId)}/${apiId(badId)}`;
     
     return this.http.get(url).pipe(
       map(response => this.createBlakeObject(response)),
@@ -196,7 +201,7 @@ export class BlakeDataService {
   }
 
   getObjectsFromSameProductionSequence(descId: string): Observable<any> {
-    const url = `${this.directoryPrefix}/api/object/${descId}/objects_from_same_production_sequence`;
+    const url = `${this.directoryPrefix}/api/object/${apiId(descId)}/objects_from_same_production_sequence`;
     
     return this.http.get(url).pipe(
       map((response: any) => this.createBlakeObject(response.results)),
@@ -208,7 +213,7 @@ export class BlakeDataService {
   }
 
   getObjectsWithTextMatches(descId: string): Observable<any> {
-    const url = `${this.directoryPrefix}/api/object/${descId}/objects_with_text_matches`;
+    const url = `${this.directoryPrefix}/api/object/${apiId(descId)}/objects_with_text_matches`;
     
     return this.http.get(url).pipe(
       map((response: any) => this.createBlakeObject(response.results)),
@@ -220,7 +225,7 @@ export class BlakeDataService {
   }
 
   getSupplementalObjects(descId: string): Observable<any> {
-    const url = `${this.directoryPrefix}/api/object/${descId}/supplemental_objects`;
+    const url = `${this.directoryPrefix}/api/object/${apiId(descId)}/supplemental_objects`;
     
     return this.http.get(url).pipe(
       map((response: any) => this.createBlakeObject(response.results)),
@@ -232,7 +237,7 @@ export class BlakeDataService {
   }
 
   getTextuallyReferencedMaterial(descId: string): Observable<TextuallyReferencedMaterial> {
-    const url = `${this.directoryPrefix}/api/object/${descId}/textually_referenced_materials`;
+    const url = `${this.directoryPrefix}/api/object/${apiId(descId)}/textually_referenced_materials`;
     
     return this.http.get(url).pipe(
       map((response: any) => ({
@@ -249,7 +254,7 @@ export class BlakeDataService {
 
   // Copy methods
   getCopy(copyId: string): Observable<any> {
-    const url = `${this.directoryPrefix}/api/copy/${copyId}`;
+    const url = `${this.directoryPrefix}/api/copy/${apiId(copyId)}`;
     
     return this.http.get(url).pipe(
       map(response => this.createBlakeCopy(response)),
@@ -262,7 +267,7 @@ export class BlakeDataService {
 
   getCopies(copyIds: string[]): Observable<any> {
     const url = `${this.directoryPrefix}/api/copy/`;
-    const params = new HttpParams().set('bad_ids', copyIds.join(','));
+    const params = new HttpParams().set('bad_ids', apiIdList(copyIds));
     
     return this.http.get(url, { params }).pipe(
       map((response: any) => this.createBlakeCopy(response.results)),
@@ -283,7 +288,7 @@ export class BlakeDataService {
    * Mode's "Compare with" says which happened): the failure is logged as above and then passed on.
    */
   getObjectsForCopyOrFail(copyId: string): Observable<any> {
-    const url = `${this.directoryPrefix}/api/copy/${copyId}/objects`;
+    const url = `${this.directoryPrefix}/api/copy/${apiId(copyId)}/objects`;
 
     return this.http.get(url).pipe(
       map((response: any) => this.createBlakeObject(response.results)),
@@ -297,7 +302,7 @@ export class BlakeDataService {
 
   // Work methods
   getWork(workId: string): Observable<any> {
-    const url = `${this.directoryPrefix}/api/work/${workId}`;
+    const url = `${this.directoryPrefix}/api/work/${apiId(workId)}`;
     
     return this.http.get(url).pipe(
       map(response => this.createBlakeWork(response)),
@@ -321,7 +326,7 @@ export class BlakeDataService {
   }
 
   getCopiesForWork(workId: string): Observable<any> {
-    const url = `${this.directoryPrefix}/api/work/${workId}/copies`;
+    const url = `${this.directoryPrefix}/api/work/${apiId(workId)}/copies`;
     
     return this.http.get(url).pipe(
       map((response: any) => this.createBlakeCopy(response.results)),
@@ -362,7 +367,7 @@ export class BlakeDataService {
   }
 
   getExhibit(exhibitId: string): Observable<any> {
-    const url = `${this.directoryPrefix}/api/exhibit/${exhibitId}`;
+    const url = `${this.directoryPrefix}/api/exhibit/${apiId(exhibitId)}`;
     
     return this.http.get(url).pipe(
       map(response => this.createBlakeExhibit(response)),
@@ -374,7 +379,7 @@ export class BlakeDataService {
   }
 
   getImagesForExhibit(exhibitId: string): Observable<any> {
-    const url = `${this.directoryPrefix}/api/exhibit-images/${exhibitId}`;
+    const url = `${this.directoryPrefix}/api/exhibit-images/${apiId(exhibitId)}`;
     
     return this.http.get(url).pipe(
       map((response: any) => this.createBlakeExhibitImage(response.results)),
@@ -386,7 +391,7 @@ export class BlakeDataService {
   }
 
   getCaptionsForImage(exhibitId: string, imageId: string): Observable<any> {
-    const url = `${this.directoryPrefix}/api/exhibit-captions/${exhibitId}/${imageId}`;
+    const url = `${this.directoryPrefix}/api/exhibit-captions/${apiId(exhibitId)}/${apiId(imageId)}`;
     
     return this.http.get(url).pipe(
       map(response => this.createBlakeExhibitCaption(response)),
@@ -399,7 +404,7 @@ export class BlakeDataService {
 
   // Preview methods
   getPreview(previewId: string): Observable<any> {
-    const url = `${this.directoryPrefix}/api/preview/${previewId}`;
+    const url = `${this.directoryPrefix}/api/preview/${apiId(previewId)}`;
     
     return this.http.get(url).pipe(
       map(response => this.createBlakePreview(response)),
@@ -411,7 +416,7 @@ export class BlakeDataService {
   }
 
   getImagesForPreview(previewId: string): Observable<any> {
-    const url = `${this.directoryPrefix}/api/preview-images/${previewId}`;
+    const url = `${this.directoryPrefix}/api/preview-images/${apiId(previewId)}`;
     
     return this.http.get(url).pipe(
       map((response: any) => this.createBlakePreviewImage(response.results)),

@@ -313,6 +313,104 @@ describe('LightboxComponent', () => {
     expect(modal.open).toHaveBeenCalledWith('/static/html/help-lightbox.html');
   });
 
+  describe('loading a file', () => {
+    /**
+     * Chooses a file with the given text in the hidden input and waits until
+     * it has been read. Returns what the component's 'load' listener threw
+     * (jsdom would only report it on the console).
+     */
+    const choose = async (text: string) => {
+      Object.defineProperty(loadFile, 'files', { value: [new File([text], 'lightbox.json')], configurable: true });
+      const thrown: any[] = [];
+      const addListener = FileReader.prototype.addEventListener;
+      const listen = jest.spyOn(FileReader.prototype, 'addEventListener').mockImplementation(function (this: FileReader, type: string, listener: any, options?: any) {
+        const watched = (event: Event) => {
+          try {
+            listener(event);
+          } catch (error) {
+            thrown.push(error);
+          }
+        };
+        return addListener.call(this, type, watched, options);
+      });
+      const read = new Promise<void>(resolve => {
+        const readAsText = FileReader.prototype.readAsText;
+        jest.spyOn(FileReader.prototype, 'readAsText').mockImplementationOnce(function (this: FileReader, blob: Blob) {
+          addListener.call(this, 'loadend', () => setTimeout(resolve));
+          return readAsText.call(this, blob);
+        });
+      });
+      component.loadFileSelected();
+      listen.mockRestore();
+      await read;
+      return thrown;
+    };
+
+    const saved = {
+      objects: [{
+        type: 'image', originX: 'left', originY: 'top', left: 280, top: 0, width: 500, height: 1000, fill: 'rgb(0,0,0)',
+        stroke: null, strokeWidth: 0, strokeDashArray: null, strokeLineCap: 'butt', strokeLineJoin: 'miter', strokeMiterLimit: 10,
+        scaleX: 0.56, scaleY: 0.56, angle: 30, flipX: true, flipY: false, opacity: 1, shadow: null, visible: true, clipTo: null,
+        backgroundColor: '', fillRule: 'nonzero', globalCompositeOperation: 'source-over', transformMatrix: null, skewX: 0, skewY: 0,
+        crossOrigin: '', alignX: 'none', alignY: 'none', meetOrSlice: 'meet', alt: 'The Book of Thel: Copy B, Object 1',
+        src: 'https://www.blakearchive.org/images/thel.b.p1.100.jpg', filters: [], resizeFilters: []
+      }],
+      background: '#ffffff'
+    };
+
+    it('hands fabric the arrangement rebuilt from plain values, and the reviver still locks the proportions', async () => {
+      start();
+      await choose(JSON.stringify(saved));
+
+      const load = component.canvas.loadFromJSON;
+      expect(load).toHaveBeenCalledTimes(1);
+      const [arrangement, done, reviver] = load.mock.calls[0];
+      expect(typeof arrangement).toBe('object');
+      expect(arrangement).toEqual({
+        objects: [{
+          type: 'image', originX: 'left', originY: 'top', left: 280, top: 0, width: 500, height: 1000, fill: 'rgb(0,0,0)',
+          strokeWidth: 0, strokeMiterLimit: 10, scaleX: 0.56, scaleY: 0.56, angle: 30, flipX: true, flipY: false, opacity: 1,
+          visible: true, backgroundColor: '', skewX: 0, skewY: 0, alt: 'The Book of Thel: Copy B, Object 1',
+          src: 'https://www.blakearchive.org/images/thel.b.p1.100.jpg'
+        }],
+        background: '#ffffff'
+      });
+      expect(typeof done).toBe('function');
+      const image: any = {};
+      reviver(arrangement.objects[0], image);
+      expect(image.lockUniScaling).toBe(true);
+    });
+
+    it('never hands fabric clipTo or a pattern from the file', async () => {
+      start();
+      const evil = 'function(ctx){alert(document.domain)}';
+      await choose(JSON.stringify({
+        objects: [
+          { type: 'rect', width: 10, height: 10, clipTo: evil },
+          { ...saved.objects[0], clipTo: evil, fill: { source: evil } }
+        ],
+        clipTo: evil,
+        backgroundImage: { type: 'image', src: '/a.jpg', clipTo: evil },
+        overlayImage: { type: 'image', src: '/a.jpg', fill: { source: evil } }
+      }));
+
+      const arrangement = component.canvas.loadFromJSON.mock.calls[0][0];
+      expect(Object.keys(arrangement)).toEqual(['objects']);
+      expect(arrangement.objects.length).toBe(1);
+      expect(JSON.stringify(arrangement)).not.toContain('clipTo');
+      expect(JSON.stringify(arrangement)).not.toContain('source');
+      expect(arrangement.objects[0].fill).toBeUndefined();
+    });
+
+    it('leaves the canvas alone, and throws nothing, for a file that is not a lightbox file', async () => {
+      start();
+      for (const text of ['not json', '[]', '{}', '{"objects": 5}', '', 'null']) {
+        expect([text, await choose(text)]).toEqual([text, []]);
+      }
+      expect(component.canvas.loadFromJSON).not.toHaveBeenCalled();
+    });
+  });
+
   it('asks before the page is left once something has been selected or changed', () => {
     jest.useFakeTimers();
     cartItems = [item(1)];

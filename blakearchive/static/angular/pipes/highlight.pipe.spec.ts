@@ -1,4 +1,69 @@
-import { HighlightPipe } from './highlight.pipe';
+import { HighlightPipe, escapeRegExp } from './highlight.pipe';
+
+/**
+ * runReplace() as it was before the phrase was escaped (commit fbaa34df),
+ * with the selected tab passed in. Used only to show that ordinary phrases
+ * give the same result as before.
+ */
+function runReplaceBefore(phrase: string, text: string, textMatches: boolean): string {
+  if (phrase === '') {
+    return text;
+  }
+  try {
+    if (phrase.startsWith('"') && phrase.endsWith('"')) {
+      phrase = phrase.replace(/"/g, '');
+      return text.replace(new RegExp('(' + phrase + ')', 'gi'), '<span class="highlighted">$1</span>');
+    }
+    if (!phrase.indexOf(' ')) {
+      return text.replace(new RegExp('(' + phrase + ')', 'gi'), '<span class="highlighted">$1</span>');
+    }
+    if (phrase.indexOf('AND')) {
+      phrase = phrase.replace(/AND/g, '');
+    }
+    const phraseArray = (phrase.match(/\w+|"(?:\\"|[^"])+"/g) || []).map(s => s.replace(/['"]/g, ''));
+    phraseArray.forEach(ph => {
+      if (textMatches) {
+        const words = ph.match(/\w+/g) || [];
+        const lines: string[] = [];
+        let i = 0;
+        words.forEach(word => {
+          if (word === 'br') {
+            i++;
+            return;
+          }
+          if (lines[i] === undefined) {
+            lines[i] = '';
+          }
+          lines[i] += word + '[\\s*,!\\.;]*';
+        });
+        lines.forEach(line => {
+          line = line.substring(0, line.length - '[\\s*,!\\.;]*'.length);
+          text = text.replace(new RegExp('(\\b' + line + '[a-zA-Z]*\\b)', 'gi'), '<span class="highlightedMatch">$1</span>');
+        });
+      } else {
+        text = text.replace(new RegExp('(\\b' + ph + '[a-zA-Z]*\\b)', 'gi'), '<span class="highlighted">$1</span>');
+      }
+    });
+  } catch (error) {
+    // as before
+  }
+  return text;
+}
+
+/** transform() as it was before, built on runReplaceBefore. */
+function highlightBefore(text: string, phrase: string, alt: any[] | undefined, textMatches: boolean): string {
+  let result = String(text);
+  if (alt && alt.length > 0) {
+    alt.forEach(spelling => {
+      let newPhrase = phrase.toLowerCase();
+      if (newPhrase.indexOf(spelling.reg) > -1) {
+        newPhrase = newPhrase.replace(spelling.reg, spelling.orig);
+        result = runReplaceBefore(newPhrase, result, textMatches);
+      }
+    });
+  }
+  return runReplaceBefore(phrase, result, textMatches);
+}
 
 // The cases below are the AngularJS "highlight" filter's answers for the same input.
 describe('HighlightPipe', () => {
@@ -48,5 +113,162 @@ describe('HighlightPipe', () => {
     // The passages arrive as the JSON text of bds.fragment_pairs.
     expect(hl('Tyger Tyger, burning bright, In the forests', JSON.stringify(['Tyger Tyger burning<br>In the'])))
       .toBe('<span class="highlightedMatch">Tyger Tyger, burning</span> bright, <span class="highlightedMatch">In the</span> forests');
+  });
+
+  describe('with a phrase taken from a link', () => {
+    // Pieces of the Archive's HTML as the pipe receives them (titles, transcriptions, notes, copy information).
+    const pieces = [
+      'And did those feet in ancient time ANDROID',
+      '<i title="The Tyger">The Tyger</i> burning bright, in the forests of the night',
+      '<span class="tei-line">Tyger Tyger, burning bright,</span><br><span class="tei-line">In the forests of the night;</span>',
+      '<p>Thel&apos;s Motto, <b>1789</b>: Does the Eagle know what is in the pit?</p>',
+      '<a href="/copy/thel.b?descId=thel.b.illbk.01">The Book of Thel, copy B (1789)</a> and Songs of Innocence and of Experience',
+      "<div class=\"note\"><p>Blake's \"Tyger\" (1794) [plate 42], 'tyger' and THE TYGER.</p></div>",
+      'Copy AA, Object 5: Europe a Prophecy; 1794 and 1821'
+    ];
+
+    // Phrases made of letters, digits, spaces, apostrophes and double quotes.
+    const ordinary = [
+      'tyger', 'Tyger', 'TYGER', 'tyg', 'tyger bright', 'tyger tyger', 'burning bright', '"burning bright"', '"Tyger Tyger"',
+      ' tyger', ' tyger bright', '  two  spaces', 'feet AND time', 'AND feet', 'AND', 'tyger AND', 'ANDROID', "tyger's",
+      "'tyger'", "blake's tyger", "\"Blake's\"", '"don\'t"', 'thel 1789', '1789', '1794 1821', 'a', 'i', 'the', 'b',
+      'class', 'span', 'title', 'br', 'highlighted', 'note', 'p', 'apos', 'descId', '"tyger', 'tyger"',
+      'x"y"z', '"a" "b"', 'tyger "burning bright" forests', 'songs "of innocence" AND experience', 'europe prophecy',
+      '"Copy AA"', 'copy aa', "'", "''", '"thel\'s motto"', '0', '42 1794', 'innocence experience 1789'
+    ];
+
+    const text2000 = (() => {
+      let t = '';
+      while (t.length < 2000) t += 'Tyger Tyger burning bright In the forests of the night What immortal hand or eye ';
+      return t.slice(0, 2000);
+    })();
+
+    // The links of findings CF-1 and PR-3 and others of the same kind: a pattern
+    // in quotes, or a phrase starting with a space, that backtracks without end.
+    const freezing = [
+      'tyger "(\\w+\\s?)+#"',
+      'blake "(\\w+\\s?)*!"',
+      '"(\\w+\\s?)+$$"',
+      ' (\\w+\\s?)+#',
+      'tyger "([a-z]+\\s?)*!"',
+      '"(.*.*)*#"',
+      '"((a|b|c|d|e|f|g|h|i|j|k|l|m|n|o|p|q|r|s|t|u|v|w|x|y|z|\\s)+)+#"',
+      ' (([A-Za-z]+\\s*)+)+%'
+    ];
+
+    it('gives the same result as before for ordinary phrases, on every tab', () => {
+      expect(ordinary.length).toBeGreaterThanOrEqual(40);
+      let compared = 0;
+      [undefined, '#objects-with-text-matches'].forEach(tab => {
+        selectedTab = tab;
+        pieces.forEach(piece => {
+          ordinary.forEach(phrase => {
+            const before = highlightBefore(piece, phrase, undefined, !!tab);
+            expect([tab, phrase, piece, hl(piece, phrase)]).toEqual([tab, phrase, piece, before]);
+            compared++;
+          });
+        });
+      });
+      expect(compared).toBe(2 * pieces.length * ordinary.length);
+    });
+
+    it('gives the same result as before with alternative spellings and text-match passages', () => {
+      const alt = [{ reg: 'tiger', orig: 'tyger' }, { reg: 'experience', orig: 'experiance' }];
+      ['tiger', 'tiger bright', '"tiger"', ' tiger', 'songs of experience', 'tiger AND experience', "tiger's"].forEach(phrase => {
+        pieces.concat(['The Tyger and the tiger; Songs of Experiance']).forEach(piece => {
+          expect(hl(piece, phrase, alt)).toBe(highlightBefore(piece, phrase, alt, false));
+        });
+      });
+      selectedTab = '#objects-with-text-matches';
+      [JSON.stringify(['Tyger Tyger burning<br>In the']), JSON.stringify(['the night<br>Does the Eagle', 'In the']), 'tyger bright'].forEach(phrase => {
+        pieces.forEach(piece => expect(hl(piece, phrase)).toBe(highlightBefore(piece, phrase, undefined, true)));
+      });
+    });
+
+    it('finishes in under 50 ms on 2,000 characters for the links of CF-1 and PR-3 and others like them', () => {
+      [undefined, '#objects-with-text-matches'].forEach(tab => {
+        selectedTab = tab;
+        freezing.forEach(phrase => {
+          const start = Date.now();
+          const result = hl(text2000, phrase);
+          const took = Date.now() - start;
+          expect([phrase, took < 50]).toEqual([phrase, true]);
+          // the pattern characters are not in the text, so only plain words can be marked
+          expect(result.replace(/<span class="highlighted(Match)?">|<\/span>/g, '')).toBe(text2000);
+        });
+      });
+    });
+
+    it('matches a phrase\'s pattern characters as themselves', () => {
+      expect(hl('Tyger (1794) [plate 42] cost $5.00? a{2,1} x*y a|b c^d \\e', '"(1794)"'))
+        .toBe('Tyger <span class="highlighted">(1794)</span> [plate 42] cost $5.00? a{2,1} x*y a|b c^d \\e');
+      expect(hl('burning bright, burning. bright', '"burning."')).toBe('burning bright, <span class="highlighted">burning.</span> bright');
+      expect(hl('Is it the pit? or the pot', '"pit?"')).toBe('Is it the <span class="highlighted">pit?</span> or the pot');
+      expect(hl('Tyger (1794) [plate 42]', ' [plate 42]')).toBe('Tyger (1794)<span class="highlighted"> [plate 42]</span>');
+      expect(hl('cost $5.00 or $500', '"$5.00"')).toBe('cost <span class="highlighted">$5.00</span> or $500');
+      expect(hl('the pit.x or the pot', 'the "pit.x"'))
+        .toBe('<span class="highlighted">the</span> <span class="highlighted">pit.x</span> or <span class="highlighted">the</span> pot');
+    });
+
+    it('cannot remove or reorder parts of the HTML with groups', () => {
+      const html = '<i title="The Tyger">The Tyger</i> burning <b>bright</b>, in the forests';
+      const unmarked = (s: string) => s.replace(/<span class="highlighted">|<\/span>/g, '');
+      // Before, a phrase that closed the pipe's group early kept only that group of what it matched:
+      // here the words "The Tyger" and the closing </i> were cut out, and "Tyger" lost its "er".
+      expect(unmarked(highlightBefore(html, '"<i[^>]*>)(.*?</i>"', undefined, false))).toBe('<i title="The Tyger"> burning <b>bright</b>, in the forests');
+      expect(unmarked(highlightBefore(html, '"Tyg)er("', undefined, false))).toBe('<i title="The Tyg">The Tyg</i> burning <b>bright</b>, in the forests');
+      ['"<i[^>]*>)(.*?</i>"', '"Tyg)er("', ' <i[^>]*>)(.*?</i>', '"(.)(.)"', ' (<[^>]+>)(\\w+)', '"$2$1"', '"b>)(bright"', '"[^]*"',
+        'x "(\\w+)(\\s)(\\w+)"', 'x "Tyg)er("']
+        .forEach(phrase => expect([phrase, hl(html, phrase)]).toEqual([phrase, html]));
+      // Words beside such a part are still marked, and nothing else changes.
+      const marked = hl(html, 'tyger "(\\w+)(\\s)(\\w+)"');
+      expect(unmarked(marked)).toBe(html);
+      expect(marked).toBe(html.replace(/Tyger/g, '<span class="highlighted">Tyger</span>'));
+    });
+
+    it('builds a valid pattern from any phrase, so the try/catch is not needed to stay quiet', () => {
+      const invalid = ['"("', '" ("', ' (', '"[a-"', '"a{2,1}"', '"\\"', '"*"', '"?"', '"+tyger"', '")("', '"(?<"', '"\\k<x>"', 'x "["'];
+      invalid.forEach(phrase => {
+        const piece = phrase.replace(/"/g, '');
+        expect(() => new RegExp('(' + escapeRegExp(piece) + ')', 'gi')).not.toThrow();
+        expect(() => new RegExp('(\\b' + escapeRegExp(piece) + '[a-zA-Z]*\\b)', 'gi')).not.toThrow();
+      });
+      // The pipe marks the characters themselves, which it could not do if the pattern had failed.
+      expect(hl('Tyger ( bright', '"("')).toBe('Tyger <span class="highlighted">(</span> bright');
+      expect(hl('a{2,1} and a*', '"a{2,1}"')).toBe('<span class="highlighted">a{2,1}</span> and a*');
+      expect(hl('a\\b', '"\\"')).toBe('a<span class="highlighted">\\</span>b');
+      expect(hl('Tyger ( bright', ' (')).toBe('Tyger<span class="highlighted"> (</span> bright');
+    });
+
+    it('escapes every character with a meaning in a pattern, and nothing else', () => {
+      expect(escapeRegExp('.*+?^${}()|[]\\')).toBe('\\.\\*\\+\\?\\^\\$\\{\\}\\(\\)\\|\\[\\]\\\\');
+      expect(escapeRegExp("Tyger tyger 1794 Blake's \"Thel\"")).toBe("Tyger tyger 1794 Blake's \"Thel\"");
+    });
+
+    it('marks nothing for a phrase, or a quoted part, of quotation marks, apostrophes or blanks only', () => {
+      const html = '<i title="The Tyger">The Tyger</i> burning <b>bright</b>';
+      // Before, such a phrase broke up the tags of the HTML: a span between every two characters,
+      // around every blank, or around every word and tag name.
+      expect(highlightBefore(html, '"', undefined, false)).toContain('<<span class="highlighted"></span>i<span class="highlighted"></span> ');
+      expect(highlightBefore(html, '" "', undefined, false)).toContain('<i<span class="highlighted"> </span>title=');
+      expect(highlightBefore(html, ' ', undefined, false)).toContain('<i<span class="highlighted"> </span>title=');
+      expect(highlightBefore(html, 'x "\'"', undefined, false)).toContain('<<span class="highlighted">i</span>');
+      expect(highlightBefore(html, 'x " "', undefined, false)).toContain('<i<span class="highlighted"> title</span>=');
+
+      const nothing = ['"', '""', '"""', '" "', '"   "', ' ', '    ', 'x "\'"', '"\'" x', 'x "\'\'"', 'x " "', 'x "  " y', '\t', ' \t '];
+      [undefined, '#objects-with-text-matches'].forEach(tab => {
+        selectedTab = tab;
+        nothing.forEach(phrase => expect([tab, phrase, hl(html, phrase)]).toEqual([tab, phrase, html]));
+      });
+
+      // A word beside such a part is still marked, and a quoted blank between words changes nothing else.
+      selectedTab = undefined;
+      const bright = html.replace('bright', '<span class="highlighted">bright</span>');
+      expect(hl(html, 'bright "\'"')).toBe(bright);
+      expect(hl(html, '" " bright')).toBe(bright);
+      // An apostrophe in quotes, and a blank before a word, are still found as themselves.
+      expect(hl("Thel's Motto", '"\'"')).toBe('Thel<span class="highlighted">\'</span>s Motto');
+      expect(hl('The Tyger', ' tyger')).toBe('The<span class="highlighted"> Tyger</span>');
+    });
   });
 });
