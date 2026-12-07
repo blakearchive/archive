@@ -9,6 +9,7 @@ import { WorkTitleService } from '../services/worktitle.service';
 import { ReadingModeComponent } from './reading-mode.component';
 import { resetInputModalityForTests, simulateInputForTests } from '../a11y/input-modality';
 import { chromeScreenReaderClick } from '../a11y/virtual-press.testing';
+import { ListFitDirective } from '../a11y/list-fit.directive';
 
 // B13: Reading Mode rendered, read as a screen reader and a keyboard would.
 describe('ReadingModeComponent (rendered, keyboard and screen readers)', () => {
@@ -94,6 +95,17 @@ describe('ReadingModeComponent (rendered, keyboard and screen readers)', () => {
     expect(items.length).toBe(1);
     expect(items[0].getAttribute('role')).toBe('button');
     expect(items[0].getAttribute('aria-label')).toBe('Compare with copy D (Printed 1789)');
+  });
+
+  it('"Compare with Copy..." scrolls inside itself when it is taller than the room (D23), with nothing written while closed', () => {
+    const { fixture, $$ } = render();
+    const menu = $$('ul.dropdown-menu')[0];
+    const dir = fixture.debugElement.query(de => de.nativeElement === menu)?.injector.get(ListFitDirective, null);
+    expect(dir).toBeTruthy();
+    // (ng-reflect-* is written in development mode only, as for every bound input.)
+    expect(menu.getAttributeNames().filter(n => !n.startsWith('_ng') && !n.startsWith('ng-reflect-')).sort()).toEqual(['class', 'id', 'style']);
+    expect(menu.className).toBe('dropdown-menu');
+    expect(menu.getAttribute('style')).toBe('border-radius: 0px; top: inherit; bottom: 100%; margin: 2px 0 2px;');
   });
 
   it('a copy with no print date is named with the words the entry shows, without "null" or "undefined"', () => {

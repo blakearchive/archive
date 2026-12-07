@@ -25,6 +25,7 @@ import { PressableDirective } from '../a11y/pressable.directive';
 import { DialogDirective } from '../a11y/dialog.directive';
 import { FocusRestoreService } from '../a11y/focus-restore.service';
 import { AnnouncerService } from '../a11y/announcer.service';
+import { ListFitDirective } from '../a11y/list-fit.directive';
 
 /** What can be shown under the objects, or under one of them (AngularJS vm.apparatus / vm.apparatusArray). */
 const APPARATUS = [
@@ -81,7 +82,8 @@ const LETTER_APPARATUS = ['transcriptions', 'illustrationdescriptions', 'editors
     CopyInformationComponent,
     AnimateShowDirective,
     PressableDirective,
-    DialogDirective
+    DialogDirective,
+    ListFitDirective
   ],
   // For <ng-include>, the element AngularJS left around the essay of "illum".
   schemas: [CUSTOM_ELEMENTS_SCHEMA],
@@ -382,7 +384,7 @@ const LETTER_APPARATUS = ['transcriptions', 'illustrationdescriptions', 'editors
         <span class="gr-abbreviation" style="height:21px;font-size:13px">Compare with <span style="color:yellow;background:#1d1d1d">Copy {{compareCopyId}} (Printed {{compareCopyPrintDateString}})</span></span>
         <span class="gr-title">Show compare with</span>
     </button>
-    <ul class="dropdown-menu" style="border-radius:0px;top:inherit;bottom:100%;margin:2px 0 2px">
+    <ul class="dropdown-menu" style="border-radius:0px;top:inherit;bottom:100%;margin:2px 0 2px" [a11yListFit]="true">
         <ng-container *ngFor="let copy of bds.workCopies; trackBy: trackByIndex"><li *ngIf="copy.archive_copy_id != bds.copy?.archive_copy_id">
             <a (click)="showCompareWithFaster(copy.bad_id)" a11yPressable [attr.aria-label]="entryName(copy.archive_copy_id, copy.print_date_string)">{{copy.archive_copy_id}} (Printed {{copy.print_date_string}})</a>
         </li></ng-container>
