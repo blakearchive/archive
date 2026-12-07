@@ -439,11 +439,26 @@ describe('ListFitDirective (D23, D24)', () => {
     expect(list.outerHTML).toBe(before);
     frame();
     expect(list.outerHTML).toBe(before);
-    // Its text drawn lower than the button counts, down to where it is drawn.
+    // Its text drawn lower than the button counts (room 268 under it: the list no longer fits); the list that has to
+    // scroll then stops below the label's box, which takes clicks there (room 267).
     page.labelText = { left: 112, right: 158, bottom: 62 };
     frame();
-    expect(list.style.maxHeight).toBe('268px');
+    expect(list.style.maxHeight).toBe('267px');
     await open('pointer', false);
+    page.labelText = { left: 112, right: 158, bottom: 54 };
+    // A list that does not fit under the switch as drawn stops below the label's box, not at the drawn switch: a click
+    // there would go to the switch.
+    page.listBottomAtTop = 300; // room 244 under the drawn switch, 237 under the label's box
+    await open('pointer');
+    expect(list.style.maxHeight).toBe('237px');
+    await open('pointer', false);
+    // A label that takes no clicks (pointer-events none) covers only what it draws.
+    label.style.pointerEvents = 'none';
+    await open('pointer');
+    expect(list.style.maxHeight).toBe('244px');
+    await open('pointer', false);
+    label.style.pointerEvents = '';
+    page.listBottomAtTop = 330;
     page.labelText = { left: 112, right: 158, bottom: 54 };
     // A label that draws its box itself (a background, a border) counts to the end of its box.
     label.style.backgroundColor = '#fff';
@@ -458,6 +473,17 @@ describe('ListFitDirective (D23, D24)', () => {
     label.style.borderBottom = '1px solid #ccc';
     await open('pointer');
     expect(list.style.maxHeight).toBe('267px');
+  });
+
+  it('after a keyboard opening under the DPI switch the page makes room for four entries below what takes clicks (R5)', async () => {
+    const { list, open } = build();
+    page.listBottomAtTop = 600; page.scrollY = 520; // the list's bottom at 80
+    page.hang = { left: 100, right: 300, bottom: 56 }; // the switch's button
+    page.label = { left: 110, right: 160, bottom: 63 }; // its label's box (takes clicks), text drawn inside the button
+    page.labelText = { left: 112, right: 158, bottom: 54 };
+    await open('key');
+    expect((window.scrollBy as jest.Mock).mock.calls[0][0].top).toBe(-99); // four entries 116 - room 17
+    expect(list.style.maxHeight).toBe('116px');
   });
 
   it('a part of the banner cut off by a clip counts only down to the clip (overflow of a parent that holds it, clip)', async () => {

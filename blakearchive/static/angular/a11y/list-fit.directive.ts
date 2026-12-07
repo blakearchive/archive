@@ -13,7 +13,8 @@ interface Plan {
  * D23: a drop-down list that opens UPWARD from its button (Reading Mode's "Compare with": ul.dropdown-menu with
  * bottom:100%) scrolls inside itself when it is taller than the room between its button and the banner fixed to
  * the top of the window (including a part of the banner that hangs below it over the list, such as the 100/300
- * DPI switch, down to where it is drawn; not a tooltip passing over it, nor a part at opacity 0). Before, its top
+ * DPI switch, down to where it is drawn; a list that does not fit stops below what takes clicks there, the switch's
+ * labels reaching 7 pixels lower; not a tooltip passing over it, nor a part at opacity 0). Before, its top
  * entries lay above the top
  * of the page or under the banner, where nobody could see or click them and keyboard focus went out of sight.
  * D24: where the open list would run past the window's right edge (songsie.b's at 991 to 1024 pixels: entries cut
@@ -142,7 +143,8 @@ export class ListFitDirective implements OnInit, OnDestroy {
   private key(): string {
     const list = this.list;
     const box = list.getBoundingClientRect();
-    return [box.bottom, box.left, box.right, this.bannerBottom(box), window.innerHeight, listFitBrowser.viewportWidth(),
+    const edges = this.bannerEdges(box);
+    return [box.bottom, box.left, box.right, edges.drawn, edges.cover, window.innerHeight, listFitBrowser.viewportWidth(),
       list.scrollHeight, list.scrollWidth].join('|');
   }
 
@@ -161,8 +163,14 @@ export class ListFitDirective implements OnInit, OnDestroy {
       : [];
   }
 
+  /** The banner's bottom edges over the list (see bannerEdges below). */
+  private bannerEdges(over: { left: number; right: number }): BannerEdges {
+    return bannerEdges(fixedBanner(this.a11yListFitBanner), this.hanging, over.left, over.right);
+  }
+
+  /** The edge a limited list stops at, and that the keyboard page scroll makes room under (R5). */
   private bannerBottom(over: { left: number; right: number }): number {
-    return bannerBottom(fixedBanner(this.a11yListFitBanner), this.hanging, over.left, over.right);
+    return this.bannerEdges(over).cover;
   }
 
   private stop(): void {
@@ -233,7 +241,12 @@ export class ListFitDirective implements OnInit, OnDestroy {
     const viewportWidth = listFitBrowser.viewportWidth();
     const shift = listShiftLeft({ left: at.left, right: at.left + at.width, viewportWidth });
     const left = at.left - shift;
-    const height = listFitHeight({ ...m, listBottom: at.bottom, bannerBottom: this.bannerBottom({ left, right: left + at.width }) });
+    // Whether it fits is measured under the banner as it is DRAWN (R1: a list that nothing drawn covers is left as it
+    // is, as on the old site); a list that does not fit stops at the edge of what takes clicks there (the DPI switch's
+    // labels reach 7 pixels below the switch as drawn), so that every entry of a limited list can be clicked.
+    const edges = this.bannerEdges({ left, right: left + at.width });
+    const fits = listFitHeight({ ...m, listBottom: at.bottom, bannerBottom: edges.drawn }) === null;
+    const height = fits ? null : listFitHeight({ ...m, listBottom: at.bottom, bannerBottom: edges.cover });
     // The ring inside the entries: where the list scrolls (the scrolling box clips the outer ring), and where the
     // list is drawn so near the window's edge that the outer ring's side there would not be drawn.
     const inset = height !== null || listRingCut({ left, right: left + at.width, viewportWidth });
@@ -352,51 +365,67 @@ export class ListFitDirective implements OnInit, OnDestroy {
 }
 
 /**
- * The bottom edge of the banner fixed to the top of the window above the list (between left and right), 0 when it
- * is not shown or not fixed. Parts of the banner drawn below its own box count too where they are over the list:
- * the 100/300 DPI switch hangs under the banner's right end (measured at 1024 pixels: 21 pixels, over the list's
- * first entry), and the banner is drawn over the list. A part counts down to where it is drawn (drawnBottom), not
- * down to the end of a box that draws nothing there.
+ * Two bottom edges of the banner over the list: drawn, down to where something is drawn over it (whether the list
+ * fits is measured under this edge); cover, down to where something is drawn OR takes a mouse click there (a list
+ * that does not fit stops at this edge). They differ under the 100/300 DPI switch, whose labels' boxes reach 7 pixels
+ * below the switch as it is drawn and take the clicks there (a click on an entry in that band went to the switch).
  */
-function bannerBottom(banner: Element | null, parts: Element[], left: number, right: number): number {
-  if (!banner) {
-    return 0;
-  }
-  const box = banner.getBoundingClientRect();
-  if (box.height <= 0) {
-    return 0;
-  }
-  let bottom = box.bottom;
-  for (const part of parts) {
-    const r = part.getBoundingClientRect();
-    if (r.width > 0 && r.height > 0 && r.left < right && r.right > left) {
-      bottom = Math.max(bottom, drawnBottom(part, banner, r, left, right));
-    }
-  }
-  return Math.max(0, bottom);
+interface BannerEdges {
+  drawn: number;
+  cover: number;
 }
 
 /**
- * How far down a part of the banner is drawn over the list (between left and right): -Infinity when it draws nothing
- * there. Its box counts when it draws something itself (a background, a border, a shadow, an image, or content of
- * ::before/::after, such as an icon); otherwise only its own text counts, down to where the text is drawn. The labels
- * of the 100/300 DPI switch are such boxes: inline-block, 21 pixels high, set 7 pixels lower than their button by its
- * padding, so that they end 7 pixels below the switch as it is drawn (measured at 1,400 pixels: the switch 52 to 73,
- * the labels' boxes 59 to 80, their text 54 to 70). Counted to the end of the box, they cut a list that nothing
- * covers. A part that is hidden (visibility) or transparent (opacity 0, on it or on one of its parents in the banner)
- * draws nothing. A part cut off by a clip (overflow other than visible on a parent that holds it, or the property
- * clip, as Bootstrap's .sr-only uses it) counts only down to the clip's edge.
+ * The bottom edges of the banner fixed to the top of the window above the list (between left and right), 0 when it
+ * is not shown or not fixed. Parts of the banner below its own box count too where they are over the list: the
+ * 100/300 DPI switch hangs under the banner's right end (measured at 1024 pixels: 21 pixels, over the list's first
+ * entry), and the banner is drawn over the list. A part counts down to where it is drawn, and for cover also down to
+ * the end of its box where that takes clicks (partEdges), not down to the end of a box that draws nothing there.
  */
-function drawnBottom(part: Element, banner: Element, box: DOMRect, left: number, right: number): number {
+function bannerEdges(banner: Element | null, parts: Element[], left: number, right: number): BannerEdges {
+  if (!banner) {
+    return { drawn: 0, cover: 0 };
+  }
+  const box = banner.getBoundingClientRect();
+  if (box.height <= 0) {
+    return { drawn: 0, cover: 0 };
+  }
+  let drawn = box.bottom;
+  let cover = box.bottom;
+  for (const part of parts) {
+    const r = part.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0 && r.left < right && r.right > left) {
+      const e = partEdges(part, banner, r, left, right);
+      drawn = Math.max(drawn, e.drawn);
+      cover = Math.max(cover, e.cover);
+    }
+  }
+  return { drawn: Math.max(0, drawn), cover: Math.max(0, cover) };
+}
+
+/**
+ * How far down a part of the banner is drawn over the list (between left and right), and how far down it covers the
+ * list for a mouse (drawn, or its box where it takes clicks): -Infinity when it does neither there. Its box counts as
+ * drawn when it draws something itself (a background, a border, a shadow, an image, or content of ::before/::after,
+ * such as an icon); otherwise only its own text counts, down to where the text is drawn. The labels of the 100/300 DPI
+ * switch are such boxes: inline-block, 21 pixels high, set 7 pixels lower than their button by its padding, so that
+ * they end 7 pixels below the switch as it is drawn (measured at 1,400 pixels: the switch 52 to 73, the labels' boxes
+ * 59 to 80, their text 54 to 70). Counted as drawn to the end of the box, they cut a list that nothing covers; but a
+ * click in those 7 pixels goes to the switch. A part that is hidden (visibility) or transparent (opacity 0, on it or on
+ * one of its parents in the banner) does neither. A part cut off by a clip (overflow other than visible on a parent
+ * that holds it, or the property clip, as Bootstrap's .sr-only uses it) counts only down to the clip's edge.
+ */
+function partEdges(part: Element, banner: Element, box: DOMRect, left: number, right: number): BannerEdges {
+  const none = { drawn: -Infinity, cover: -Infinity };
   const cs = getComputedStyle(part);
   if (cs.visibility === 'hidden' || parseFloat(cs.opacity) === 0) {
-    return -Infinity;
+    return none;
   }
   let limit = Infinity;
   const own = clipRect(cs, () => box);
   if (own) {
     if (own.bottom <= own.top || own.right <= left || own.left >= right) {
-      return -Infinity;
+      return none;
     }
     limit = own.bottom;
   }
@@ -406,7 +435,7 @@ function drawnBottom(part: Element, banner: Element, box: DOMRect, left: number,
   for (let e: Element | null = part.parentElement; e && e !== banner; e = e.parentElement) {
     const s = getComputedStyle(e);
     if (parseFloat(s.opacity) === 0) {
-      return -Infinity;
+      return none;
     }
     if (flow === 'fixed' || (flow === 'absolute' && (!s.position || s.position === 'static'))) {
       continue;
@@ -416,19 +445,27 @@ function drawnBottom(part: Element, banner: Element, box: DOMRect, left: number,
     if (clips(s)) {
       const b = boxOf();
       if (b.right <= left || b.left >= right) {
-        return -Infinity;
+        return none;
       }
       limit = Math.min(limit, b.bottom - (parseFloat(s.borderBottomWidth) || 0));
     }
     const c = clipRect(s, boxOf);
     if (c) {
       if (c.bottom <= c.top || c.right <= left || c.left >= right) {
-        return -Infinity;
+        return none;
       }
       limit = Math.min(limit, c.bottom);
     }
     flow = s.position;
   }
+  const drawn = Math.min(drawnBottom(part, cs, box, left, right), limit);
+  // Its box takes clicks unless pointer-events is none (then only what it draws covers the list).
+  const cover = cs.pointerEvents === 'none' ? drawn : Math.max(drawn, Math.min(box.bottom, limit));
+  return { drawn, cover };
+}
+
+/** How far down a part draws over the list itself: its box, or else its own text (see partEdges). */
+function drawnBottom(part: Element, cs: CSSStyleDeclaration, box: DOMRect, left: number, right: number): number {
   let bottom = -Infinity;
   if (paintsItself(part, cs)) {
     bottom = box.bottom;
@@ -448,7 +485,7 @@ function drawnBottom(part: Element, banner: Element, box: DOMRect, left: number,
       bottom = Math.min(bottom, box.bottom - (parseFloat(cs.borderBottomWidth) || 0));
     }
   }
-  return Math.min(bottom, limit);
+  return bottom;
 }
 
 /** Whether a box clips what it holds (overflow other than visible). */
