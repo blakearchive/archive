@@ -3,7 +3,9 @@ from blakearchive import app, models, services, config
 # from test.mock import MockBlakeDataService
 
 # Configuration for local test runs belongs here
-app.config["DEBUG"] = True
+# The servers load this module through wsgi.py, so debugging stays off unless config.py sets debug = True;
+# "python run.py" turns it on below.
+app.config["DEBUG"] = bool(getattr(config, "debug", False))
 app.config["SECRET_KEY"] = config.app_secret_key
 app.config["SQLALCHEMY_DATABASE_URI"] = config.db_connection_string
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
@@ -73,4 +75,4 @@ def catch_all(path):
 
 
 if __name__ == "__main__":
-    app.run(port=8002)
+    app.run(port=8002, debug=True)

@@ -259,5 +259,20 @@ class SearchResponseTypeTests(AppTestCase):
         self.assertEqual(response.get_data(), json.dumps(result).encode("utf-8"))
 
 
+class DebugSettingHttpTests(unittest.TestCase):
+    """BE-5 / PY-4: the app that wsgi.py loads from run.py has debugging off unless config.debug says so."""
+
+    def test_debug_follows_config_debug_and_is_off_without_it(self):
+        self.assertEqual(app.debug, bool(getattr(config, "debug", False)))
+        if not hasattr(config, "debug"):
+            self.assertFalse(app.debug)
+            self.assertFalse(app.config["DEBUG"])
+
+    def test_the_rest_of_the_start_up_settings_are_unchanged(self):
+        self.assertEqual(app.config["SECRET_KEY"], config.app_secret_key)
+        self.assertEqual(app.config["SQLALCHEMY_DATABASE_URI"], config.db_connection_string)
+        self.assertIs(app.config["SQLALCHEMY_TRACK_MODIFICATIONS"], False)
+
+
 if __name__ == "__main__":
     unittest.main()
