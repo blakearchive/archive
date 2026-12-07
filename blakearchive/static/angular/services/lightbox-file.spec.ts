@@ -301,8 +301,13 @@ describe('readLightboxFile', () => {
       ]);
       expect(srcs([
         'javascript:alert(1)', ' javascript:alert(1)', '//evil.example/a.jpg', 'data:text/html,<script>alert(1)</script>',
-        'images/a.jpg', 'file:///etc/passwd', 'blob:x', '', 5, null, { source: evil }
+        'images/a.jpg', 'file:///etc/passwd', 'blob:x', '', 5, null, { source: evil },
+        // a browser reads each of these as //evil.example/a.jpg
+        '/\\evil.example/a.jpg', '/\t/evil.example/a.jpg', '/\n/evil.example/a.jpg', '/\r/evil.example/a.jpg', '\\/evil.example/a.jpg',
+        '\t//evil.example/a.jpg'
       ])).toEqual([]);
+      // a backslash or a tab further on stays inside the Archive's own site
+      expect(srcs(['/images\\a.jpg', '/images/a\tb.jpg'])).toEqual(['/images\\a.jpg', '/images/a\tb.jpg']);
     });
 
     it('loads a 5 MB data: image', () => {

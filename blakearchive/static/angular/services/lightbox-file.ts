@@ -61,9 +61,11 @@ const COLOUR = /^(#[0-9a-f]{3,8}|(rgba?|hsla?)\([\d\s.,%+-]*\)|[a-z]+|)$/i;
 /**
  * Where an image may come from: a data: image (a cropped image), an http(s)
  * address (what fabric's getSrc() saves), or an address on the Archive's own
- * site that starts with one slash.
+ * site that starts with one slash. A second slash, a backslash, a tab or a
+ * line break right after that slash is refused: a browser reads "/\host/x"
+ * and "/<tab>/host/x" as "//host/x", an address on another site.
  */
-const SOURCE = /^(data:image\/|https?:\/\/|\/(?!\/))/;
+const SOURCE = /^(data:image\/|https?:\/\/|\/(?![\/\\\t\n\r]))/;
 
 const has = (o: object, key: string) => Object.prototype.hasOwnProperty.call(o, key);
 

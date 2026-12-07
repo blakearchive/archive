@@ -132,8 +132,8 @@ describe('HighlightPipe', () => {
       'tyger', 'Tyger', 'TYGER', 'tyg', 'tyger bright', 'tyger tyger', 'burning bright', '"burning bright"', '"Tyger Tyger"',
       ' tyger', ' tyger bright', '  two  spaces', 'feet AND time', 'AND feet', 'AND', 'tyger AND', 'ANDROID', "tyger's",
       "'tyger'", "blake's tyger", "\"Blake's\"", '"don\'t"', 'thel 1789', '1789', '1794 1821', 'a', 'i', 'the', 'b',
-      'class', 'span', 'title', 'br', 'highlighted', 'note', 'p', 'apos', 'descId', '"tyger', 'tyger"', '"', '""', '" "',
-      'x"y"z', '"a" "b"', 'tyger "burning bright" forests', 'songs "of innocence" AND experience', ' ', 'europe prophecy',
+      'class', 'span', 'title', 'br', 'highlighted', 'note', 'p', 'apos', 'descId', '"tyger', 'tyger"',
+      'x"y"z', '"a" "b"', 'tyger "burning bright" forests', 'songs "of innocence" AND experience', 'europe prophecy',
       '"Copy AA"', 'copy aa', "'", "''", '"thel\'s motto"', '0', '42 1794', 'innocence experience 1789'
     ];
 
@@ -243,6 +243,32 @@ describe('HighlightPipe', () => {
     it('escapes every character with a meaning in a pattern, and nothing else', () => {
       expect(escapeRegExp('.*+?^${}()|[]\\')).toBe('\\.\\*\\+\\?\\^\\$\\{\\}\\(\\)\\|\\[\\]\\\\');
       expect(escapeRegExp("Tyger tyger 1794 Blake's \"Thel\"")).toBe("Tyger tyger 1794 Blake's \"Thel\"");
+    });
+
+    it('marks nothing for a phrase, or a quoted part, of quotation marks, apostrophes or blanks only', () => {
+      const html = '<i title="The Tyger">The Tyger</i> burning <b>bright</b>';
+      // Before, such a phrase broke up the tags of the HTML: a span between every two characters,
+      // around every blank, or around every word and tag name.
+      expect(highlightBefore(html, '"', undefined, false)).toContain('<<span class="highlighted"></span>i<span class="highlighted"></span> ');
+      expect(highlightBefore(html, '" "', undefined, false)).toContain('<i<span class="highlighted"> </span>title=');
+      expect(highlightBefore(html, ' ', undefined, false)).toContain('<i<span class="highlighted"> </span>title=');
+      expect(highlightBefore(html, 'x "\'"', undefined, false)).toContain('<<span class="highlighted">i</span>');
+      expect(highlightBefore(html, 'x " "', undefined, false)).toContain('<i<span class="highlighted"> title</span>=');
+
+      const nothing = ['"', '""', '"""', '" "', '"   "', ' ', '    ', 'x "\'"', '"\'" x', 'x "\'\'"', 'x " "', 'x "  " y', '\t', ' \t '];
+      [undefined, '#objects-with-text-matches'].forEach(tab => {
+        selectedTab = tab;
+        nothing.forEach(phrase => expect([tab, phrase, hl(html, phrase)]).toEqual([tab, phrase, html]));
+      });
+
+      // A word beside such a part is still marked, and a quoted blank between words changes nothing else.
+      selectedTab = undefined;
+      const bright = html.replace('bright', '<span class="highlighted">bright</span>');
+      expect(hl(html, 'bright "\'"')).toBe(bright);
+      expect(hl(html, '" " bright')).toBe(bright);
+      // An apostrophe in quotes, and a blank before a word, are still found as themselves.
+      expect(hl("Thel's Motto", '"\'"')).toBe('Thel<span class="highlighted">\'</span>s Motto');
+      expect(hl('The Tyger', ' tyger')).toBe('The<span class="highlighted"> Tyger</span>');
     });
   });
 });

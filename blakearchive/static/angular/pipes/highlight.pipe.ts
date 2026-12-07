@@ -57,7 +57,10 @@ export class HighlightPipe implements PipeTransform {
   }
 
   private runReplace(phrase: string, text: string): string {
-    if (phrase === '') {
+    // Nothing to find in an empty phrase or in one of blanks only. A phrase of
+    // blanks was matched whole (see below), which marked every blank in the
+    // text and so broke up every tag that has an attribute.
+    if (phrase.trim() === '') {
       return text;
     }
 
@@ -69,6 +72,12 @@ export class HighlightPipe implements PipeTransform {
     try {
       if (phrase.startsWith('"') && phrase.endsWith('"')) {
         phrase = phrase.replace(/"/g, '');
+        // Only quotation marks (a link with ?search=%22), or blanks between
+        // them: the empty pattern matched between every two characters of the
+        // text, inside its tags too, and the page showed broken markup.
+        if (phrase.trim() === '') {
+          return text;
+        }
         return text.replace(new RegExp('(' + escapeRegExp(phrase) + ')', 'gi'), '<span class="highlighted">$1</span>');
       }
 
@@ -85,6 +94,12 @@ export class HighlightPipe implements PipeTransform {
       const textMatches = this.appState.getCurrentState().selectedTab === '#objects-with-text-matches';
 
       phraseArray.forEach(ph => {
+        // A quoted part with nothing in it but apostrophes or blanks ("'",
+        // " "): with nothing to find, the word pattern below marked every
+        // word of the text, the names of its tags included.
+        if (ph.trim() === '') {
+          return;
+        }
         if (textMatches) {
           // The phrase is a passage of text, its lines separated by <br>:
           // highlight each line, allowing for the punctuation between words.
