@@ -70,7 +70,7 @@ describe('listFitWidth (D23, R7)', () => {
   standalone: true,
   imports: [ListFitDirective, NgFor],
   template: `
-    <nav class="navbar-fixed-top" style="position:fixed;top:0"><span class="hang"></span></nav>
+    <nav class="navbar-fixed-top" style="position:fixed;top:0"><span class="hang"></span><div class="tooltip bottom fade"><div class="tooltip-inner">Reading Mode</div></div></nav>
     <span class="dropdown" [class.open]="open"><button dropdown-toggle>Compare with</button>
       <ul class="dropdown-menu" style="border-radius:0px;top:inherit;bottom:100%;margin:2px 0 2px" [a11yListFit]="true">
         <li *ngFor="let c of copies"><a tabindex="0">{{ c }}</a></li>
@@ -86,7 +86,8 @@ class HostComponent {
 describe('ListFitDirective (D23)', () => {
   const ENTRY = 26;
   const FRAME = 12; // padding 5 + 5, border 1 + 1
-  let page: { scrollY: number; listBottomAtTop: number; banner: number; innerHeight: number; hang: { left: number; right: number; bottom: number } | null };
+  type Part = { left: number; right: number; bottom: number };
+  let page: { scrollY: number; listBottomAtTop: number; banner: number; innerHeight: number; hang: Part | null; tip: Part | null };
   // Animation frames, run by hand: frame() runs the callbacks asked for since the last frame.
   let frames: Map<number, FrameRequestCallback>;
   let frameIds = 0;
@@ -98,7 +99,7 @@ describe('ListFitDirective (D23)', () => {
 
   beforeEach(() => {
     resetInputModalityForTests();
-    page = { scrollY: 0, listBottomAtTop: 861, banner: 52, innerHeight: 900, hang: null };
+    page = { scrollY: 0, listBottomAtTop: 861, banner: 52, innerHeight: 900, hang: null, tip: null };
     Object.defineProperty(window, 'scrollY', { configurable: true, get: () => page.scrollY });
     Object.defineProperty(window, 'innerHeight', { configurable: true, get: () => page.innerHeight });
     (window as any).scrollBy = jest.fn((o: ScrollToOptions) => { page.scrollY += o.top || 0; });
@@ -137,9 +138,11 @@ describe('ListFitDirective (D23)', () => {
       if (this === toggle) {
         return rect(bottom() + 2, 21);
       }
-      if (this.classList.contains('hang') && page.hang) {
-        // A part of the banner drawn below it (as the 100/300 DPI switch is).
-        const h = page.hang;
+      // A part of the banner drawn below it (as the 100/300 DPI switch is), and a tooltip of the banner hanging
+      // below it (as the R button's does, measured 45 to 181 at 991 pixels).
+      const h = this.classList.contains('hang') ? page.hang
+        : this.classList.contains('tooltip') || this.classList.contains('tooltip-inner') ? page.tip : null;
+      if (h) {
         return { top: page.banner, bottom: h.bottom, height: h.bottom - page.banner, left: h.left, right: h.right, width: h.right - h.left, x: h.left, y: page.banner, toJSON: () => ({}) } as DOMRect;
       }
       return this.tagName === 'LI' ? rect(0, ENTRY) : rect(0, 0);
@@ -293,6 +296,37 @@ describe('ListFitDirective (D23)', () => {
     page.listBottomAtTop = 330; // room 278 under the banner, 257 under the part; list 272
     await open('pointer');
     expect(list.style.maxHeight).toBe('257px');
+  });
+
+  it('a tooltip of the banner hanging over a list that fits changes nothing (R1), nor does a part at opacity 0', async () => {
+    const { fixture, list, open } = build();
+    const hang = fixture.nativeElement.querySelector('.hang') as HTMLElement;
+    page.listBottomAtTop = 400; // room 348 under the banner, list 272
+    page.tip = { left: 50, right: 120, bottom: 181 }; // room 219 under the tooltip
+    const before = list.outerHTML;
+    await open('pointer');
+    expect(list.outerHTML).toBe(before);
+    frame();
+    expect(list.outerHTML).toBe(before);
+    await open('pointer', false);
+    // A part of the banner that hangs over the list but is transparent (opacity 0, on it or on a parent).
+    page.tip = null;
+    page.hang = { left: 50, right: 120, bottom: 181 };
+    hang.style.opacity = '0';
+    await open('pointer');
+    expect(list.outerHTML).toBe(before);
+    hang.style.opacity = '';
+    frame();
+    expect(list.style.maxHeight).toBe('219px');
+  });
+
+  it('after a keyboard opening under a fading tooltip the page is scrolled only as far as the banner needs (R5)', async () => {
+    const { list, open } = build();
+    page.listBottomAtTop = 600; page.scrollY = 520; // room 28 under the banner, four entries need 116
+    page.tip = { left: 50, right: 120, bottom: 181 };
+    await open('key');
+    expect((window.scrollBy as jest.Mock).mock.calls[0][0].top).toBe(-88);
+    expect(list.style.maxHeight).toBe('116px');
   });
 
   it('widens the list by an always-shown scrollbar that would cut the text off', async () => {

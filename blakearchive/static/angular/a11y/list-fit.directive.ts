@@ -6,8 +6,8 @@ import { ListFitMeasure, listFitHeight, listFitWidth, listRoomScroll } from './l
  * D23: a drop-down list that opens UPWARD from its button (Reading Mode's "Compare with": ul.dropdown-menu with
  * bottom:100%) scrolls inside itself when it is taller than the room between its button and the banner fixed to
  * the top of the window (including a part of the banner that hangs below it over the list, such as the 100/300
- * DPI switch). Before, its top entries lay above the top of the page or under the banner, where nobody
- * could see or click them and keyboard focus went out of sight.
+ * DPI switch; not a tooltip passing over it, nor a part at opacity 0). Before, its top entries lay above the top
+ * of the page or under the banner, where nobody could see or click them and keyboard focus went out of sight.
  *
  *   <ul class="dropdown-menu" [a11yListFit]="true"> ... </ul>
  *
@@ -124,7 +124,8 @@ export class ListFitDirective implements OnInit, OnDestroy {
     const banner = fixedBanner(this.a11yListFitBanner);
     const edge = banner ? banner.getBoundingClientRect().bottom : 0;
     this.hanging = banner
-      ? Array.from(banner.querySelectorAll('*')).filter(part => part.getBoundingClientRect().bottom > edge)
+      ? Array.from(banner.querySelectorAll('*')).filter(part => part.getBoundingClientRect().bottom > edge
+        && !part.closest(PASSING))
       : [];
   }
 
@@ -267,12 +268,32 @@ function bannerBottom(banner: Element | null, parts: Element[], left: number, ri
   let bottom = box.bottom;
   for (const part of parts) {
     const r = part.getBoundingClientRect();
-    if (r.bottom > bottom && r.width > 0 && r.height > 0 && r.left < right && r.right > left
-      && getComputedStyle(part).visibility !== 'hidden') {
+    if (r.bottom > bottom && r.width > 0 && r.height > 0 && r.left < right && r.right > left && drawn(part, banner)) {
       bottom = r.bottom;
     }
   }
   return Math.max(0, bottom);
+}
+
+/**
+ * What passes over the banner without being part of it: a tooltip (Bootstrap's, shown on hover and, D3, on keyboard
+ * focus) or a popover, also while it fades in or out. Measured: the tooltip of the banner's R button hangs 130
+ * pixels below the banner and stays in the page at opacity 0 for some 400 ms after the pointer or focus left; counted
+ * as banner, it cut a list that fits (a change a mouse user sees) and made the page scroll too far (R5).
+ */
+const PASSING = '.tooltip, .popover';
+
+/** Not hidden (visibility) and not transparent (opacity 0, on the part or on one of its parents in the banner). */
+function drawn(part: Element, banner: Element): boolean {
+  if (getComputedStyle(part).visibility === 'hidden') {
+    return false;
+  }
+  for (let e: Element | null = part; e && e !== banner; e = e.parentElement) {
+    if (parseFloat(getComputedStyle(e).opacity) === 0) {
+      return false;
+    }
+  }
+  return true;
 }
 
 /** The banner, when it is fixed to the top of the window (below 768 pixels it is not). */
