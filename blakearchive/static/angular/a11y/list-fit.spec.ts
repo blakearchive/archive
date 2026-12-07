@@ -70,7 +70,7 @@ describe('listFitWidth (D23, R7)', () => {
   standalone: true,
   imports: [ListFitDirective, NgFor],
   template: `
-    <nav class="navbar-fixed-top" style="position:fixed;top:0"></nav>
+    <nav class="navbar-fixed-top" style="position:fixed;top:0"><span class="hang"></span></nav>
     <span class="dropdown" [class.open]="open"><button dropdown-toggle>Compare with</button>
       <ul class="dropdown-menu" style="border-radius:0px;top:inherit;bottom:100%;margin:2px 0 2px" [a11yListFit]="true">
         <li *ngFor="let c of copies"><a tabindex="0">{{ c }}</a></li>
@@ -86,7 +86,7 @@ class HostComponent {
 describe('ListFitDirective (D23)', () => {
   const ENTRY = 26;
   const FRAME = 12; // padding 5 + 5, border 1 + 1
-  let page: { scrollY: number; listBottomAtTop: number; banner: number; innerHeight: number };
+  let page: { scrollY: number; listBottomAtTop: number; banner: number; innerHeight: number; hang: { left: number; right: number; bottom: number } | null };
   // Animation frames, run by hand: frame() runs the callbacks asked for since the last frame.
   let frames: Map<number, FrameRequestCallback>;
   let frameIds = 0;
@@ -98,7 +98,7 @@ describe('ListFitDirective (D23)', () => {
 
   beforeEach(() => {
     resetInputModalityForTests();
-    page = { scrollY: 0, listBottomAtTop: 861, banner: 52, innerHeight: 900 };
+    page = { scrollY: 0, listBottomAtTop: 861, banner: 52, innerHeight: 900, hang: null };
     Object.defineProperty(window, 'scrollY', { configurable: true, get: () => page.scrollY });
     Object.defineProperty(window, 'innerHeight', { configurable: true, get: () => page.innerHeight });
     (window as any).scrollBy = jest.fn((o: ScrollToOptions) => { page.scrollY += o.top || 0; });
@@ -129,13 +129,18 @@ describe('ListFitDirective (D23)', () => {
     const rect = (top: number, h: number, w = 160) => ({ top, bottom: top + h, height: h, left: 0, right: w, width: w, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
     jest.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
       if (this === list) {
-        return rect(bottom() - height(), height());
+        return rect(bottom() - height(), height(), parseFloat(list.style.width) || 160);
       }
       if (this === nav) {
         return rect(0, page.banner, 1400);
       }
       if (this === toggle) {
         return rect(bottom() + 2, 21);
+      }
+      if (this.classList.contains('hang') && page.hang) {
+        // A part of the banner drawn below it (as the 100/300 DPI switch is).
+        const h = page.hang;
+        return { top: page.banner, bottom: h.bottom, height: h.bottom - page.banner, left: h.left, right: h.right, width: h.right - h.left, x: h.left, y: page.banner, toJSON: () => ({}) } as DOMRect;
       }
       return this.tagName === 'LI' ? rect(0, ENTRY) : rect(0, 0);
     });
@@ -269,6 +274,27 @@ describe('ListFitDirective (D23)', () => {
     expect(list.hasAttribute('tabindex')).toBe(false);
   });
 
+  it('keeps the list below a part of the banner that hangs below it over the list, not one beside it', async () => {
+    const { fixture, list, open } = build();
+    const hang = fixture.nativeElement.querySelector('.hang') as HTMLElement;
+    page.listBottomAtTop = 200; // room 148 below the banner
+    page.hang = { left: 1200, right: 1400, bottom: 73 }; // beside the list (0 to 160)
+    await open('pointer');
+    expect(list.style.maxHeight).toBe('148px');
+    page.hang = { left: 100, right: 300, bottom: 73 }; // over its right end
+    frame();
+    expect(list.style.maxHeight).toBe('127px');
+    hang.style.visibility = 'hidden';
+    frame();
+    expect(list.style.maxHeight).toBe('148px');
+    await open('pointer', false);
+    hang.style.visibility = '';
+    // A list that fits under the banner, but not under the part hanging over it, is limited too.
+    page.listBottomAtTop = 330; // room 278 under the banner, 257 under the part; list 272
+    await open('pointer');
+    expect(list.style.maxHeight).toBe('257px');
+  });
+
   it('widens the list by an always-shown scrollbar that would cut the text off', async () => {
     const { list, open } = build();
     page.listBottomAtTop = 200;
@@ -277,5 +303,14 @@ describe('ListFitDirective (D23)', () => {
     Object.defineProperty(list, 'scrollWidth', { configurable: true, get: () => 155 });
     await open('pointer');
     expect(list.style.width).toBe('175px');
+    expect(list.style.maxHeight).toBe('148px');
+    // Made wider, it reaches under a part of the banner that was beside it.
+    await open('pointer', false);
+    page.hang = { left: 165, right: 300, bottom: 73 };
+    await open('pointer');
+    expect(list.style.width).toBe('175px');
+    expect(list.style.maxHeight).toBe('127px');
+    frame();
+    expect(list.style.maxHeight).toBe('127px');
   });
 });

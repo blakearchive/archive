@@ -5,7 +5,8 @@ import { ListFitMeasure, listFitHeight, listFitWidth, listRoomScroll } from './l
 /**
  * D23: a drop-down list that opens UPWARD from its button (Reading Mode's "Compare with": ul.dropdown-menu with
  * bottom:100%) scrolls inside itself when it is taller than the room between its button and the banner fixed to
- * the top of the window. Before, its top entries lay above the top of the page or under the banner, where nobody
+ * the top of the window (including a part of the banner that hangs below it over the list, such as the 100/300
+ * DPI switch). Before, its top entries lay above the top of the page or under the banner, where nobody
  * could see or click them and keyboard focus went out of sight.
  *
  *   <ul class="dropdown-menu" [a11yListFit]="true"> ... </ul>
@@ -108,8 +109,27 @@ export class ListFitDirective implements OnInit, OnDestroy {
 
   private key(): string {
     const list = this.list;
-    return [list.getBoundingClientRect().bottom, bannerBottom(this.a11yListFitBanner), window.innerHeight,
-      list.scrollHeight, list.scrollWidth].join('|');
+    const box = list.getBoundingClientRect();
+    return [box.bottom, box.left, box.right, this.bannerBottom(box), window.innerHeight, list.scrollHeight,
+      list.scrollWidth].join('|');
+  }
+
+  /**
+   * The parts of the banner drawn below its own box (looked for when the list is fitted, so that the frame watch
+   * reads only these: the banner holds some 1,200 elements, most of them the hidden works menu).
+   */
+  private hanging: Element[] = [];
+
+  private findHanging(): void {
+    const banner = fixedBanner(this.a11yListFitBanner);
+    const edge = banner ? banner.getBoundingClientRect().bottom : 0;
+    this.hanging = banner
+      ? Array.from(banner.querySelectorAll('*')).filter(part => part.getBoundingClientRect().bottom > edge)
+      : [];
+  }
+
+  private bannerBottom(over: { left: number; right: number }): number {
+    return bannerBottom(fixedBanner(this.a11yListFitBanner), this.hanging, over.left, over.right);
   }
 
   private stop(): void {
@@ -120,6 +140,7 @@ export class ListFitDirective implements OnInit, OnDestroy {
         this.frame = null;
       }
     }
+    this.hanging = [];
     this.clear();
   }
 
@@ -153,7 +174,14 @@ export class ListFitDirective implements OnInit, OnDestroy {
     const frame = px(cs.paddingTop) + px(cs.paddingBottom) + px(cs.borderTopWidth) + px(cs.borderBottomWidth);
     const entries = Array.from(list.children).filter(c => c.tagName === 'LI').slice(0, 4);
     const minHeight = frame + entries.reduce((sum, li) => sum + li.getBoundingClientRect().height, 0);
-    return { listBottom: box.bottom, bannerBottom: bannerBottom(this.a11yListFitBanner), naturalHeight: box.height, minHeight, width: box.width };
+    this.findHanging();
+    return {
+      listBottom: box.bottom,
+      bannerBottom: this.bannerBottom(box),
+      naturalHeight: box.height,
+      minHeight,
+      width: box.width
+    };
   }
 
   /** Measures the list without anything of ours on it and sets what is needed (see above). */
@@ -205,6 +233,12 @@ export class ListFitDirective implements OnInit, OnDestroy {
     });
     if (width !== null) {
       list.style.width = width + 'px';
+      // Wider, it may now reach under a part of the banner that hangs below it.
+      const under = this.bannerBottom(list.getBoundingClientRect());
+      const wider = under > m.bannerBottom ? listFitHeight({ ...m, bannerBottom: under }) : null;
+      if (wider !== null) {
+        list.style.maxHeight = wider + 'px';
+      }
     }
     list.scrollTop = scrollTop;
   }
@@ -216,14 +250,35 @@ export class ListFitDirective implements OnInit, OnDestroy {
   }
 }
 
-/** The bottom edge of the banner fixed to the top of the window, 0 when it is not shown or not fixed. */
-function bannerBottom(selector: string): number {
-  const banner = document.querySelector(selector);
-  if (!banner || getComputedStyle(banner).position !== 'fixed') {
+/**
+ * The bottom edge of the banner fixed to the top of the window above the list (between left and right), 0 when it
+ * is not shown or not fixed. Parts of the banner drawn below its own box count too where they are over the list:
+ * the 100/300 DPI switch hangs under the banner's right end (measured at 1024 pixels: 21 pixels, over the list's
+ * first entry), and the banner is drawn over the list.
+ */
+function bannerBottom(banner: Element | null, parts: Element[], left: number, right: number): number {
+  if (!banner) {
     return 0;
   }
   const box = banner.getBoundingClientRect();
-  return box.height > 0 ? Math.max(0, box.bottom) : 0;
+  if (box.height <= 0) {
+    return 0;
+  }
+  let bottom = box.bottom;
+  for (const part of parts) {
+    const r = part.getBoundingClientRect();
+    if (r.bottom > bottom && r.width > 0 && r.height > 0 && r.left < right && r.right > left
+      && getComputedStyle(part).visibility !== 'hidden') {
+      bottom = r.bottom;
+    }
+  }
+  return Math.max(0, bottom);
+}
+
+/** The banner, when it is fixed to the top of the window (below 768 pixels it is not). */
+function fixedBanner(selector: string): Element | null {
+  const banner = document.querySelector(selector);
+  return banner && getComputedStyle(banner).position === 'fixed' ? banner : null;
 }
 
 /**
