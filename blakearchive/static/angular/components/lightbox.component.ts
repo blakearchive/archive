@@ -5,6 +5,7 @@ import { TooltipDirective } from '../directives/tooltip.directive';
 import { PressableDirective } from '../a11y/pressable.directive';
 import { LightboxService } from '../services/lightbox.service';
 import { StaticModalService } from '../services/static-modal.service';
+import { readLightboxFile } from '../services/lightbox-file';
 
 /**
  * The lightbox (/lightbox, AngularJS LightboxController), which opens in a
@@ -406,9 +407,17 @@ export class LightboxComponent implements AfterViewInit, OnDestroy {
 
     const reader = new FileReader();
     reader.addEventListener('load', () => {
+      // fabric would turn some strings of the file (clipTo, a pattern's
+      // source) into script and run it, and the file may come from anyone:
+      // fabric gets the images and canvas colour rebuilt from plain values
+      // (see lightbox-file.ts). A file that is not a lightbox file is ignored.
+      const arrangement = readLightboxFile(reader.result);
+      if (!arrangement) {
+        return;
+      }
       const canvas = this.canvas;
       this.zone.runOutsideAngular(() => {
-        canvas.loadFromJSON(reader.result, canvas.renderAll.bind(canvas), (o: any, object: any) => {
+        canvas.loadFromJSON(arrangement, canvas.renderAll.bind(canvas), (o: any, object: any) => {
           object.lockUniScaling = true;
         });
       });
