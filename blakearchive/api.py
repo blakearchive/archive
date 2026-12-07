@@ -3,8 +3,16 @@ import json
 from flask import Blueprint, request, current_app, jsonify, abort
 
 from blakearchive import config
+from blakearchive.solr_query import InvalidSearchRequest
 
 api = Blueprint('api', __name__, url_prefix='/api')
+
+
+@api.errorhandler(InvalidSearchRequest)
+def invalid_search_request(error):
+    """services.py refuses a searchString or date that cannot go into a Solr query (solr_query.py): the
+    request is at fault, so answer 400, not 500."""
+    return "Bad Request", 400
 
 
 @api.route('/query_objects', methods=["POST"])

@@ -4,6 +4,7 @@ from sqlalchemy.sql import func
 from sqlalchemy.orm import joinedload
 from blakearchive import models
 from blakearchive import config
+from blakearchive import solr_query
 
 if hasattr(config, "solr") and config.solr == "local":
     blake_object_solr = pysolr.Solr('http://127.0.0.1:8983/solr/blake_object')
@@ -43,8 +44,10 @@ class BlakeDataService(object):
 
     @classmethod
     def generate_date_filter(cls, cfg):
-        min_date = cfg.get("minDate", "*")
-        max_date = cfg.get("maxDate", "*")
+        # date_limit refuses anything but a year or "no limit" (InvalidSearchRequest, a 400 answer), so the
+        # request cannot close the range and add its own clauses.
+        min_date = solr_query.date_limit(cfg.get("minDate", "*"))
+        max_date = solr_query.date_limit(cfg.get("maxDate", "*"))
         date_string = ""
         if cfg.get("searchAllDateTypes"):
             date_ranges = (min_date, max_date, min_date, max_date)
@@ -66,7 +69,10 @@ class BlakeDataService(object):
     @classmethod
     def generate_search_element(cls, prefix, cfg):
         regex = re.compile(r"\s+(and|or)\s+", re.IGNORECASE)
-        search_string_parts = re.split(regex, cfg["searchString"])
+        # The visitor's words stay inside "prefix:(...)": see solr_query.escape_search_string. Escaping adds
+        # only backslashes, so the split below finds the same and/or as in the words as typed.
+        search_string = solr_query.escape_search_string(solr_query.checked_search_string(cfg.get("searchString")))
+        search_string_parts = re.split(regex, search_string)
         medium_list = cls.generate_medium_filter(cfg)
         mediums = " AND " + medium_list if medium_list else ""
         dates = cls.generate_date_filter(cfg)
