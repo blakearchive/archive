@@ -251,6 +251,22 @@ describe('ListFitDirective (D23)', () => {
     expect(list.scrollTop).toBe(60);
   });
 
+  it('a list scrolled to its end stays at its end when the page scrolls on behind it', async () => {
+    const { list, open, natural } = build();
+    Object.defineProperty(list, 'clientHeight', { configurable: true, get: () => (parseFloat(list.style.maxHeight) || natural()) - 2 });
+    page.listBottomAtTop = 250; // room 198: client 196 of 270
+    await open('pointer');
+    expect(list.style.maxHeight).toBe('198px');
+    list.scrollTop = 74; // its end
+    page.scrollY = 50; // the wheel at its end scrolled the page on: room 148
+    frame();
+    expect(list.style.maxHeight).toBe('148px');
+    expect(list.scrollTop).toBe(124);
+    page.scrollY = 0; // and back: room 198
+    frame();
+    expect(list.scrollTop).toBe(74);
+  });
+
   it('watches nothing once the list is closed (no frame asked for), and adds no window listener', async () => {
     const { open } = build();
     page.listBottomAtTop = 200;

@@ -199,6 +199,10 @@ export class ListFitDirective implements OnInit, OnDestroy {
     }
     const list = this.list;
     const scrollTop = this.applied ? list.scrollTop : 0;
+    // A list scrolled to its end stays at its end when its room changes. The wheel at its last entry scrolls the
+    // page on (the browser's scroll chaining): the list's bottom edge moves up with its button, and with the same
+    // scrollTop its last entries would drop out of view again at each step of the page.
+    const atEnd = this.applied && scrollTop > 0 && scrollTop + list.clientHeight >= list.scrollHeight - 1;
     this.clear();
     let m = this.measure();
     if (keyboardOpening) {
@@ -256,7 +260,7 @@ export class ListFitDirective implements OnInit, OnDestroy {
       list.classList.add(SCROLLBAR_LEFT);
       this.addedScrollbarLeft = true;
     }
-    list.scrollTop = scrollTop;
+    list.scrollTop = atEnd ? list.scrollHeight - list.clientHeight : scrollTop;
   }
 
   ngOnDestroy(): void {
