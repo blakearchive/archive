@@ -620,7 +620,9 @@ describe('ListFitDirective (D23, D24)', () => {
         ['a border on top', s => { s.borderTop = '1px solid #ccc'; }],
         ['a border on the right', s => { s.borderRight = '1px solid #ccc'; }],
         ['a border at the bottom', s => { s.borderBottom = '1px solid #ccc'; }],
-        ['a border on the left', s => { s.borderLeft = '1px solid #ccc'; }]
+        ['a border on the left', s => { s.borderLeft = '1px solid #ccc'; }],
+        // (One device pixel at a device pixel ratio of 2.)
+        ['a border thinner than a pixel', s => { s.borderBottom = '0.5px solid #ccc'; }]
       ];
       for (const [what, set] of draws) {
         label.removeAttribute('style');
@@ -629,16 +631,18 @@ describe('ListFitDirective (D23, D24)', () => {
       }
     });
 
-    it('a part whose box draws nothing counts only its text: not a border of style hidden, transparent or 0 wide, nor a transparent background', async () => {
+    it('a part whose box draws nothing counts only its text: not a border of style hidden or none, transparent or 0 wide, nor a transparent background', async () => {
       const t = build();
       const label = part(t, '.label');
       page.listBottomAtTop = 330;
       page.label = { left: 110, right: 160, bottom: 63 };
-      page.labelText = { left: 112, right: 158, bottom: 54 };
       const drawsNothing: Array<[string, (s: CSSStyleDeclaration) => void]> = [
         // (A browser gives a border of style hidden a computed width of 0 as well; jsdom keeps the width written, so
         // here the style decides. jsdom keeps no border of style none at all.)
         ['a border of style hidden', s => { s.borderBottom = '1px hidden #ccc'; }],
+        // (A border given no style is of style none, the initial value: a browser computes its width as 0; jsdom keeps
+        // the width written and gives the style as empty.)
+        ['a border with a width and a colour but no style', s => { s.borderBottomWidth = '1px'; s.borderBottomColor = '#ccc'; }],
         ['a transparent border', s => { s.borderBottom = '1px solid transparent'; }],
         ['a border 0 wide', s => { s.borderBottom = '0px solid #ccc'; }],
         ['a transparent background', s => { s.backgroundColor = 'transparent'; }],
@@ -647,7 +651,12 @@ describe('ListFitDirective (D23, D24)', () => {
       for (const [what, set] of drawsNothing) {
         label.removeAttribute('style');
         set(label.style);
-        expect([what, await result(t)]).toEqual([what, 'unchanged']);
+        // Its text drawn inside the button: nothing of the part over the list is drawn below 52, the list fits.
+        page.labelText = { left: 112, right: 158, bottom: 54 };
+        expect([what, 'text to 54', await result(t)]).toEqual([what, 'text to 54', 'unchanged']);
+        // Its text drawn down to 62 counts (room 268: the list does not fit); it stops below the box that takes clicks.
+        page.labelText = { left: 112, right: 158, bottom: 62 };
+        expect([what, 'text to 62', await result(t)]).toEqual([what, 'text to 62', '267px']);
       }
     });
 
@@ -666,11 +675,14 @@ describe('ListFitDirective (D23, D24)', () => {
         expect([tag, await result(t)]).toEqual([tag, '267px']);
         el.remove();
       }
-      // The element of a component (drawing nothing itself) whose name holds the name of one.
-      const host = document.createElement('search-input');
-      nav.appendChild(host);
-      page.boxes.set(host, { left: 110, right: 160, bottom: 63 });
-      expect(await result(t)).toBe('unchanged');
+      // The element of a component (drawing nothing itself) whose name holds the name of one, at its end or its start.
+      for (const name of ['search-input', 'img-viewer']) {
+        const host = document.createElement(name);
+        nav.appendChild(host);
+        page.boxes.set(host, { left: 110, right: 160, bottom: 63 });
+        expect([name, await result(t)]).toEqual([name, 'unchanged']);
+        host.remove();
+      }
     });
 
     it('content of ::before or ::after (an icon font\'s glyph) is drawn: the part counts to the end of its box; content none or normal draws nothing', async () => {
@@ -706,6 +718,11 @@ describe('ListFitDirective (D23, D24)', () => {
       const over = { left: 112, right: 158, bottom: 62 }; // its text over the list, drawn down to 62: room 268
       page.labelText = over;
       expect(await result(t)).toBe('267px');
+      // Text in a colour that shows, also one whose last component is 0 (black, yellow) or half transparent.
+      for (const colour of ['rgb(0, 0, 0)', 'rgb(255, 255, 0)', 'rgba(0, 0, 0, 0.5)']) {
+        label.style.color = colour;
+        expect([colour, getComputedStyle(label).color, await result(t)]).toEqual([colour, colour, '267px']);
+      }
       const unseen: Array<[string, () => void]> = [
         ['text in a transparent colour', () => { label.style.color = 'transparent'; }],
         ['text in a colour with an alpha of 0', () => { label.style.color = 'rgba(0, 0, 0, 0)'; }],
@@ -733,25 +750,34 @@ describe('ListFitDirective (D23, D24)', () => {
       label.append(document.createTextNode('100'), document.createTextNode('DPI'));
       page.texts = { '100': { left: 112, right: 158, bottom: 62 }, DPI: { left: 112, right: 158, top: 40, bottom: 56 } };
       expect(await result(t)).toBe('267px');
+      // The lowest text written last.
+      label.prepend(label.lastChild!);
+      expect(label.textContent).toBe('DPI100');
+      expect(await result(t)).toBe('267px');
       // Its text drawn down to 70, below its box (63): a list that has to scroll stops below the text.
       page.texts = { '100': { left: 112, right: 158, bottom: 70 } };
       page.listBottomAtTop = 300;
       expect(await result(t)).toBe('230px');
     });
 
-    it('text in an element of its own that is clipped away (.sr-only in a label) does not count for the label', async () => {
+    it('text in an element of its own counts for that element, not for the part that holds it; clipped away (.sr-only in a label) it counts nowhere', async () => {
       const t = build();
       const label = part(t, '.label');
       page.listBottomAtTop = 330;
-      page.label = { left: 110, right: 160, bottom: 56 };
-      // The label's contents are laid out down to 62 (where the hidden text's lines lie), but nothing of them is seen.
-      page.labelText = { left: 112, right: 158, bottom: 62 };
+      page.label = { left: 110, right: 160, bottom: 56 }; // the label's box, drawing nothing, ends at 56: room 274
       label.textContent = '';
       const sr = document.createElement('span');
       sr.textContent = '100 DPI';
-      sr.style.position = 'absolute';
-      sr.style.clip = 'rect(0px, 0px, 0px, 0px)';
       label.appendChild(sr);
+      // The span's box 1 pixel square (as .sr-only makes it), its text drawn down to 62 over the list (room 268).
+      page.boxes = new Map([[sr, { left: 112, right: 113, top: 55, bottom: 56 }]]);
+      page.texts = { '100 DPI': { left: 112, right: 158, bottom: 62 } };
+      expect(await result(t)).toBe('268px');
+      // Placed absolutely, it is still drawn.
+      sr.style.position = 'absolute';
+      expect(await result(t)).toBe('268px');
+      // Clipped away as by .sr-only: nothing of it is drawn or takes clicks, and its text is not the label's text.
+      sr.style.clip = 'rect(0px, 0px, 0px, 0px)';
       expect(await result(t)).toBe('unchanged');
     });
 
@@ -777,6 +803,8 @@ describe('ListFitDirective (D23, D24)', () => {
       expect(await result(t)).toBe('240px');
       const clips: Array<[string, string]> = [
         ['rect(0px, 300px, 5px, 0px)', '265px'], // a strip from 60 to 65
+        ['rect(0px, 300px, 5.5px, 0px)', '264px'], // to 65.5: room 264.5, a whole pixel less
+        ['rect(0px, 300px, 30px, 150px)', '240px'], // 150 to 300: over the list's end (150 to 180)
         ['rect(0px, 0px, 0px, 0px)', 'unchanged'],
         ['rect(10px, 300px, 10px, 0px)', 'unchanged'],
         ['rect(0px, 20px, 30px, 0px)', 'unchanged'], // 0 to 20: it ends where the list begins
@@ -856,7 +884,7 @@ describe('ListFitDirective (D23, D24)', () => {
       }
     });
 
-    it('a parent that clips (overflow hidden, also in one direction only: the browser makes the other auto) cuts a part off at the inside of its bottom border', async () => {
+    it('a parent that clips (overflow hidden, auto, scroll or clip; hidden, auto or scroll also in one direction only: the browser makes the other auto) cuts a part off at the inside of its bottom border', async () => {
       const t = build();
       const wrap = part(t, '.wrap');
       const hang = part(t, '.hang');
@@ -867,12 +895,21 @@ describe('ListFitDirective (D23, D24)', () => {
       wrap.style.borderBottom = '10px solid transparent';
       wrap.style.pointerEvents = 'none';
       hang.style.pointerEvents = 'auto';
-      for (const overflow of ['overflow', 'overflowX', 'overflowY'] as const) {
+      const cases: Array<['overflow' | 'overflowX' | 'overflowY', string]> = [];
+      for (const value of ['hidden', 'auto', 'scroll']) {
+        for (const overflow of ['overflow', 'overflowX', 'overflowY'] as const) {
+          cases.push([overflow, value]);
+        }
+      }
+      // (clip in one direction leaves the other visible, as the browser does not make it auto: only clip in both
+      // directions is a case here.)
+      cases.push(['overflow', 'clip']);
+      for (const [overflow, value] of cases) {
         wrap.style.overflow = '';
         wrap.style.overflowX = '';
         wrap.style.overflowY = '';
-        wrap.style[overflow] = 'hidden';
-        expect([overflow, await result(t)]).toEqual([overflow, '240px']);
+        wrap.style[overflow] = value;
+        expect([overflow, value, getComputedStyle(wrap)[overflow], await result(t)]).toEqual([overflow, value, value, '240px']);
       }
     });
 
@@ -918,7 +955,7 @@ describe('ListFitDirective (D23, D24)', () => {
       expect(await result(t)).toBe('unchanged');
     });
 
-    it('past a parent that is positioned, a part is held by the parents that hold that parent', async () => {
+    it('past a parent that is positioned, a part is held by the parents that hold that parent; past one that is not, the walk goes on to the parents further out', async () => {
       const t = build();
       const wrap = part(t, '.wrap');
       const hang = part(t, '.hang');
@@ -937,6 +974,22 @@ describe('ListFitDirective (D23, D24)', () => {
       hang.style.position = '';
       wrap.style.position = 'fixed';
       expect(await result(t)).toBe('149px');
+      // Placed absolutely in a parent that is not positioned: the parent around it that clips holds it when that one
+      // is positioned, and not when it is not.
+      hang.style.position = 'absolute';
+      wrap.style.position = 'static';
+      outer.style.position = 'relative';
+      expect(await result(t)).toBe('unchanged');
+      outer.style.position = 'static';
+      expect(await result(t)).toBe('149px');
+      // Placed fixed: a parent further out at opacity 0 still makes it transparent.
+      outer.style.overflow = '';
+      outer.style.position = '';
+      wrap.style.position = '';
+      hang.style.position = 'fixed';
+      expect(await result(t)).toBe('149px');
+      outer.style.opacity = '0';
+      expect(await result(t)).toBe('unchanged');
     });
 
     it('a part that clips its own content still draws its border: it counts down to the end of its box', async () => {
@@ -951,9 +1004,12 @@ describe('ListFitDirective (D23, D24)', () => {
 
     it('a banner that is not fixed to the top of the window (below 768 pixels) leaves the room up to the window\'s top', async () => {
       const t = build();
-      part(t, 'nav').style.position = 'static';
       page.listBottomAtTop = 200;
-      expect(await result(t)).toBe('200px');
+      expect(await result(t)).toBe('148px');
+      for (const position of ['static', 'relative', 'absolute']) {
+        part(t, 'nav').style.position = position;
+        expect([position, await result(t)]).toEqual([position, '200px']);
+      }
     });
 
     it('a banner of no height draws nothing: the room reaches up to the window\'s top, wherever its box lies', async () => {
@@ -962,6 +1018,28 @@ describe('ListFitDirective (D23, D24)', () => {
       page.banner = 30;
       page.listBottomAtTop = 200;
       expect(await result(t)).toBe('200px');
+      // Half a pixel high, it is there.
+      page.bannerTop = 51.5;
+      page.banner = 52;
+      expect(await result(t)).toBe('148px');
+    });
+
+    it('a popover passing over the banner changes nothing, as a tooltip does; the same box not a popover counts', async () => {
+      const t = build();
+      const nav = part(t, 'nav');
+      page.listBottomAtTop = 330;
+      const pop = document.createElement('div');
+      pop.style.backgroundColor = '#fff';
+      const content = document.createElement('div');
+      content.textContent = 'Reading Mode';
+      pop.appendChild(content);
+      nav.appendChild(pop);
+      page.boxes = new Map([[pop, { left: 50, right: 120, bottom: 181 }], [content, { left: 60, right: 110, bottom: 170 }]]);
+      expect(await result(t)).toBe('149px');
+      // Bootstrap's popover, shown on hover or focus, and what is inside it.
+      pop.className = 'popover bottom';
+      content.className = 'popover-content';
+      expect(await result(t)).toBe('unchanged');
     });
 
     it('a banner moved up out of the window (as a banner that hides on scrolling) leaves the room up to the window\'s top, not above it', async () => {
@@ -1015,19 +1093,34 @@ describe('ListFitDirective (D23, D24)', () => {
       expect(await result(t)).toBe('237px');
     });
 
-    it('where the browser gives the boxes of a text, the part counts down to them', async () => {
+    it('where the browser gives the boxes of a text, the part counts down to them: to its lowest line, and only the text itself', async () => {
       const t = build();
+      const label = part(t, '.label');
       (listFitBrowser.textRects as jest.Mock).mockRestore(); // the directive's own textRects
       page.listBottomAtTop = 330;
       page.label = { left: 110, right: 160, bottom: 56 };
-      // jsdom lays nothing out and has no Range.getClientRects: here the label's text is drawn from 46 to 62. Taken
-      // away at the end of the test.
-      const line = { top: 46, bottom: 62, height: 16, left: 112, right: 158, width: 46, x: 112, y: 46, toJSON: () => ({}) } as DOMRect;
+      // jsdom lays nothing out and has no Range.getClientRects: here a range gives the lines of the text it holds (by
+      // that text). The label's text is drawn from 46 to 62. Taken away at the end of the test.
+      const line = (top: number, bottom: number) => ({ top, bottom, height: bottom - top, left: 112, right: 158, width: 46, x: 112, y: top, toJSON: () => ({}) }) as DOMRect;
+      let lines: Record<string, DOMRect[]> = { '100 DPI': [line(46, 62)] };
       Object.defineProperty(Range.prototype, 'getClientRects', {
         configurable: true,
-        value: function (this: Range) { return this.toString() === '100 DPI' ? [line] : []; }
+        value: function (this: Range) { return lines[this.toString()] ?? []; }
       });
       try {
+        expect(await result(t)).toBe('268px');
+        // A text of two lines, the lower one second.
+        lines = { '100 DPI': [line(30, 46), line(46, 62)] };
+        expect(await result(t)).toBe('268px');
+        // The label holds a text of its own and an element clipped away as by .sr-only (1 pixel square), whose text's
+        // lines lie down to 90: the label's text is measured by itself, not with the rest of the label.
+        const sr = document.createElement('span');
+        sr.textContent = 'hidden';
+        sr.style.position = 'absolute';
+        sr.style.clip = 'rect(0px, 0px, 0px, 0px)';
+        label.appendChild(sr);
+        page.boxes = new Map([[sr, { left: 112, right: 113, top: 55, bottom: 56 }]]);
+        lines = { '100 DPI': [line(46, 62)], hidden: [line(74, 90)], '100 DPIhidden': [line(46, 62), line(74, 90)] };
         expect(await result(t)).toBe('268px');
       } finally {
         delete (Range.prototype as unknown as { getClientRects?: unknown }).getClientRects;
