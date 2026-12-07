@@ -14,12 +14,16 @@ interface Plan {
  * bottom:100%) scrolls inside itself when it is taller than the room between its button and the banner fixed to
  * the top of the window (including a part of the banner that hangs below it over the list, such as the 100/300
  * DPI switch, down to where it is drawn; a list that does not fit stops below what takes clicks there, the switch's
- * labels reaching 7 pixels lower; not a tooltip passing over it, nor a part at opacity 0). Before, its top
- * entries lay above the top
- * of the page or under the banner, where nobody could see or click them and keyboard focus went out of sight.
- * D24: where the open list would run past the window's right edge (songsie.b's at 991 to 1024 pixels: entries cut
- * off, the page scrolling sideways, a scrolling list's scrollbar outside the window), it is drawn that much further
- * left, so that its right border is at the edge.
+ * labels reaching 7 pixels lower; not a tooltip passing over it, nor a part at opacity 0). Before, its top entries
+ * lay above the top of the page or under the banner, where nobody could see or click them and keyboard focus went out
+ * of sight.
+ * D24: where the open list would run past the window's right edge (entries cut off, the page scrolling sideways, a
+ * scrolling list's scrollbar outside the window), it is drawn that much further left, so that its right border is at
+ * the edge. Measured on the old site in Chrome (scrollbars always shown, 15 pixels; the window 900 high; the list
+ * opened by a click): up to 904 pixels wide Reading Mode's bar wraps and the list lies well inside the window; from
+ * 905 pixels it runs past the right edge, /copy/songsie.b's from 905 to 1151 pixels wide (by 123.28 pixels at 905,
+ * 63.78 at 1024, 0.28 at 1151), /copy/america.e's from 905 to 1020 (by 57.88 down to 0.38), /copy/bb134.3's from 905
+ * to 924 (by 9.78 down to 0.28).
  *
  *   <ul class="dropdown-menu" [a11yListFit]="true"> ... </ul>
  *
@@ -30,18 +34,20 @@ interface Plan {
  * - Measured when it opens (before it is drawn), then once a frame while it stays open (the page scrolled, the
  *   window resized, the page's scrollbar come or gone, the bar moved, the entries changed):
  *   - where it runs past the window's right edge (the window without the page's own scrollbar), an inline left that
- *     much further left (listShiftLeft: exactly as far as it runs past; never past the window's left edge). Its
- *     width, entries, top and bottom edge, border, shadow and gap to the button stay as they are;
+ *     much further left (listShiftLeft: as far as it runs past, rounded up to 1/64 pixel; never past the window's
+ *     left edge). Its width, entries, top and bottom edge, border, shadow and gap to the button stay as they are;
  *   - where it is drawn less than the ring's reach inside the window's right edge (every moved list: it ends at the
- *     edge; a list that is not moved but ends just inside it) or left edge (a window narrower than the list):
+ *     edge; a list that is not moved but ends just inside it, on the old site songsie.b's at 1152 to 1159 pixels
+ *     wide and america.e's at 1021 to 1028) or left edge (a window narrower than the list):
  *     class a11y-ring-inset (listRingCut), so that the focus ring of an entry is drawn inside it and all four sides
  *     show; outside, its side at the edge would lie under the page's scrollbar or outside the window. That class
  *     alone changes nothing a mouse, touch or pen user sees (css/a11y.css section 1: :focus-visible only); a list
  *     that only needs the class keeps its style attribute untouched;
- *   - where it does not fit in height (the room measured where it is finally drawn: a part of the banner hanging over
- *     the moved list counts, one hanging only over the place it left does not): a max-height of the room there is
- *     (never less than four entries; with less room it reaches under the banner as before), overflow-y auto (and
- *     overflow-x hidden), class a11y-ring-inset (the focus ring is drawn inside the entries, as the scrolling box
+ *   - where it does not fit in height under what the banner draws over it (the room measured where it is finally
+ *     drawn: a part of the banner hanging over the moved list counts, one hanging only over the place it left does
+ *     not): a max-height of the room below what the banner draws or takes clicks with over it (bannerEdges: drawn,
+ *     cover; never less than four entries; with less room it reaches under the banner as before), overflow-y auto
+ *     (and overflow-x hidden), class a11y-ring-inset (the focus ring is drawn inside the entries, as the scrolling box
  *     would clip the outer one), in Firefox tabindex="-1" (Firefox makes any box that scrolls a Tab stop of its own,
  *     also one with links in it; in Firefox such a box takes focus from a click anyway, so nothing changes for the
  *     mouse there), and, where a scrollbar that is always shown would cut off text, a width that much wider. It
@@ -51,11 +57,12 @@ interface Plan {
  *   runs past the window takes the page's horizontal scrollbar away, which can take the vertical one with it and
  *   change the window's width): measured, set, measured again, at most PASSES times, until it holds.
  * - After a keyboard opening only (D18: not after a real mouse, touch or pen press), when there is less room than
- *   four entries, the page is first scrolled up just far enough to make it, as far as the button stays in the window.
+ *   four entries below what the banner draws or takes clicks with over the list (cover), the page is first scrolled
+ *   up just far enough to make it, as far as the button stays in the window.
  * - The class, the move and the height are planned and set in the same pass, before the list is drawn.
  * - When the list closes, or fits and lies inside the window by the ring's reach again, the style attribute is given
- *   back exactly as it was (a list that had only the class: not touched at all), the class and the tabindex are
- *   taken away; when it closes the frame watch stops (only the watch of the parent's class stays, which is how an
+ *   back exactly as it was (a list that had only the class: not touched at all), the class and the tabindex that it
+ *   added are taken away (a class the list had before stays); when it closes the frame watch stops (only the watch of the parent's class stays, which is how an
  *   opening is seen).
  * No key handling, no focus moved, nothing announced: with focus on an entry the browser's own keys scroll the list.
  */
@@ -118,8 +125,9 @@ export class ListFitDirective implements OnInit, OnDestroy {
   }
 
   /**
-   * While the list is open: once a frame (before it is drawn), its edges, the banner's bottom edge, the window's
-   * height, its width without the page's scrollbar and the list's content size are read; when any of them changed,
+   * While the list is open: once a frame (before it is drawn), its edges, the banner's two bottom edges over it
+   * (drawn and cover, see bannerEdges), the window's height, its width without the page's scrollbar and the list's
+   * content size are read; when any of them changed,
    * the list is fitted again. That covers the page scrolled, the window resized, the page's scrollbar come or gone,
    * the copies arriving, and the bar moving because the page above it is laid out again some frames after a resize
    * (measured: the 'resize' event comes before that).
@@ -149,8 +157,10 @@ export class ListFitDirective implements OnInit, OnDestroy {
   }
 
   /**
-   * The parts of the banner drawn below its own box (looked for when the list is fitted, so that the frame watch
-   * reads only these: the banner holds some 1,200 elements, most of them the hidden works menu).
+   * The parts of the banner whose box reaches below the banner's own box, not counting tooltips and popovers passing
+   * over it (PASSING); how far each is drawn or takes clicks over the list is read in bannerEdges. Looked for each
+   * time the list is measured (measure()), so that the frame watch reads only these: the banner holds some 1,200
+   * elements, most of them the hidden works menu.
    */
   private hanging: Element[] = [];
 
@@ -168,7 +178,10 @@ export class ListFitDirective implements OnInit, OnDestroy {
     return bannerEdges(fixedBanner(this.a11yListFitBanner), this.hanging, over.left, over.right);
   }
 
-  /** The edge a limited list stops at, and that the keyboard page scroll makes room under (R5). */
+  /**
+   * The cover edge: the one a limited list stops at (plan() reads it from bannerEdges itself), and the one the
+   * keyboard page scroll makes room under (R5).
+   */
   private bannerBottom(over: { left: number; right: number }): number {
     return this.bannerEdges(over).cover;
   }
@@ -377,10 +390,12 @@ interface BannerEdges {
 
 /**
  * The bottom edges of the banner fixed to the top of the window above the list (between left and right), 0 when it
- * is not shown or not fixed. Parts of the banner below its own box count too where they are over the list: the
- * 100/300 DPI switch hangs under the banner's right end (measured at 1024 pixels: 21 pixels, over the list's first
- * entry), and the banner is drawn over the list. A part counts down to where it is drawn, and for cover also down to
- * the end of its box where that takes clicks (partEdges), not down to the end of a box that draws nothing there.
+ * is not shown (no height) or not fixed, and never above the window's top. Parts of the banner below its own box
+ * count too where they are over the list: the 100/300 DPI switch hangs under the banner's right end (measured at
+ * every width from 768 to 1400 pixels; at 1024 the switch is drawn from 55 to 76; over the place the list is drawn
+ * at from 912 to 1400 pixels wide), and the banner is drawn over the list. A part counts for drawn down to where it
+ * is drawn, not down to the end of a box that draws nothing there; for cover also down to the end of its box where
+ * that takes clicks (partEdges). The banner's own overflow, clip and opacity are not looked at.
  */
 function bannerEdges(banner: Element | null, parts: Element[], left: number, right: number): BannerEdges {
   if (!banner) {
@@ -410,10 +425,11 @@ function bannerEdges(banner: Element | null, parts: Element[], left: number, rig
  * such as an icon); otherwise only its own text counts, down to where the text is drawn. The labels of the 100/300 DPI
  * switch are such boxes: inline-block, 21 pixels high, set 7 pixels lower than their button by its padding, so that
  * they end 7 pixels below the switch as it is drawn (measured at 1,400 pixels: the switch 52 to 73, the labels' boxes
- * 59 to 80, their text 54 to 70). Counted as drawn to the end of the box, they cut a list that nothing covers; but a
- * click in those 7 pixels goes to the switch. A part that is hidden (visibility) or transparent (opacity 0, on it or on
- * one of its parents in the banner) does neither. A part cut off by a clip (overflow other than visible on a parent
- * that holds it, or the property clip, as Bootstrap's .sr-only uses it) counts only down to the clip's edge.
+ * 59 to 80, their text 54 to 70). Counted as drawn to the end of the box, they cut a list that nothing
+ * covers; but a click in those 7 pixels goes to the switch. A part that is hidden (visibility) or transparent (opacity
+ * 0, on it or on one of its parents in the banner) does neither. A part cut off by a clip (overflow other than visible
+ * on a parent that holds it, or the property clip on it or on such a parent, as Bootstrap's .sr-only uses it) counts
+ * only down to the clip's edge, and not at all where the clip leaves nothing of it over the list.
  */
 function partEdges(part: Element, banner: Element, box: DOMRect, left: number, right: number): BannerEdges {
   const none = { drawn: -Infinity, cover: -Infinity };
@@ -494,7 +510,10 @@ function clips(s: CSSStyleDeclaration): boolean {
   return !visible(s.overflowX) || !visible(s.overflowY) || !visible(s.overflow);
 }
 
-/** The rectangle the property clip leaves of an absolutely placed box (in the window), null where it clips nothing. */
+/**
+ * The rectangle the property clip leaves of a box placed absolutely or fixed (in the window), null where it clips
+ * nothing.
+ */
 function clipRect(s: CSSStyleDeclaration, box: () => DOMRect): { top: number; right: number; bottom: number; left: number } | null {
   if (!s.clip || s.clip === 'auto' || (s.position !== 'absolute' && s.position !== 'fixed')) {
     return null;
@@ -540,7 +559,10 @@ function paintsItself(part: Element, cs: CSSStyleDeclaration): boolean {
   return false;
 }
 
-/** A colour that draws nothing: none given, transparent, or with an alpha of 0. */
+/**
+ * A colour that draws nothing: none given, the keyword transparent, or rgb()/rgba() with an alpha of 0 (the form in
+ * which a browser gives a computed sRGB colour; a colour given in another form, such as oklch(), counts as drawn).
+ */
 function invisibleColor(c: string): boolean {
   if (!c || c === 'transparent') {
     return true;
