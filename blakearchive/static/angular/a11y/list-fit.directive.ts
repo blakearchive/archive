@@ -384,17 +384,50 @@ function bannerBottom(banner: Element | null, parts: Element[], left: number, ri
  * padding, so that they end 7 pixels below the switch as it is drawn (measured at 1,400 pixels: the switch 52 to 73,
  * the labels' boxes 59 to 80, their text 54 to 70). Counted to the end of the box, they cut a list that nothing
  * covers. A part that is hidden (visibility) or transparent (opacity 0, on it or on one of its parents in the banner)
- * draws nothing.
+ * draws nothing. A part cut off by a clip (overflow other than visible on a parent that holds it, or the property
+ * clip, as Bootstrap's .sr-only uses it) counts only down to the clip's edge.
  */
 function drawnBottom(part: Element, banner: Element, box: DOMRect, left: number, right: number): number {
   const cs = getComputedStyle(part);
-  if (cs.visibility === 'hidden') {
+  if (cs.visibility === 'hidden' || parseFloat(cs.opacity) === 0) {
     return -Infinity;
   }
-  for (let e: Element | null = part; e && e !== banner; e = e.parentElement) {
-    if (parseFloat((e === part ? cs : getComputedStyle(e)).opacity) === 0) {
+  let limit = Infinity;
+  const own = clipRect(cs, () => box);
+  if (own) {
+    if (own.bottom <= own.top || own.right <= left || own.left >= right) {
       return -Infinity;
     }
+    limit = own.bottom;
+  }
+  // Which parents clip the part: every one while it lies in the flow; past a box placed absolutely only those that are
+  // positioned (its containing block and theirs); past one placed fixed none.
+  let flow = cs.position;
+  for (let e: Element | null = part.parentElement; e && e !== banner; e = e.parentElement) {
+    const s = getComputedStyle(e);
+    if (parseFloat(s.opacity) === 0) {
+      return -Infinity;
+    }
+    if (flow === 'fixed' || (flow === 'absolute' && (!s.position || s.position === 'static'))) {
+      continue;
+    }
+    let r: DOMRect | null = null;
+    const boxOf = () => (r = r ?? e!.getBoundingClientRect());
+    if (clips(s)) {
+      const b = boxOf();
+      if (b.right <= left || b.left >= right) {
+        return -Infinity;
+      }
+      limit = Math.min(limit, b.bottom - (parseFloat(s.borderBottomWidth) || 0));
+    }
+    const c = clipRect(s, boxOf);
+    if (c) {
+      if (c.bottom <= c.top || c.right <= left || c.left >= right) {
+        return -Infinity;
+      }
+      limit = Math.min(limit, c.bottom);
+    }
+    flow = s.position;
   }
   let bottom = -Infinity;
   if (paintsItself(part, cs)) {
@@ -410,8 +443,33 @@ function drawnBottom(part: Element, banner: Element, box: DOMRect, left: number,
         }
       }
     }
+    if (clips(cs)) {
+      // Its own overflow clips its text (not its box).
+      bottom = Math.min(bottom, box.bottom - (parseFloat(cs.borderBottomWidth) || 0));
+    }
   }
-  return bottom;
+  return Math.min(bottom, limit);
+}
+
+/** Whether a box clips what it holds (overflow other than visible). */
+function clips(s: CSSStyleDeclaration): boolean {
+  const visible = (v: string) => !v || v === 'visible';
+  return !visible(s.overflowX) || !visible(s.overflowY) || !visible(s.overflow);
+}
+
+/** The rectangle the property clip leaves of an absolutely placed box (in the window), null where it clips nothing. */
+function clipRect(s: CSSStyleDeclaration, box: () => DOMRect): { top: number; right: number; bottom: number; left: number } | null {
+  if (!s.clip || s.clip === 'auto' || (s.position !== 'absolute' && s.position !== 'fixed')) {
+    return null;
+  }
+  const m = /^rect\((.*)\)$/.exec(s.clip.trim());
+  const v = m ? m[1].split(/[\s,]+/).filter(Boolean) : [];
+  if (v.length !== 4) {
+    return null;
+  }
+  const b = box();
+  const at = (value: string, auto: number) => (value === 'auto' ? auto : parseFloat(value) || 0);
+  return { top: b.top + at(v[0], 0), right: b.left + at(v[1], b.width), bottom: b.top + at(v[2], b.height), left: b.left + at(v[3], 0) };
 }
 
 /** Elements that draw their content themselves, whatever their style. */

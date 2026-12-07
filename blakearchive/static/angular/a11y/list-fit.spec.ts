@@ -457,6 +457,47 @@ describe('ListFitDirective (D23, D24)', () => {
     expect(list.style.maxHeight).toBe('267px');
   });
 
+  it('a part of the banner cut off by a clip counts only down to the clip (overflow of a parent that holds it, clip)', async () => {
+    const { fixture, list, open } = build();
+    const wrap = fixture.nativeElement.querySelector('.wrap') as HTMLElement; // its box: 0 high at the window's top
+    const hang = fixture.nativeElement.querySelector('.hang') as HTMLElement;
+    const label = fixture.nativeElement.querySelector('.label') as HTMLElement;
+    page.listBottomAtTop = 330; // room 278 under the banner, list 272
+    page.hang = { left: 100, right: 300, bottom: 181 };
+    wrap.style.overflow = 'hidden';
+    const before = list.outerHTML;
+    await open('pointer');
+    expect(list.outerHTML).toBe(before);
+    await open('pointer', false);
+    // Placed absolutely, the part is not held by a parent that is not positioned: it is drawn, and counts.
+    hang.style.position = 'absolute';
+    await open('pointer');
+    expect(list.style.maxHeight).toBe('149px');
+    await open('pointer', false);
+    // The parent positioned holds it again.
+    wrap.style.position = 'relative';
+    await open('pointer');
+    expect(list.outerHTML).toBe(before);
+    await open('pointer', false);
+    page.hang = null;
+    // Text cut off by its own overflow (a box ending at 53), and text clipped away as by .sr-only.
+    page.label = { left: 110, right: 160, bottom: 53 };
+    page.labelText = { left: 112, right: 158, bottom: 70 };
+    label.style.overflow = 'hidden';
+    await open('pointer');
+    expect(list.outerHTML).toBe(before);
+    await open('pointer', false);
+    label.style.overflow = '';
+    label.style.position = 'absolute';
+    label.style.clip = 'rect(0px, 0px, 0px, 0px)';
+    await open('pointer');
+    expect(list.outerHTML).toBe(before);
+    await open('pointer', false);
+    label.style.clip = '';
+    await open('pointer');
+    expect(list.style.maxHeight).toBe('260px');
+  });
+
   it('a tooltip of the banner hanging over a list that fits changes nothing (R1), nor does a part at opacity 0', async () => {
     const { fixture, list, open } = build();
     const hang = fixture.nativeElement.querySelector('.hang') as HTMLElement;
