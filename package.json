@@ -17,7 +17,8 @@
   },
   "scripts": {
     "build": "webpack",
-    "build-watch": "webpack --watch",
+    "build-dev": "webpack --mode development",
+    "build-watch": "webpack --watch --mode development",
     "test": "jest",
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage"

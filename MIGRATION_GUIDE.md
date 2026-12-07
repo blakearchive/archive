@@ -125,19 +125,21 @@ blake.factory('NewService', downgradeInjectable(NewService));
 ## Build Commands
 
 ```bash
-# Development build
+# Production build: minified, what the sites serve
 npm run build
 
-# Watch mode  
+# Development build: readable, not minified
+npm run build-dev
+
+# Watch mode: a development build, made again after every change
 npm run build-watch
 
 # The app builds to: blakearchive/static/build/bundle.js
 ```
 
 ## Current Bundle Size
-- **9.15 MB** (includes both AngularJS and Angular)
-- Will reduce as AngularJS code is removed
-- Modern tree-shaking will optimize final bundle
+- **1.66 MB** from `npm run build` (0.44 MB gzipped)
+- 7.19 MB from `npm run build-dev`, the same code not minified
 
 ## Testing Strategy
 
