@@ -189,8 +189,9 @@ const PRIVATE_USE = /[\uE000-\uF8FF]/;
 // for a piece of markup its number, in digits to the base 64 from U+E000
 // with the last digit from U+F000; for the tags of a mark one character each.
 const STAND_IN = /[\uE000-\uE03F]*[\uF000-\uF03F]|[\uF800-\uF802]/g;
-const CLOSE = '\uF801';
-const OPEN = { highlighted: '\uF800', highlightedMatch: '\uF802' };
+// (Written with their numbers, so that the built file holds no such character itself.)
+const CLOSE = String.fromCharCode(0xF801);
+const OPEN = { highlighted: String.fromCharCode(0xF800), highlightedMatch: String.fromCharCode(0xF802) };
 const TAGS: { [standIn: string]: string } = {
   [OPEN.highlighted]: '<span class="highlighted">',
   [OPEN.highlightedMatch]: '<span class="highlightedMatch">',
