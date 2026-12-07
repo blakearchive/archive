@@ -1,0 +1,220 @@
+import { Directive, ElementRef, Input, NgZone, OnDestroy, OnInit } from '@angular/core';
+import { lastInputWasPointer } from './input-modality';
+import { ListFitMeasure, listFitHeight, listFitWidth, listRoomScroll } from './list-fit';
+
+/**
+ * D23: a drop-down list that opens UPWARD from its button (Reading Mode's "Compare with": ul.dropdown-menu with
+ * bottom:100%) scrolls inside itself when it is taller than the room between its button and the banner fixed to
+ * the top of the window. Before, its top entries lay above the top of the page or under the banner, where nobody
+ * could see or click them and keyboard focus went out of sight.
+ *
+ *   <ul class="dropdown-menu" [a11yListFit]="true"> ... </ul>
+ *
+ * (Bound as a property, so that no attribute of its own is written into the page.)
+ *
+ * - While the list is closed, and while it is open and fits, nothing is set: no style, attribute or class.
+ * - While it is open and does not fit (watched when it opens, when the window is resized, when the page is
+ *   scrolled and when its entries change): a max-height of the room there is (never less than four entries; with
+ *   less room it reaches under the banner as before), overflow-y auto (and overflow-x hidden), class
+ *   a11y-ring-inset (the focus ring is drawn inside the entries, as the scrolling box would clip the outer one),
+ *   in Firefox tabindex="-1" (Firefox makes any box that scrolls a Tab stop of its own, also one with links in it;
+ *   in Firefox such a box takes focus from a click anyway, so nothing changes for the mouse there), and, where a
+ *   scrollbar that is always shown would cut off text, a width that much wider. The bottom edge, border, shadow,
+ *   gap to the button and the entries are left as they are; it opens showing its first entries.
+ * - After a keyboard opening only (D18: not after a real mouse, touch or pen press), when there is less room than
+ *   four entries, the page is first scrolled up just far enough to make it, as far as the button stays in the window.
+ * - When the list closes or fits again, the style attribute is given back exactly as it was, the class and the
+ *   tabindex are taken away, and the listeners are removed.
+ * No key handling: with focus on an entry the browser's own keys scroll the list.
+ */
+@Directive({
+  selector: '[a11yListFit]',
+  standalone: true
+})
+export class ListFitDirective implements OnInit, OnDestroy {
+  /** Off with false. */
+  @Input() a11yListFit: boolean | '' = true;
+
+  /** The banner fixed to the top of the window. */
+  @Input() a11yListFitBanner = 'nav.navbar-fixed-top';
+
+  private classWatch: MutationObserver | null = null;
+  private contentWatch: MutationObserver | null = null;
+  private listening = false;
+  private applied = false;
+  private savedStyle: string | null = null;
+  private addedClass = false;
+  private addedTabindex = false;
+  private readonly update = () => this.fit(false);
+
+  constructor(private element: ElementRef<HTMLElement>, private zone: NgZone) {}
+
+  private get list(): HTMLElement {
+    return this.element.nativeElement;
+  }
+
+  ngOnInit(): void {
+    const host = this.list.parentElement;
+    if (!host || typeof MutationObserver === 'undefined') {
+      return;
+    }
+    this.zone.runOutsideAngular(() => {
+      // Bootstrap shows the list while its parent has the class "open". The callback runs before the page is
+      // drawn again, so an opened list is never drawn without its limit.
+      this.classWatch = new MutationObserver(() => this.sync());
+      this.classWatch.observe(host, { attributes: true, attributeFilter: ['class'] });
+    });
+    this.sync();
+  }
+
+  private isOpen(): boolean {
+    return this.a11yListFit !== false && !!this.list.parentElement?.classList.contains('open');
+  }
+
+  /** Opened: measure (scrolling the page first after a keyboard opening) and start listening; closed: undo all. */
+  private sync(): void {
+    if (this.isOpen()) {
+      if (!this.listening) {
+        this.listen();
+        this.fit(!lastInputWasPointer());
+      }
+    } else {
+      this.stop();
+    }
+  }
+
+  private listen(): void {
+    this.listening = true;
+    this.zone.runOutsideAngular(() => {
+      window.addEventListener('resize', this.update);
+      window.addEventListener('scroll', this.update, { passive: true });
+      this.contentWatch = new MutationObserver(this.update);
+      this.contentWatch.observe(this.list, { childList: true, subtree: true, characterData: true });
+    });
+  }
+
+  private stop(): void {
+    if (this.listening) {
+      this.listening = false;
+      window.removeEventListener('resize', this.update);
+      window.removeEventListener('scroll', this.update);
+      this.contentWatch?.disconnect();
+      this.contentWatch = null;
+    }
+    this.clear();
+  }
+
+  /** Takes away everything this directive set. */
+  private clear(): void {
+    if (!this.applied) {
+      return;
+    }
+    const list = this.list;
+    this.applied = false;
+    if (this.savedStyle === null) {
+      list.removeAttribute('style');
+    } else {
+      list.setAttribute('style', this.savedStyle);
+    }
+    if (this.addedClass) {
+      list.classList.remove('a11y-ring-inset');
+      this.addedClass = false;
+    }
+    if (this.addedTabindex) {
+      list.removeAttribute('tabindex');
+      this.addedTabindex = false;
+    }
+  }
+
+  private measure(): ListFitMeasure & { width: number } {
+    const list = this.list;
+    const box = list.getBoundingClientRect();
+    const cs = getComputedStyle(list);
+    const px = (v: string) => parseFloat(v) || 0;
+    const frame = px(cs.paddingTop) + px(cs.paddingBottom) + px(cs.borderTopWidth) + px(cs.borderBottomWidth);
+    const entries = Array.from(list.children).filter(c => c.tagName === 'LI').slice(0, 4);
+    const minHeight = frame + entries.reduce((sum, li) => sum + li.getBoundingClientRect().height, 0);
+    return { listBottom: box.bottom, bannerBottom: bannerBottom(this.a11yListFitBanner), naturalHeight: box.height, minHeight, width: box.width };
+  }
+
+  /** Measures the list without anything of ours on it and sets what is needed (see above). */
+  private fit(keyboardOpening: boolean): void {
+    if (!this.isOpen()) {
+      return;
+    }
+    const list = this.list;
+    const scrollTop = this.applied ? list.scrollTop : 0;
+    this.clear();
+    let m = this.measure();
+    if (keyboardOpening) {
+      const toggle = list.parentElement?.querySelector('[dropdown-toggle]') ?? list.parentElement;
+      const up = listRoomScroll({
+        ...m,
+        buttonBottom: toggle ? toggle.getBoundingClientRect().bottom : m.listBottom,
+        viewportHeight: window.innerHeight,
+        scrollY: window.scrollY
+      });
+      if (up > 0) {
+        window.scrollBy({ top: -up, left: 0, behavior: 'instant' as ScrollBehavior });
+        m = this.measure();
+      }
+    }
+    const height = listFitHeight(m);
+    if (height === null) {
+      return;
+    }
+    this.savedStyle = list.getAttribute('style');
+    this.applied = true;
+    list.style.maxHeight = height + 'px';
+    list.style.overflowY = 'auto';
+    list.style.overflowX = 'hidden';
+    if (!list.classList.contains('a11y-ring-inset')) {
+      list.classList.add('a11y-ring-inset');
+      this.addedClass = true;
+    }
+    if (listFitBrowser.scrollerIsTabStop() &&!list.hasAttribute('tabindex')) {
+      list.setAttribute('tabindex', '-1');
+      this.addedTabindex = true;
+    }
+    const cs = getComputedStyle(list);
+    const borders = (parseFloat(cs.borderLeftWidth) || 0) + (parseFloat(cs.borderRightWidth) || 0);
+    const width = listFitWidth({
+      naturalWidth: m.width,
+      scrollbarWidth: list.offsetWidth - list.clientWidth - borders,
+      contentWidth: list.scrollWidth,
+      innerWidth: list.clientWidth
+    });
+    if (width !== null) {
+      list.style.width = width + 'px';
+    }
+    list.scrollTop = scrollTop;
+  }
+
+  ngOnDestroy(): void {
+    this.classWatch?.disconnect();
+    this.classWatch = null;
+    this.stop();
+  }
+}
+
+/** The bottom edge of the banner fixed to the top of the window, 0 when it is not shown or not fixed. */
+function bannerBottom(selector: string): number {
+  const banner = document.querySelector(selector);
+  if (!banner || getComputedStyle(banner).position !== 'fixed') {
+    return 0;
+  }
+  const box = banner.getBoundingClientRect();
+  return box.height > 0 ? Math.max(0, box.bottom) : 0;
+}
+
+/**
+ * True in Firefox (Gecko), which makes every box that scrolls a Tab stop, also one that holds links
+ * (bugzilla.mozilla.org bug 1069739). Chrome makes a scrolling box a Tab stop only when nothing in it can take
+ * focus, Safari never: there tabindex="-1" would only add a "focusable" state and let a click focus the list.
+ */
+export function scrollerIsTabStop(userAgent = typeof navigator !== 'undefined' ? navigator.userAgent : ''): boolean {
+  return /\bGecko\/\d/.test(userAgent);
+}
+
+/** What the directive asks of the browser (replaceable in unit tests). */
+export const listFitBrowser = { scrollerIsTabStop: () => scrollerIsTabStop() };

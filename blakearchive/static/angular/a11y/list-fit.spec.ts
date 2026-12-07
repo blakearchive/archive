@@ -1,0 +1,248 @@
+import { Component } from '@angular/core';
+import { NgFor } from '@angular/common';
+import { TestBed } from '@angular/core/testing';
+import { listFitHeight, listFitWidth, listRoomScroll } from './list-fit';
+import { ListFitDirective, listFitBrowser, scrollerIsTabStop } from './list-fit.directive';
+import { resetInputModalityForTests, simulateInputForTests } from './input-modality';
+
+describe('listFitHeight (D23)', () => {
+  // /copy/bb134.3 at 1400x900, page at the top: the list hangs from y=861, the banner ends at 52, 38 entries.
+  const bb134 = { listBottom: 861, bannerBottom: 52, naturalHeight: 998, minHeight: 116 };
+
+  it('is null (no change) when the open list fits between the banner and its button', () => {
+    expect(listFitHeight({ listBottom: 861, bannerBottom: 52, naturalHeight: 374, minHeight: 116 })).toBeNull();
+    expect(listFitHeight({ listBottom: 400, bannerBottom: 52, naturalHeight: 348, minHeight: 116 })).toBeNull();
+    expect(listFitHeight({ listBottom: 400, bannerBottom: 52, naturalHeight: 348.4, minHeight: 116 })).toBeNull();
+  });
+
+  it('is the room there is when the list is taller', () => {
+    expect(listFitHeight(bb134)).toBe(809);
+    expect(listFitHeight({ ...bb134, listBottom: 372.6 })).toBe(320);
+    expect(listFitHeight({ listBottom: 400, bannerBottom: 52, naturalHeight: 349, minHeight: 116 })).toBe(348);
+  });
+
+  it('is never less than four entries (or the whole list when it is shorter than that)', () => {
+    expect(listFitHeight({ ...bb134, listBottom: 100 })).toBe(116);
+    expect(listFitHeight({ ...bb134, listBottom: -50 })).toBe(116);
+    expect(listFitHeight({ listBottom: 100, bannerBottom: 52, naturalHeight: 90, minHeight: 116 })).toBe(90);
+  });
+
+  it('with no banner, the room reaches up to the top of the window', () => {
+    expect(listFitHeight({ ...bb134, bannerBottom: 0 })).toBe(861);
+  });
+});
+
+describe('listRoomScroll (D23, R5)', () => {
+  const base = { bannerBottom: 52, naturalHeight: 998, minHeight: 116, viewportHeight: 900 };
+
+  it('is 0 when there is room for four entries', () => {
+    expect(listRoomScroll({ ...base, listBottom: 300, buttonBottom: 323, scrollY: 500 })).toBe(0);
+    expect(listRoomScroll({ ...base, listBottom: 168, buttonBottom: 191, scrollY: 500 })).toBe(0);
+  });
+
+  it('scrolls the page up just far enough', () => {
+    expect(listRoomScroll({ ...base, listBottom: 100, buttonBottom: 123, scrollY: 500 })).toBe(68);
+  });
+
+  it('only as far as the page can go and the button stays in the window', () => {
+    expect(listRoomScroll({ ...base, listBottom: 100, buttonBottom: 123, scrollY: 30 })).toBe(30);
+    expect(listRoomScroll({ ...base, listBottom: 100, buttonBottom: 123, scrollY: 0 })).toBe(0);
+    expect(listRoomScroll({ ...base, viewportHeight: 140, listBottom: 100, buttonBottom: 123, scrollY: 500 })).toBe(17);
+  });
+
+  it('a list shorter than four entries needs only its own height', () => {
+    expect(listRoomScroll({ ...base, naturalHeight: 60, listBottom: 100, buttonBottom: 123, scrollY: 500 })).toBe(12);
+  });
+});
+
+describe('listFitWidth (D23, R7)', () => {
+  it('leaves the width alone with overlay scrollbars, or when the text still fits', () => {
+    expect(listFitWidth({ naturalWidth: 160, scrollbarWidth: 0, contentWidth: 158, innerWidth: 158 })).toBeNull();
+    expect(listFitWidth({ naturalWidth: 160, scrollbarWidth: 15, contentWidth: 143, innerWidth: 143 })).toBeNull();
+  });
+
+  it('widens by the scrollbar when it would cut the text off', () => {
+    expect(listFitWidth({ naturalWidth: 212, scrollbarWidth: 15, contentWidth: 210, innerWidth: 195 })).toBe(227);
+  });
+});
+
+@Component({
+  standalone: true,
+  imports: [ListFitDirective, NgFor],
+  template: `
+    <nav class="navbar-fixed-top" style="position:fixed;top:0"></nav>
+    <span class="dropdown" [class.open]="open"><button dropdown-toggle>Compare with</button>
+      <ul class="dropdown-menu" style="border-radius:0px;top:inherit;bottom:100%;margin:2px 0 2px" [a11yListFit]="true">
+        <li *ngFor="let c of copies"><a tabindex="0">{{ c }}</a></li>
+      </ul>
+    </span>
+  `
+})
+class HostComponent {
+  open = false;
+  copies = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'];
+}
+
+describe('ListFitDirective (D23)', () => {
+  const ENTRY = 26;
+  const FRAME = 12; // padding 5 + 5, border 1 + 1
+  let page: { scrollY: number; listBottomAtTop: number; banner: number; innerHeight: number };
+
+  beforeEach(() => {
+    resetInputModalityForTests();
+    page = { scrollY: 0, listBottomAtTop: 861, banner: 52, innerHeight: 900 };
+    Object.defineProperty(window, 'scrollY', { configurable: true, get: () => page.scrollY });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, get: () => page.innerHeight });
+    (window as any).scrollBy = jest.fn((o: ScrollToOptions) => { page.scrollY += o.top || 0; });
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  /** A layout without a browser: the list hangs from its bottom edge; its height is the entries' unless limited. */
+  function build() {
+    const fixture = TestBed.createComponent(HostComponent);
+    document.body.appendChild(fixture.nativeElement);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const list = root.querySelector('ul') as HTMLElement;
+    const nav = root.querySelector('nav') as HTMLElement;
+    const toggle = root.querySelector('button') as HTMLElement;
+    const natural = () => FRAME + list.querySelectorAll('li').length * ENTRY;
+    const height = () => {
+      const max = parseFloat(list.style.maxHeight);
+      return isNaN(max) ? natural() : Math.min(max, natural());
+    };
+    const bottom = () => page.listBottomAtTop - page.scrollY;
+    const rect = (top: number, h: number, w = 160) => ({ top, bottom: top + h, height: h, left: 0, right: w, width: w, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
+    jest.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this === list) {
+        return rect(bottom() - height(), height());
+      }
+      if (this === nav) {
+        return rect(0, page.banner, 1400);
+      }
+      if (this === toggle) {
+        return rect(bottom() + 2, 21);
+      }
+      return this.tagName === 'LI' ? rect(0, ENTRY) : rect(0, 0);
+    });
+    list.style.padding = '5px 0';
+    list.style.border = '1px solid #ccc';
+    // The style attribute as the template wrote it, with the padding and border used by the layout above.
+    const written = list.getAttribute('style');
+    Object.defineProperty(list, 'offsetWidth', { configurable: true, get: () => 160 });
+    Object.defineProperty(list, 'clientWidth', { configurable: true, get: () => 158 });
+    Object.defineProperty(list, 'scrollWidth', { configurable: true, get: () => 158 });
+    const open = async (how: 'pointer' | 'key', on = true) => {
+      simulateInputForTests(how);
+      fixture.componentInstance.open = on;
+      fixture.detectChanges();
+      await Promise.resolve();
+      await Promise.resolve();
+    };
+    return { fixture, list, toggle, written, open, natural };
+  }
+
+  it('changes nothing at all while the list is closed, and while it is open and fits', async () => {
+    const { list, open } = build();
+    page.listBottomAtTop = 400; // room 348, list 272
+    const before = list.outerHTML;
+    await open('pointer');
+    expect(list.outerHTML).toBe(before);
+    expect(list.hasAttribute('tabindex')).toBe(false);
+    expect(list.classList.contains('a11y-ring-inset')).toBe(false);
+    expect((window.scrollBy as jest.Mock)).not.toHaveBeenCalled();
+  });
+
+  it('limits a list taller than the room, scrolling inside, and gives back exactly what was written on close', async () => {
+    const { list, open, written } = build();
+    page.listBottomAtTop = 200; // room 148, list 272
+    await open('pointer');
+    expect(list.style.maxHeight).toBe('148px');
+    expect(list.style.overflowY).toBe('auto');
+    expect(list.style.overflowX).toBe('hidden');
+    expect(list.classList.contains('a11y-ring-inset')).toBe(true);
+    expect(list.hasAttribute('tabindex')).toBe(false); // not Firefox
+    expect(list.style.width).toBe('');
+    expect(list.scrollTop).toBe(0);
+    await open('pointer', false);
+    expect(list.getAttribute('style')).toBe(written);
+    expect(list.classList.contains('a11y-ring-inset')).toBe(false);
+    expect(list.className).toBe('dropdown-menu');
+  });
+
+  it('never makes it lower than four entries; a mouse opening does not scroll the page', async () => {
+    const { list, open } = build();
+    page.listBottomAtTop = 600; page.scrollY = 520; // room 28
+    await open('pointer');
+    expect(list.style.maxHeight).toBe(FRAME + 4 * ENTRY + 'px');
+    expect(window.scrollBy).not.toHaveBeenCalled();
+  });
+
+  it('after a keyboard opening the page is first scrolled up just far enough for four entries', async () => {
+    const { list, open } = build();
+    page.listBottomAtTop = 600; page.scrollY = 520; // room 28, four entries need 116
+    await open('key');
+    expect(window.scrollBy).toHaveBeenCalledTimes(1);
+    expect((window.scrollBy as jest.Mock).mock.calls[0][0].top).toBe(-88);
+    expect(page.scrollY).toBe(432);
+    expect(list.style.maxHeight).toBe('116px');
+  });
+
+  it('follows the page when it is scrolled, the window resized and the entries change, and lets go when it fits', async () => {
+    const { fixture, list, open } = build();
+    page.listBottomAtTop = 200;
+    await open('pointer');
+    expect(list.style.maxHeight).toBe('148px');
+    page.scrollY = -50; // the list moves down
+    window.dispatchEvent(new Event('scroll'));
+    expect(list.style.maxHeight).toBe('198px');
+    page.banner = 0;
+    window.dispatchEvent(new Event('resize'));
+    expect(list.style.maxHeight).toBe('250px');
+    fixture.componentInstance.copies = ['A', 'B', 'C'];
+    fixture.detectChanges();
+    await Promise.resolve();
+    expect(list.hasAttribute('style') && list.style.maxHeight).toBe('');
+    expect(list.classList.contains('a11y-ring-inset')).toBe(false);
+  });
+
+  it('removes its listeners when the list closes', async () => {
+    const { open } = build();
+    page.listBottomAtTop = 200;
+    const add = jest.spyOn(window, 'addEventListener');
+    const remove = jest.spyOn(window, 'removeEventListener');
+    await open('pointer');
+    const added = add.mock.calls.filter(c => c[0] === 'scroll' || c[0] === 'resize');
+    expect(added.length).toBe(2);
+    await open('pointer', false);
+    for (const [type, fn] of added) {
+      expect(remove).toHaveBeenCalledWith(type, fn);
+    }
+  });
+
+  it('in Firefox the scrolling list is taken out of the Tab order, and given back on close', async () => {
+    expect(scrollerIsTabStop('Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:128.0) Gecko/20100101 Firefox/128.0')).toBe(true);
+    expect(scrollerIsTabStop('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36')).toBe(false);
+    expect(scrollerIsTabStop('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1')).toBe(false);
+    jest.spyOn(listFitBrowser, 'scrollerIsTabStop').mockReturnValue(true);
+    const { list, open } = build();
+    page.listBottomAtTop = 200;
+    await open('pointer');
+    expect(list.getAttribute('tabindex')).toBe('-1');
+    await open('pointer', false);
+    expect(list.hasAttribute('tabindex')).toBe(false);
+  });
+
+  it('widens the list by an always-shown scrollbar that would cut the text off', async () => {
+    const { list, open } = build();
+    page.listBottomAtTop = 200;
+    Object.defineProperty(list, 'offsetWidth', { configurable: true, get: () => 160 });
+    Object.defineProperty(list, 'clientWidth', { configurable: true, get: () => (list.style.overflowY === 'auto' ? 143 : 158) });
+    Object.defineProperty(list, 'scrollWidth', { configurable: true, get: () => 155 });
+    await open('pointer');
+    expect(list.style.width).toBe('175px');
+  });
+});
