@@ -87,6 +87,14 @@ describe('ListFitDirective (D23)', () => {
   const ENTRY = 26;
   const FRAME = 12; // padding 5 + 5, border 1 + 1
   let page: { scrollY: number; listBottomAtTop: number; banner: number; innerHeight: number };
+  // Animation frames, run by hand: frame() runs the callbacks asked for since the last frame.
+  let frames: Map<number, FrameRequestCallback>;
+  let frameIds = 0;
+  const frame = () => {
+    const due = Array.from(frames.entries());
+    frames.clear();
+    due.forEach(([, cb]) => cb(0));
+  };
 
   beforeEach(() => {
     resetInputModalityForTests();
@@ -94,6 +102,9 @@ describe('ListFitDirective (D23)', () => {
     Object.defineProperty(window, 'scrollY', { configurable: true, get: () => page.scrollY });
     Object.defineProperty(window, 'innerHeight', { configurable: true, get: () => page.innerHeight });
     (window as any).scrollBy = jest.fn((o: ScrollToOptions) => { page.scrollY += o.top || 0; });
+    frames = new Map();
+    jest.spyOn(window, 'requestAnimationFrame').mockImplementation(cb => { frames.set(++frameIds, cb); return frameIds; });
+    jest.spyOn(window, 'cancelAnimationFrame').mockImplementation(id => { frames.delete(id); });
   });
 
   afterEach(() => {
@@ -135,6 +146,7 @@ describe('ListFitDirective (D23)', () => {
     Object.defineProperty(list, 'offsetWidth', { configurable: true, get: () => 160 });
     Object.defineProperty(list, 'clientWidth', { configurable: true, get: () => 158 });
     Object.defineProperty(list, 'scrollWidth', { configurable: true, get: () => 158 });
+    Object.defineProperty(list, 'scrollHeight', { configurable: true, get: () => natural() - 2 });
     const open = async (how: 'pointer' | 'key', on = true) => {
       simulateInputForTests(how);
       fixture.componentInstance.open = on;
@@ -191,36 +203,57 @@ describe('ListFitDirective (D23)', () => {
     expect(list.style.maxHeight).toBe('116px');
   });
 
-  it('follows the page when it is scrolled, the window resized and the entries change, and lets go when it fits', async () => {
+  it('follows the page scrolled, the bar moved, the window and the entries changed (next frame), and lets go when it fits', async () => {
     const { fixture, list, open } = build();
     page.listBottomAtTop = 200;
     await open('pointer');
     expect(list.style.maxHeight).toBe('148px');
-    page.scrollY = -50; // the list moves down
-    window.dispatchEvent(new Event('scroll'));
+    frame();
+    expect(list.style.maxHeight).toBe('148px');
+    page.scrollY = -50; // the list moves down (the page scrolled, or the bar moved)
+    frame();
     expect(list.style.maxHeight).toBe('198px');
     page.banner = 0;
-    window.dispatchEvent(new Event('resize'));
+    frame();
+    expect(list.style.maxHeight).toBe('250px');
+    fixture.componentInstance.copies = fixture.componentInstance.copies.concat(['K', 'L', 'M']);
+    fixture.detectChanges();
+    frame();
     expect(list.style.maxHeight).toBe('250px');
     fixture.componentInstance.copies = ['A', 'B', 'C'];
     fixture.detectChanges();
-    await Promise.resolve();
+    frame();
     expect(list.hasAttribute('style') && list.style.maxHeight).toBe('');
     expect(list.classList.contains('a11y-ring-inset')).toBe(false);
+    // Copies that arrive after the list was opened, making it too tall again.
+    fixture.componentInstance.copies = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L'];
+    fixture.detectChanges();
+    frame();
+    expect(list.style.maxHeight).toBe('250px');
   });
 
-  it('removes its listeners when the list closes', async () => {
+  it('keeps where the list was scrolled to when it is fitted again', async () => {
+    const { list, open } = build();
+    page.listBottomAtTop = 200;
+    await open('pointer');
+    list.scrollTop = 60;
+    page.scrollY = -10;
+    frame();
+    expect(list.style.maxHeight).toBe('158px');
+    expect(list.scrollTop).toBe(60);
+  });
+
+  it('watches nothing once the list is closed (no frame asked for), and adds no window listener', async () => {
     const { open } = build();
     page.listBottomAtTop = 200;
     const add = jest.spyOn(window, 'addEventListener');
-    const remove = jest.spyOn(window, 'removeEventListener');
     await open('pointer');
-    const added = add.mock.calls.filter(c => c[0] === 'scroll' || c[0] === 'resize');
-    expect(added.length).toBe(2);
+    expect(frames.size).toBe(1);
+    frame();
+    expect(frames.size).toBe(1);
     await open('pointer', false);
-    for (const [type, fn] of added) {
-      expect(remove).toHaveBeenCalledWith(type, fn);
-    }
+    expect(frames.size).toBe(0);
+    expect(add).not.toHaveBeenCalled();
   });
 
   it('in Firefox the scrolling list is taken out of the Tab order, and given back on close', async () => {

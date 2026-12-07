@@ -13,8 +13,8 @@ import { ListFitMeasure, listFitHeight, listFitWidth, listRoomScroll } from './l
  * (Bound as a property, so that no attribute of its own is written into the page.)
  *
  * - While the list is closed, and while it is open and fits, nothing is set: no style, attribute or class.
- * - While it is open and does not fit (watched when it opens, when the window is resized, when the page is
- *   scrolled and when its entries change): a max-height of the room there is (never less than four entries; with
+ * - While it is open and does not fit (measured when it opens, then once a frame while it stays open: the page
+ *   scrolled, the window resized, the bar moved, the entries changed): a max-height of the room there is (never less than four entries; with
  *   less room it reaches under the banner as before), overflow-y auto (and overflow-x hidden), class
  *   a11y-ring-inset (the focus ring is drawn inside the entries, as the scrolling box would clip the outer one),
  *   in Firefox tabindex="-1" (Firefox makes any box that scrolls a Tab stop of its own, also one with links in it;
@@ -24,7 +24,8 @@ import { ListFitMeasure, listFitHeight, listFitWidth, listRoomScroll } from './l
  * - After a keyboard opening only (D18: not after a real mouse, touch or pen press), when there is less room than
  *   four entries, the page is first scrolled up just far enough to make it, as far as the button stays in the window.
  * - When the list closes or fits again, the style attribute is given back exactly as it was, the class and the
- *   tabindex are taken away, and the listeners are removed.
+ *   tabindex are taken away; when it closes the frame watch stops (only the watch of the parent's class stays,
+ *   which is how an opening is seen).
  * No key handling: with focus on an entry the browser's own keys scroll the list.
  */
 @Directive({
@@ -39,13 +40,13 @@ export class ListFitDirective implements OnInit, OnDestroy {
   @Input() a11yListFitBanner = 'nav.navbar-fixed-top';
 
   private classWatch: MutationObserver | null = null;
-  private contentWatch: MutationObserver | null = null;
   private listening = false;
+  private frame: number | null = null;
+  private lastKey = '';
   private applied = false;
   private savedStyle: string | null = null;
   private addedClass = false;
   private addedTabindex = false;
-  private readonly update = () => this.fit(false);
 
   constructor(private element: ElementRef<HTMLElement>, private zone: NgZone) {}
 
@@ -75,31 +76,49 @@ export class ListFitDirective implements OnInit, OnDestroy {
   private sync(): void {
     if (this.isOpen()) {
       if (!this.listening) {
-        this.listen();
         this.fit(!lastInputWasPointer());
+        this.listen();
       }
     } else {
       this.stop();
     }
   }
 
+  /**
+   * While the list is open: once a frame (before it is drawn), its bottom edge, the banner's bottom edge, the
+   * window's height and the list's content size are read; when any of them changed, the list is fitted again.
+   * That covers the page scrolled, the window resized, the copies arriving, and the bar moving because the page
+   * above it is laid out again some frames after a resize (measured: the 'resize' event comes before that).
+   */
   private listen(): void {
     this.listening = true;
+    this.lastKey = this.key();
     this.zone.runOutsideAngular(() => {
-      window.addEventListener('resize', this.update);
-      window.addEventListener('scroll', this.update, { passive: true });
-      this.contentWatch = new MutationObserver(this.update);
-      this.contentWatch.observe(this.list, { childList: true, subtree: true, characterData: true });
+      const tick = () => {
+        this.frame = requestAnimationFrame(tick);
+        const key = this.key();
+        if (key !== this.lastKey) {
+          this.fit(false);
+          this.lastKey = this.key();
+        }
+      };
+      this.frame = requestAnimationFrame(tick);
     });
+  }
+
+  private key(): string {
+    const list = this.list;
+    return [list.getBoundingClientRect().bottom, bannerBottom(this.a11yListFitBanner), window.innerHeight,
+      list.scrollHeight, list.scrollWidth].join('|');
   }
 
   private stop(): void {
     if (this.listening) {
       this.listening = false;
-      window.removeEventListener('resize', this.update);
-      window.removeEventListener('scroll', this.update);
-      this.contentWatch?.disconnect();
-      this.contentWatch = null;
+      if (this.frame !== null) {
+        cancelAnimationFrame(this.frame);
+        this.frame = null;
+      }
     }
     this.clear();
   }
