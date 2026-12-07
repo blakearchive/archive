@@ -17,6 +17,9 @@ from sqlalchemy.orm import sessionmaker
 
 import config
 import models
+# The editors' XML is parsed with xml_safety, which expands no entity: lxml 4.9's default parser would copy a
+# file named in an external entity into the published text. The project's own stylesheets are parsed as before.
+import xml_safety
 from string_helpers import convert_to_string
 
 logging.basicConfig()
@@ -71,7 +74,7 @@ class BlakePreviewImporter(BlakeImporter):
         # 3. each exhibit has a collection of exhibit-images. we need to iterate over them.
         #    -- creating a model for each and adding them to self.exhibit_images
         print("processing: " + preview)
-        root = etree.parse(preview).getroot()
+        root = xml_safety.parse_editors_xml(preview).getroot()
         document_name = os.path.split(preview)[1]
         # Sprint "document name: "+document_name
         # print("doc content: "+etree.tostring(root))
@@ -130,7 +133,7 @@ class BlakeExhibitImporter(BlakeImporter):
         # 3. each exhibit has a collection of exhibit-images. we need to iterate over them.
         #    -- creating a model for each and adding them to self.exhibit_images
         print("processing: " + exhibit)
-        root = etree.parse(exhibit).getroot()
+        root = xml_safety.parse_editors_xml(exhibit).getroot()
         document_name = os.path.split(exhibit)[1]
         # Sprint "document name: "+document_name
         # print("doc content: "+etree.tostring(root))
@@ -293,7 +296,7 @@ class BlakeDocumentImporter(BlakeImporter):
                 logger.error(err)
 
     def process_info_file(self, document):
-        root = etree.parse(document).getroot()
+        root = xml_safety.parse_editors_xml(document).getroot()
         document_name = os.path.split(document)[1]
         # logger.error(document_name)
         self.work_info[document_name] = [self.transform_relationship(r) for r in root.xpath("./related/relationship")]
@@ -472,7 +475,7 @@ class BlakeDocumentImporter(BlakeImporter):
     def virtual_group_header(self, bad_id):
         virtual_copy_source_file = os.path.join(self.data_folder, "groups", bad_id + ".xml")
         if os.path.exists(virtual_copy_source_file):
-            return etree.parse(virtual_copy_source_file)
+            return xml_safety.parse_editors_xml(virtual_copy_source_file)
 
     def header_to_html(self, source_tree):
         transformed_tree = self.transform(source_tree)
@@ -663,9 +666,9 @@ class BlakeCopyImporter(BlakeImporter):
     @staticmethod
     def get_document_tree(document):
         if os.path.isfile(document):
-            root = etree.parse(document).getroot()
+            root = xml_safety.parse_editors_xml(document).getroot()
         else:
-            root = etree.fromstring(document).getroot()
+            root = etree.fromstring(document, xml_safety.safe_parser()).getroot()
         if not root.tag == "bad":
             raise ValueError("Document is not a blake archive xml document")
         return root
