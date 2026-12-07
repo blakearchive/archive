@@ -1,7 +1,7 @@
 import { Component } from '@angular/core';
 import { NgFor } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
-import { listFitHeight, listFitWidth, listRoomScroll, listShiftLeft } from './list-fit';
+import { RING_REACH, listFitHeight, listFitWidth, listRingCut, listRoomScroll, listShiftLeft } from './list-fit';
 import { ListFitDirective, listFitBrowser, scrollerIsTabStop } from './list-fit.directive';
 import { resetInputModalityForTests, simulateInputForTests } from './input-modality';
 
@@ -98,6 +98,30 @@ describe('listShiftLeft (D24)', () => {
   });
 });
 
+describe('listRingCut (D24, the focus ring at the window\'s edge)', () => {
+  // /copy/songsie.b at 1400, 1153 and 1024 wide (measured on 8013): the list 1047.28-1320.78 (cw 1385), 863.78-1137.28
+  // (cw 1138, not moved), 735.5-1009 (cw 1009, moved).
+  it('is false when the list lies inside the window by the ring\'s reach (4 px) or more on both sides', () => {
+    expect(RING_REACH).toBe(4);
+    expect(listRingCut({ left: 1047.28, right: 1320.78, viewportWidth: 1385 })).toBe(false);
+    expect(listRingCut({ left: 4, right: 1005, viewportWidth: 1009 })).toBe(false);
+  });
+
+  it('is true when it ends at the edge (a moved list)', () => {
+    expect(listRingCut({ left: 735.5, right: 1009, viewportWidth: 1009 })).toBe(true);
+  });
+
+  it('is true when it ends less than the reach inside the edge (not moved)', () => {
+    expect(listRingCut({ left: 863.78, right: 1137.28, viewportWidth: 1138 })).toBe(true);
+    expect(listRingCut({ left: 800, right: 1005.01, viewportWidth: 1009 })).toBe(true);
+  });
+
+  it('is true on the left side the same way (a window narrower than the list)', () => {
+    expect(listRingCut({ left: 0, right: 160, viewportWidth: 150 })).toBe(true);
+    expect(listRingCut({ left: 3.5, right: 163.5, viewportWidth: 1009 })).toBe(true);
+  });
+});
+
 @Component({
   standalone: true,
   imports: [ListFitDirective, NgFor],
@@ -139,7 +163,9 @@ describe('ListFitDirective (D23, D24)', () => {
 
   beforeEach(() => {
     resetInputModalityForTests();
-    page = { scrollY: 0, listBottomAtTop: 861, banner: 52, innerHeight: 900, hang: null, tip: null, listLeft: 0, barMove: 0, listW: 160, grow: 0, win: 1400, vbar: 'never', bars: false };
+    // The list lies 20 px from the window's left edge (further in than the focus ring's reach) unless a test says
+    // otherwise.
+    page = { scrollY: 0, listBottomAtTop: 861, banner: 52, innerHeight: 900, hang: null, tip: null, listLeft: 20, barMove: 0, listW: 160, grow: 0, win: 1400, vbar: 'never', bars: false };
     viewport = () => page.win;
     Object.defineProperty(window, 'scrollY', { configurable: true, get: () => page.scrollY });
     Object.defineProperty(window, 'innerHeight', { configurable: true, get: () => page.innerHeight });
@@ -374,7 +400,7 @@ describe('ListFitDirective (D23, D24)', () => {
     const { fixture, list, open } = build();
     const hang = fixture.nativeElement.querySelector('.hang') as HTMLElement;
     page.listBottomAtTop = 200; // room 148 below the banner
-    page.hang = { left: 1200, right: 1400, bottom: 73 }; // beside the list (0 to 160)
+    page.hang = { left: 1200, right: 1400, bottom: 73 }; // beside the list (20 to 180)
     await open('pointer');
     expect(list.style.maxHeight).toBe('148px');
     page.hang = { left: 100, right: 300, bottom: 73 }; // over its right end
@@ -423,7 +449,7 @@ describe('ListFitDirective (D23, D24)', () => {
   });
 
   // D24. The list runs from page.listLeft (its own place) for 160 pixels; the window is page.win wide.
-  it('moves a list that fits but runs past the window exactly that far left, and sets nothing else (E1, E2)', async () => {
+  it('moves a list that fits but runs past the window exactly that far left, draws the ring inside, and sets nothing else (E1, E2)', async () => {
     const { list, open, written } = build();
     page.listBottomAtTop = 400; // room 348, list 272: it fits in height
     page.listLeft = 900; page.win = 1024; // 900 to 1060: 36 past the edge
@@ -433,11 +459,13 @@ describe('ListFitDirective (D23, D24)', () => {
     expect(list.style.maxHeight).toBe('');
     expect(list.style.overflowY).toBe('');
     expect(list.style.width).toBe('');
-    expect(list.className).toBe('dropdown-menu');
+    // It ends at the edge: the ring's right side would not be drawn outside the entry.
+    expect(list.className).toBe('dropdown-menu a11y-ring-inset');
     expect(list.hasAttribute('tabindex')).toBe(false);
     expect(window.scrollBy).not.toHaveBeenCalled();
     await open('pointer', false);
     expect(list.getAttribute('style')).toBe(written);
+    expect(list.className).toBe('dropdown-menu');
     // Inside the window (it ends at 1060 of 1100), it is left alone (E2 with R1).
     page.win = 1100;
     const before = list.outerHTML;
@@ -448,7 +476,7 @@ describe('ListFitDirective (D23, D24)', () => {
     page.listLeft = 899.28; page.win = 1009;
     await open('pointer');
     expect(list.style.left).toBe("-50.28125px"); // (Chrome writes -50.2812px)
-    expect(list.className).toBe('dropdown-menu');
+    expect(list.className).toBe('dropdown-menu a11y-ring-inset');
   });
 
   it('a scrolling list that runs past the window grows to the left: its right border stays at the edge, its scrollbar on the right (E1, E3, E4)', async () => {
@@ -464,12 +492,13 @@ describe('ListFitDirective (D23, D24)', () => {
     expect(list.style.direction).toBe('');
     expect(list.className).toBe('dropdown-menu a11y-ring-inset');
     expect(list.classList.contains('a11y-list-scrollbar-left')).toBe(false);
-    // The page scrolled until it fits again: it stops scrolling, is 160 wide again and only moved.
+    // The page scrolled until it fits again: it stops scrolling, is 160 wide again and only moved (at the edge: the
+    // ring stays inside the entries).
     page.scrollY = -200;
     frame();
     expect(list.style.maxHeight).toBe('');
     expect(list.style.left).toBe('-36px');
-    expect(list.className).toBe('dropdown-menu');
+    expect(list.className).toBe('dropdown-menu a11y-ring-inset');
     await open('pointer', false);
     expect(list.getAttribute('style')).toBe(written);
     expect(list.className).toBe('dropdown-menu');
@@ -484,12 +513,14 @@ describe('ListFitDirective (D23, D24)', () => {
     page.win = 1040;
     frame();
     expect(list.style.left).toBe('-20px');
-    page.win = 1060;
+    page.win = 1060; // not moved, but it ends at the edge: the ring inside, nothing in its style
     frame();
     expect(list.getAttribute('style')).toBe(written);
+    expect(list.className).toBe('dropdown-menu a11y-ring-inset');
     page.win = 1200;
     frame();
     expect(list.getAttribute('style')).toBe(written);
+    expect(list.className).toBe('dropdown-menu');
     page.win = 1000;
     frame();
     expect(list.style.left).toBe('-60px');
@@ -550,11 +581,15 @@ describe('ListFitDirective (D23, D24)', () => {
     await open('pointer');
     expect(list.style.left).toBe('-20px');
     expect(list.getBoundingClientRect().left).toBe(0);
+    // Its left border at the window's left edge (and its right past the right edge): the ring inside.
+    expect(list.className).toBe('dropdown-menu a11y-ring-inset');
     await open('pointer', false);
     page.listLeft = 0;
-    const before = list.outerHTML;
+    const style = list.getAttribute('style');
     await open('pointer');
-    expect(list.outerHTML).toBe(before);
+    // Not moved: only the class.
+    expect(list.getAttribute('style')).toBe(style);
+    expect(list.className).toBe('dropdown-menu a11y-ring-inset');
   });
 
   it('measures again once the page\'s scrollbars have gone: the list ends exactly at the edge (E7)', async () => {
@@ -611,11 +646,113 @@ describe('ListFitDirective (D23, D24)', () => {
     expect(list.style.maxHeight).toBe('148px');
     // Made wider, it reaches under a part of the banner that was beside it.
     await open('pointer', false);
-    page.hang = { left: 165, right: 300, bottom: 73 };
+    page.hang = { left: 185, right: 300, bottom: 73 }; // beside the list (20 to 180), under it at 175 wide
     await open('pointer');
     expect(list.style.width).toBe('175px');
     expect(list.style.maxHeight).toBe('127px');
     frame();
     expect(list.style.maxHeight).toBe('127px');
+  });
+
+  // D24, the focus ring at the window's edge: the ring (css/a11y.css section 1) reaches 4 px outside an entry.
+  /** Every write of the list's style attribute (also one that writes the same value). */
+  const styleWrites = (list: HTMLElement) => {
+    const watch = new MutationObserver(() => undefined);
+    watch.observe(list, { attributes: true, attributeFilter: ['style'] });
+    return () => watch.takeRecords().length;
+  };
+
+  it('a moved list that fits gets the class in the same pass as the move, and loses both on closing (style byte for byte)', async () => {
+    const { list, open, written } = build();
+    page.listBottomAtTop = 400; // it fits in height
+    page.listLeft = 900; page.win = 1024; // moved 36 px, ends at 1024
+    expect(frames.size).toBe(0);
+    await open('pointer');
+    // Before any frame is drawn: moved and the ring inside.
+    expect(list.getAttribute('style')).toBe(written + ' left: -36px;');
+    expect(list.className).toBe('dropdown-menu a11y-ring-inset');
+    await open('pointer', false);
+    expect(list.getAttribute('style')).toBe(written);
+    expect(list.className).toBe('dropdown-menu');
+    expect(list.hasAttribute('tabindex')).toBe(false);
+  });
+
+  it('a list not moved that ends within the ring\'s reach of the edge gets only the class; its style attribute is never written', async () => {
+    const { list, open, written } = build();
+    page.listBottomAtTop = 400;
+    page.listLeft = 861; page.win = 1024; // 861 to 1021: 3 px inside the edge
+    const writes = styleWrites(list);
+    await open('pointer');
+    expect(list.className).toBe('dropdown-menu a11y-ring-inset');
+    expect(list.getAttribute('style')).toBe(written);
+    frame();
+    // Ends exactly at the edge, not moved: the same.
+    page.listLeft = 864;
+    frame();
+    expect(list.className).toBe('dropdown-menu a11y-ring-inset');
+    // The window made wider: inside by 9 px, the class goes in that frame.
+    page.win = 1030;
+    frame();
+    expect(list.className).toBe('dropdown-menu');
+    page.win = 1024;
+    frame();
+    expect(list.className).toBe('dropdown-menu a11y-ring-inset');
+    await open('pointer', false);
+    expect(list.className).toBe('dropdown-menu');
+    expect(list.getAttribute('style')).toBe(written);
+    expect(writes()).toBe(0);
+  });
+
+  it('a list inside the window by the ring\'s reach or more gets nothing (R1, E2)', async () => {
+    const { list, open } = build();
+    page.listBottomAtTop = 400;
+    page.listLeft = 860; page.win = 1024; // 860 to 1020: 4 px inside
+    const before = list.outerHTML;
+    const writes = styleWrites(list);
+    await open('pointer');
+    expect(list.outerHTML).toBe(before);
+    frame();
+    await open('pointer', false);
+    page.listLeft = 4; // 4 px from the left edge
+    await open('pointer');
+    expect(list.outerHTML).toBe(before);
+    expect(writes()).toBe(0);
+  });
+
+  it('the class goes and comes with the move while the window is resized (same frame)', async () => {
+    const { list, open, written } = build();
+    page.listBottomAtTop = 400;
+    page.listLeft = 900; page.win = 1024;
+    await open('pointer');
+    expect(list.style.left).toBe('-36px');
+    expect(list.className).toBe('dropdown-menu a11y-ring-inset');
+    page.win = 1400;
+    frame();
+    expect(list.getAttribute('style')).toBe(written);
+    expect(list.className).toBe('dropdown-menu');
+    page.win = 1024;
+    frame();
+    expect(list.style.left).toBe('-36px');
+    expect(list.className).toBe('dropdown-menu a11y-ring-inset');
+    page.win = 1062; // not moved, 2 px inside: the move goes, the class stays
+    frame();
+    expect(list.getAttribute('style')).toBe(written);
+    expect(list.className).toBe('dropdown-menu a11y-ring-inset');
+  });
+
+  it('a scrolling list keeps the class, also far inside the window, and loses it on closing', async () => {
+    const { list, open, written } = build();
+    page.listBottomAtTop = 200; // it scrolls
+    page.listLeft = 400; page.win = 1400; // far inside
+    await open('pointer');
+    expect(list.style.maxHeight).toBe('148px');
+    expect(list.className).toBe('dropdown-menu a11y-ring-inset');
+    page.win = 562; // not moved, 2 px inside, still scrolling
+    frame();
+    expect(list.style.left).toBe('');
+    expect(list.className).toBe('dropdown-menu a11y-ring-inset');
+    await open('pointer', false);
+    expect(list.getAttribute('style')).toBe(written);
+    expect(list.className).toBe('dropdown-menu');
   });
 });

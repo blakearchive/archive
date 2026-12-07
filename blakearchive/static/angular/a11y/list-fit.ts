@@ -1,7 +1,7 @@
 /**
  * The arithmetic of D23 and D24 (the "Compare with" list of Reading Mode that opens upward): places measured in the
- * window go in, "no change", a height or a move to the left comes out. No layout is read here (list-fit.directive.ts measures), so
- * it is tested without a browser.
+ * window go in, "no change", a height, a move to the left or "the focus ring would be cut at the window's edge"
+ * comes out. No layout is read here (list-fit.directive.ts measures), so it is tested without a browser.
  *
  * All values are CSS pixels in window coordinates (y grows downward).
  */
@@ -95,6 +95,33 @@ export function listShiftLeft(s: ListShift): number {
   }
   const steps = Math.ceil(past / LAYOUT_UNIT - 1e-6);
   return Math.max(0, Math.min(steps * LAYOUT_UNIT, s.left));
+}
+
+/**
+ * How far the site's focus ring reaches outside a focused element: css/a11y.css section 1 draws it as an outline of
+ * 2px at an offset of 2px (keep the two in step).
+ */
+export const RING_REACH = 4;
+
+/** Where the list is drawn, and the window (D24, the focus ring at the window's edge). */
+export interface ListRing {
+  /** The list's left border edge where it is drawn (after the move). */
+  left: number;
+  /** Its right border edge there. */
+  right: number;
+  /** The width of the window without the page's own vertical scrollbar (document.documentElement.clientWidth). */
+  viewportWidth: number;
+}
+
+/**
+ * Whether the focus ring of an entry would be cut off at the window's edge: true when the list's right border lies
+ * less than RING_REACH inside the window's right edge (a moved list ends at the edge; a list that is not moved may end
+ * just inside it), or its left border less than RING_REACH inside the window's left edge (a window narrower than the
+ * list). The ring's outer part there would lie under the page's scrollbar or outside the window and not be drawn;
+ * the directive then draws it inside the entries (class a11y-ring-inset, css/a11y.css section 1).
+ */
+export function listRingCut(r: ListRing): boolean {
+  return r.viewportWidth - r.right < RING_REACH || r.left < RING_REACH;
 }
 
 /**

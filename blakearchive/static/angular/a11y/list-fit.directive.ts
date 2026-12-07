@@ -1,6 +1,13 @@
 import { Directive, ElementRef, Input, NgZone, OnDestroy, OnInit } from '@angular/core';
 import { lastInputWasPointer } from './input-modality';
-import { ListFitMeasure, listFitHeight, listFitWidth, listRoomScroll, listShiftLeft } from './list-fit';
+import { ListFitMeasure, listFitHeight, listFitWidth, listRingCut, listRoomScroll, listShiftLeft } from './list-fit';
+
+/** What fit() sets: how far further left, the height (null: none), and whether the ring is drawn inside the entries. */
+interface Plan {
+  shift: number;
+  height: number | null;
+  inset: boolean;
+}
 
 /**
  * D23: a drop-down list that opens UPWARD from its button (Reading Mode's "Compare with": ul.dropdown-menu with
@@ -16,13 +23,19 @@ import { ListFitMeasure, listFitHeight, listFitWidth, listRoomScroll, listShiftL
  *
  * (Bound as a property, so that no attribute of its own is written into the page.)
  *
- * - While the list is closed, and while it is open, fits and lies inside the window, nothing is set: no style,
- *   attribute or class.
+ * - While the list is closed, and while it is open, fits and lies inside the window by at least the focus ring's
+ *   reach (RING_REACH, 4 pixels), nothing is set: no style, attribute or class.
  * - Measured when it opens (before it is drawn), then once a frame while it stays open (the page scrolled, the
  *   window resized, the page's scrollbar come or gone, the bar moved, the entries changed):
  *   - where it runs past the window's right edge (the window without the page's own scrollbar), an inline left that
  *     much further left (listShiftLeft: exactly as far as it runs past; never past the window's left edge). Its
  *     width, entries, top and bottom edge, border, shadow and gap to the button stay as they are;
+ *   - where it is drawn less than the ring's reach inside the window's right edge (every moved list: it ends at the
+ *     edge; a list that is not moved but ends just inside it) or left edge (a window narrower than the list):
+ *     class a11y-ring-inset (listRingCut), so that the focus ring of an entry is drawn inside it and all four sides
+ *     show; outside, its side at the edge would lie under the page's scrollbar or outside the window. That class
+ *     alone changes nothing a mouse, touch or pen user sees (css/a11y.css section 1: :focus-visible only); a list
+ *     that only needs the class keeps its style attribute untouched;
  *   - where it does not fit in height (the room measured where it is finally drawn: a part of the banner hanging over
  *     the moved list counts, one hanging only over the place it left does not): a max-height of the room there is
  *     (never less than four entries; with less room it reaches under the banner as before), overflow-y auto (and
@@ -37,9 +50,11 @@ import { ListFitMeasure, listFitHeight, listFitWidth, listRoomScroll, listShiftL
  *   change the window's width): measured, set, measured again, at most PASSES times, until it holds.
  * - After a keyboard opening only (D18: not after a real mouse, touch or pen press), when there is less room than
  *   four entries, the page is first scrolled up just far enough to make it, as far as the button stays in the window.
- * - When the list closes, or fits and lies inside the window again, the style attribute is given back exactly as it
- *   was, the class and the tabindex are taken away; when it closes the frame watch stops (only the watch of the
- *   parent's class stays, which is how an opening is seen).
+ * - The class, the move and the height are planned and set in the same pass, before the list is drawn.
+ * - When the list closes, or fits and lies inside the window by the ring's reach again, the style attribute is given
+ *   back exactly as it was (a list that had only the class: not touched at all), the class and the tabindex are
+ *   taken away; when it closes the frame watch stops (only the watch of the parent's class stays, which is how an
+ *   opening is seen).
  * No key handling, no focus moved, nothing announced: with focus on an entry the browser's own keys scroll the list.
  */
 @Directive({
@@ -59,6 +74,8 @@ export class ListFitDirective implements OnInit, OnDestroy {
   private lastKey = '';
   private applied = false;
   private savedStyle: string | null = null;
+  /** Whether apply() wrote the style attribute (a move or a height); a class alone leaves it untouched. */
+  private styleSet = false;
   private addedClass = false;
   private addedTabindex = false;
 
@@ -166,10 +183,13 @@ export class ListFitDirective implements OnInit, OnDestroy {
     }
     const list = this.list;
     this.applied = false;
-    if (this.savedStyle === null) {
-      list.removeAttribute('style');
-    } else {
-      list.setAttribute('style', this.savedStyle);
+    if (this.styleSet) {
+      this.styleSet = false;
+      if (this.savedStyle === null) {
+        list.removeAttribute('style');
+      } else {
+        list.setAttribute('style', this.savedStyle);
+      }
     }
     if (this.addedClass) {
       list.classList.remove('a11y-ring-inset');
@@ -208,11 +228,15 @@ export class ListFitDirective implements OnInit, OnDestroy {
    * gets (null: it fits), with the room measured under the banner over the place it is drawn at (E5: the DPI switch
    * counts where it hangs over the moved list, not where it hangs over the place the list left).
    */
-  private plan(m: ListFitMeasure, at: { left: number; bottom: number; width: number }): { shift: number; height: number | null } {
-    const shift = listShiftLeft({ left: at.left, right: at.left + at.width, viewportWidth: listFitBrowser.viewportWidth() });
+  private plan(m: ListFitMeasure, at: { left: number; bottom: number; width: number }): Plan {
+    const viewportWidth = listFitBrowser.viewportWidth();
+    const shift = listShiftLeft({ left: at.left, right: at.left + at.width, viewportWidth });
     const left = at.left - shift;
     const height = listFitHeight({ ...m, listBottom: at.bottom, bannerBottom: this.bannerBottom({ left, right: left + at.width }) });
-    return { shift, height };
+    // The ring inside the entries: where the list scrolls (the scrolling box clips the outer ring), and where the
+    // list is drawn so near the window's edge that the outer ring's side there would not be drawn.
+    const inset = height !== null || listRingCut({ left, right: left + at.width, viewportWidth });
+    return { shift, height, inset };
   }
 
   /** Measures the list without anything of ours on it and sets what is needed (see above). */
@@ -258,16 +282,17 @@ export class ListFitDirective implements OnInit, OnDestroy {
     // brings) after the first pass.
     let planned = this.plan(m, { left: m.left, bottom: m.listBottom, width: m.width });
     for (let pass = 0; pass < PASSES; pass++) {
-      if (planned.shift === 0 && planned.height === null) {
-        // R1, E2: it fits and lies inside the window.
+      if (planned.shift === 0 && planned.height === null && !planned.inset) {
+        // R1, E2: it fits and lies inside the window by at least the ring's reach.
         this.clear();
         return;
       }
       this.clear();
-      this.apply(m, planned.shift, planned.height);
+      this.apply(m, planned);
       const box = list.getBoundingClientRect();
       const again = this.plan(m, { left: box.left + planned.shift, bottom: box.bottom, width: box.width });
-      if (Math.abs(again.shift - planned.shift) < 1 / 128 && again.height === planned.height) {
+      if (Math.abs(again.shift - planned.shift) < 1 / 128 && again.height === planned.height
+        && again.inset === planned.inset) {
         break;
       }
       planned = again;
@@ -275,11 +300,22 @@ export class ListFitDirective implements OnInit, OnDestroy {
     list.scrollTop = atEnd ? list.scrollHeight - list.clientHeight : scrollTop;
   }
 
-  /** Sets the move (an inline left) and the height (with what goes with it) on the list, after clear(). */
-  private apply(m: ListFitMeasure & { width: number; cssLeft: number }, shift: number, height: number | null): void {
+  /**
+   * Sets the ring inside the entries (a class), the move (an inline left) and the height (with what goes with it) on
+   * the list, after clear(). The style attribute is touched only when a move or a height is set.
+   */
+  private apply(m: ListFitMeasure & { width: number; cssLeft: number }, { shift, height, inset }: Plan): void {
     const list = this.list;
-    this.savedStyle = list.getAttribute('style');
     this.applied = true;
+    if (inset && !list.classList.contains('a11y-ring-inset')) {
+      list.classList.add('a11y-ring-inset');
+      this.addedClass = true;
+    }
+    if (shift === 0 && height === null) {
+      return;
+    }
+    this.savedStyle = list.getAttribute('style');
+    this.styleSet = true;
     if (shift > 0) {
       list.style.left = m.cssLeft - shift + 'px';
     }
@@ -289,10 +325,6 @@ export class ListFitDirective implements OnInit, OnDestroy {
     list.style.maxHeight = height + 'px';
     list.style.overflowY = 'auto';
     list.style.overflowX = 'hidden';
-    if (!list.classList.contains('a11y-ring-inset')) {
-      list.classList.add('a11y-ring-inset');
-      this.addedClass = true;
-    }
     if (listFitBrowser.scrollerIsTabStop() && !list.hasAttribute('tabindex')) {
       list.setAttribute('tabindex', '-1');
       this.addedTabindex = true;
