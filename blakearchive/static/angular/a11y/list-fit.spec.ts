@@ -804,6 +804,7 @@ describe('ListFitDirective (D23, D24)', () => {
       const clips: Array<[string, string]> = [
         ['rect(0px, 300px, 5px, 0px)', '265px'], // a strip from 60 to 65
         ['rect(0px, 300px, 5.5px, 0px)', '264px'], // to 65.5: room 264.5, a whole pixel less
+        ['rect(0px, 300px, 5.4px, 0px)', '264px'], // to 65.4: room 264.6 (the edge is not rounded to 65)
         ['rect(0px, 300px, 30px, 150px)', '240px'], // 150 to 300: over the list's end (150 to 180)
         ['rect(0px, 0px, 0px, 0px)', 'unchanged'],
         ['rect(10px, 300px, 10px, 0px)', 'unchanged'],
@@ -1111,6 +1112,9 @@ describe('ListFitDirective (D23, D24)', () => {
         expect(await result(t)).toBe('268px');
         // A text of two lines, the lower one second.
         lines = { '100 DPI': [line(30, 46), line(46, 62)] };
+        expect(await result(t)).toBe('268px');
+        // The lower line given first (as for a text in two columns): every line counts, not only the last one given.
+        lines = { '100 DPI': [line(46, 62), line(30, 46)] };
         expect(await result(t)).toBe('268px');
         // The label holds a text of its own and an element clipped away as by .sr-only (1 pixel square), whose text's
         // lines lie down to 90: the label's text is measured by itself, not with the rest of the label.

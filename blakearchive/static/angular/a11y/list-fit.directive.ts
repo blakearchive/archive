@@ -395,7 +395,7 @@ interface BannerEdges {
  * The bottom edges of the banner fixed to the top of the window above the list (between left and right), 0 when it
  * is not shown (no height) or not fixed, and never above the window's top. Parts of the banner below its own box
  * count too where they are over the list: the 100/300 DPI switch hangs under the banner's right end (measured at
- * every width from 768 to 1400 pixels; at 1024 the switch is drawn from 55 to 76). Of the widths measured, it hangs
+ * 17 widths from 768 to 1400 pixels; at 1024 the switch is drawn from 55 to 76). Of the widths measured, it hangs
  * over the place the list is drawn at on /copy/songsie.b from 905 to 1400 pixels wide, on /copy/bb134.3 from 905 to
  * 1216 (not from 1232 up), on /copy/america.e from 905 to 1300 (not at 1400); the banner is drawn over the list
  * there. A part counts for drawn down to where it is drawn, not down to the end of a box that draws nothing there;
@@ -439,7 +439,7 @@ function bannerEdges(banner: Element | null, parts: Element[], left: number, rig
  * bottom edge, and not at all where the clip (the clipping parent's box, or the rectangle the property clip leaves)
  * lies beside the list or only touches its side, or where the property clip leaves no height. The clip is compared
  * with the list, not with the part: a part over the list that lies outside its clipping parent's box, where that box
- * is over the list too, still counts down to the inside of the parent's bottom border.
+ * is over the list too, still counts, at most down to the inside of the parent's bottom border.
  */
 function partEdges(part: Element, banner: Element, box: DOMRect, left: number, right: number): BannerEdges {
   const none = { drawn: -Infinity, cover: -Infinity };
