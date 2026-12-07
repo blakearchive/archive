@@ -205,6 +205,11 @@ export class ListFitDirective implements OnInit, OnDestroy {
     const atEnd = this.applied && scrollTop > 0 && scrollTop + list.clientHeight >= list.scrollHeight - 1;
     this.clear();
     let m = this.measure();
+    if (m.width === 0 && m.naturalHeight === 0) {
+      // Not displayed (the window made narrower than 768 pixels while it is open: Reading Mode's bar is hidden-xs,
+      // and the list with it): nothing is set. The frame watch goes on and fits it again when it is shown.
+      return;
+    }
     if (keyboardOpening) {
       const toggle = list.parentElement?.querySelector('[dropdown-toggle]') ?? list.parentElement;
       const up = listRoomScroll({

@@ -87,7 +87,7 @@ describe('ListFitDirective (D23)', () => {
   const ENTRY = 26;
   const FRAME = 12; // padding 5 + 5, border 1 + 1
   type Part = { left: number; right: number; bottom: number };
-  let page: { scrollY: number; listBottomAtTop: number; banner: number; innerHeight: number; hang: Part | null; tip: Part | null };
+  let page: { scrollY: number; listBottomAtTop: number; banner: number; innerHeight: number; hang: Part | null; tip: Part | null; hidden?: boolean };
   // Animation frames, run by hand: frame() runs the callbacks asked for since the last frame.
   let frames: Map<number, FrameRequestCallback>;
   let frameIds = 0;
@@ -130,7 +130,8 @@ describe('ListFitDirective (D23)', () => {
     const rect = (top: number, h: number, w = 160) => ({ top, bottom: top + h, height: h, left: 0, right: w, width: w, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
     jest.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
       if (this === list) {
-        return rect(bottom() - height(), height(), parseFloat(list.style.width) || 160);
+        // Not displayed (the bar is hidden below 768 pixels): a box of nothing at 0,0.
+        return page.hidden ? rect(0, 0, 0) : rect(bottom() - height(), height(), parseFloat(list.style.width) || 160);
       }
       if (this === nav) {
         return rect(0, page.banner, 1400);
@@ -265,6 +266,22 @@ describe('ListFitDirective (D23)', () => {
     page.scrollY = 0; // and back: room 198
     frame();
     expect(list.scrollTop).toBe(74);
+  });
+
+  it('sets nothing on an open list that is not displayed, and fits it again when it is shown', async () => {
+    const { list, open, written } = build();
+    page.listBottomAtTop = 200;
+    await open('pointer');
+    expect(list.style.maxHeight).toBe('148px');
+    page.hidden = true; // the window made narrower than 768 pixels while it is open
+    frame();
+    expect(list.getAttribute('style')).toBe(written);
+    expect(list.className).toBe('dropdown-menu');
+    frame();
+    expect(list.getAttribute('style')).toBe(written);
+    page.hidden = false;
+    frame();
+    expect(list.style.maxHeight).toBe('148px');
   });
 
   it('watches nothing once the list is closed (no frame asked for), and adds no window listener', async () => {
