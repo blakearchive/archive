@@ -77,7 +77,11 @@ describe('listShiftLeft (D24)', () => {
 
   it('is exactly as far as the list runs past the edge, no more (E1)', () => {
     expect(listShiftLeft({ left: 799, right: 1073, viewportWidth: 1009 })).toBe(64);
-    expect(listShiftLeft({ left: 799.28, right: 1073.5, viewportWidth: 1009 })).toBeCloseTo(64.5, 6);
+    expect(listShiftLeft({ left: 799.28, right: 1073.5, viewportWidth: 1009 })).toBe(64.5);
+    // A fraction is rounded up to the browser's layout unit (1/64 px), never down: the list ends at the edge, not
+    // a fraction past it.
+    expect(listShiftLeft({ left: 799.28, right: 1072.78, viewportWidth: 1009 })).toBe(63.78125);
+    expect(listShiftLeft({ left: 799, right: 1009.3, viewportWidth: 1009 })).toBe(0.3125);
     // Wider once it scrolls (its scrollbar takes 15 px): it grows to the left, its right border stays at the edge.
     expect(listShiftLeft({ left: 799, right: 1088, viewportWidth: 1009 })).toBe(79);
   });
@@ -120,7 +124,7 @@ describe('ListFitDirective (D23, D24)', () => {
     // D24: where the list's left border lies by itself; how much wider the browser makes it once it scrolls (Chrome
     // widens a box sized by its content by its scrollbar); the window's width; the page's vertical scrollbar
     // (always, never, or only while the page also scrolls sideways: a page a few pixels shorter than the window).
-    listLeft: number; listW: number; grow: number; win: number; vbar: 'always' | 'never' | 'withH'; bars: boolean;
+    listLeft: number; barMove: number; listW: number; grow: number; win: number; vbar: 'always' | 'never' | 'withH'; bars: boolean;
   };
   /** The window's width without the page's vertical scrollbar, as a browser lays it out (from the state before). */
   let viewport: () => number;
@@ -135,7 +139,7 @@ describe('ListFitDirective (D23, D24)', () => {
 
   beforeEach(() => {
     resetInputModalityForTests();
-    page = { scrollY: 0, listBottomAtTop: 861, banner: 52, innerHeight: 900, hang: null, tip: null, listLeft: 0, listW: 160, grow: 0, win: 1400, vbar: 'never', bars: false };
+    page = { scrollY: 0, listBottomAtTop: 861, banner: 52, innerHeight: 900, hang: null, tip: null, listLeft: 0, barMove: 0, listW: 160, grow: 0, win: 1400, vbar: 'never', bars: false };
     viewport = () => page.win;
     Object.defineProperty(window, 'scrollY', { configurable: true, get: () => page.scrollY });
     Object.defineProperty(window, 'innerHeight', { configurable: true, get: () => page.innerHeight });
@@ -167,7 +171,8 @@ describe('ListFitDirective (D23, D24)', () => {
     const bottom = () => page.listBottomAtTop - page.scrollY;
     const rect = (top: number, h: number, w = 160, left = 0) => ({ top, bottom: top + h, height: h, left, right: left + w, width: w, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
     const listWidth = () => parseFloat(list.style.width) || page.listW + (list.style.overflowY === 'auto' ? page.grow : 0);
-    const listLeft = () => page.listLeft + (parseFloat(list.style.left) || 0);
+    // Reading Mode's bar is centred: without the page's vertical scrollbar it lies page.barMove further right.
+    const listLeft = () => page.listLeft + (page.bars ? 0 : page.barMove) + (parseFloat(list.style.left) || 0);
     // The page's scrollbars, laid out as a browser does: starting from the state they were in, a horizontal one while
     // the list runs past the window, and with it a vertical one where the page needs it only then (vbar 'withH').
     viewport = () => {
@@ -185,6 +190,7 @@ describe('ListFitDirective (D23, D24)', () => {
     jest.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
       if (this === list) {
         // Not displayed (the bar is hidden below 768 pixels): a box of nothing at 0,0.
+        viewport(); // reading a box lays the page out first, its scrollbars too
         return page.hidden ? rect(0, 0, 0) : rect(bottom() - height(), height(), listWidth(), listLeft());
       }
       if (this === nav) {
@@ -441,7 +447,7 @@ describe('ListFitDirective (D23, D24)', () => {
     // Fractions: exactly as far as it runs past.
     page.listLeft = 899.28; page.win = 1009;
     await open('pointer');
-    expect(parseFloat(list.style.left)).toBeCloseTo(-50.28, 6);
+    expect(list.style.left).toBe("-50.28125px"); // (Chrome writes -50.2812px)
     expect(list.className).toBe('dropdown-menu');
   });
 
@@ -562,15 +568,24 @@ describe('ListFitDirective (D23, D24)', () => {
     expect(list.style.left).toBe('-36px');
     expect(page.bars).toBe(false);
     expect(list.getBoundingClientRect().right).toBe(1024);
+    await open('pointer', false);
+    // The bar is centred: once the vertical scrollbar has gone, the list's own place is 7.5 px further right too
+    // (measured on /copy/songsie.b at 1024 wide). Counted from the place it had with the scrollbar, the list would
+    // end 7.5 px past the window, the scrollbars would come back, and it would end 15 px past the window's edge.
+    page.barMove = 7.5; page.listLeft = 900 - 7.5; page.bars = false;
+    await open('pointer');
+    expect(page.bars).toBe(false);
+    expect(list.getBoundingClientRect().right).toBe(1024);
+    expect(list.style.left).toBe('-36px');
     frame();
     frame();
     expect(list.style.left).toBe('-36px');
     expect(page.bars).toBe(false);
     await open('pointer', false);
-    // A page that always has its vertical scrollbar: the window is 1009 wide.
+    // A page that always has its vertical scrollbar: the window is 1009 wide, the list's own place 892.5 to 1052.5.
     page.vbar = 'always'; page.bars = true;
     await open('pointer');
-    expect(list.style.left).toBe('-51px');
+    expect(list.style.left).toBe('-43.5px');
     expect(list.getBoundingClientRect().right).toBe(1009);
   });
 

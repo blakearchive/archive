@@ -75,21 +75,26 @@ export interface ListShift {
   viewportWidth: number;
 }
 
-/** Less than a layout unit of the browser (1/64 px): a list that ends within that of the edge ends at the edge. */
+/** The browser's layout unit: Chrome, Safari and Firefox place boxes in 1/64 px (Firefox 1/60) steps. */
+const LAYOUT_UNIT = 1 / 64;
+
+/** Less than a layout unit: a list that ends within that of the edge ends at the edge. */
 const EDGE_SLACK = 0.01;
 
 /**
  * How many pixels further left to draw the list (D24) so that its right border is not past the window's right edge:
- * 0 when it lies inside the window; otherwise exactly as far as it runs past, but never so far that its left border
- * would go past the window's left edge (a window narrower than the list: then it reaches past the right edge as
- * before), and never to the right.
+ * 0 when it lies inside the window; otherwise as far as it runs past, rounded up to the browser's layout unit (an
+ * inline left of a fraction is placed in those steps; rounded down, the list would still end that fraction past the
+ * edge and make the page scroll sideways), but never so far that its left border would go past the window's left
+ * edge (a window narrower than the list: then it reaches past the right edge as before), and never to the right.
  */
 export function listShiftLeft(s: ListShift): number {
   const past = s.right - s.viewportWidth;
   if (past <= EDGE_SLACK) {
     return 0;
   }
-  return Math.max(0, Math.min(past, s.left));
+  const steps = Math.ceil(past / LAYOUT_UNIT - 1e-6);
+  return Math.max(0, Math.min(steps * LAYOUT_UNIT, s.left));
 }
 
 /**

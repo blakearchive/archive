@@ -203,15 +203,15 @@ export class ListFitDirective implements OnInit, OnDestroy {
   }
 
   /**
-   * Where the list goes and how high it is, for the width it has now (D24, then D23): how far it is drawn further
-   * left, and the height it gets (null: it fits), with the room measured under the banner over the place it is
-   * drawn at (E5: the DPI switch counts where it hangs over the moved list, not where it hangs over the place the
-   * list left).
+   * Where the list goes and how high it is (D24, then D23), from where it lies by itself in the page as it is laid
+   * out now (its own left edge, its bottom edge, its width now): how far it is drawn further left, and the height it
+   * gets (null: it fits), with the room measured under the banner over the place it is drawn at (E5: the DPI switch
+   * counts where it hangs over the moved list, not where it hangs over the place the list left).
    */
-  private plan(m: ListFitMeasure & { left: number }, width: number): { shift: number; height: number | null } {
-    const shift = listShiftLeft({ left: m.left, right: m.left + width, viewportWidth: listFitBrowser.viewportWidth() });
-    const left = m.left - shift;
-    const height = listFitHeight({ ...m, bannerBottom: this.bannerBottom({ left, right: left + width }) });
+  private plan(m: ListFitMeasure, at: { left: number; bottom: number; width: number }): { shift: number; height: number | null } {
+    const shift = listShiftLeft({ left: at.left, right: at.left + at.width, viewportWidth: listFitBrowser.viewportWidth() });
+    const left = at.left - shift;
+    const height = listFitHeight({ ...m, listBottom: at.bottom, bannerBottom: this.bannerBottom({ left, right: left + at.width }) });
     return { shift, height };
   }
 
@@ -251,9 +251,12 @@ export class ListFitDirective implements OnInit, OnDestroy {
     // Measured, set, measured again: what is set changes what is measured (a list that scrolls is wider by its
     // scrollbar; a list moved left reaches under other parts of the banner; a list that no longer runs past the
     // window takes away the page's horizontal scrollbar, and with it perhaps the vertical one, which changes the
-    // window's width). Between clear() and apply() nothing reads the layout, so the browser never lays the page
-    // out again with the list back in its own place (and the page's scrollbars it brings) after the first pass.
-    let planned = this.plan(m, m.width);
+    // window's width AND the list's own place: Reading Mode's bar is centred in the page, so it moves by half the
+    // scrollbar). So each pass starts from where the list lies by itself in the page as it is laid out after the pass
+    // before: its left edge now plus the shift set. Between clear() and apply() nothing reads the layout, so the
+    // browser never lays the page out again with the list back in its own place (and the page's scrollbars that
+    // brings) after the first pass.
+    let planned = this.plan(m, { left: m.left, bottom: m.listBottom, width: m.width });
     for (let pass = 0; pass < PASSES; pass++) {
       if (planned.shift === 0 && planned.height === null) {
         // R1, E2: it fits and lies inside the window.
@@ -262,8 +265,9 @@ export class ListFitDirective implements OnInit, OnDestroy {
       }
       this.clear();
       this.apply(m, planned.shift, planned.height);
-      const again = this.plan(m, list.getBoundingClientRect().width);
-      if (again.shift === planned.shift && again.height === planned.height) {
+      const box = list.getBoundingClientRect();
+      const again = this.plan(m, { left: box.left + planned.shift, bottom: box.bottom, width: box.width });
+      if (Math.abs(again.shift - planned.shift) < 1 / 128 && again.height === planned.height) {
         break;
       }
       planned = again;
