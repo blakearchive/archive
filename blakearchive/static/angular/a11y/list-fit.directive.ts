@@ -22,8 +22,8 @@ import { ListFitMeasure, listFitHeight, listFitWidth, listRoomScroll } from './l
  *   in Firefox such a box takes focus from a click anyway, so nothing changes for the mouse there), and, where a
  *   scrollbar that is always shown would cut off text, a width that much wider; where the list reaches past the
  *   window's right edge (its scrollbar would lie outside the window), class a11y-list-scrollbar-left (the
- *   scrollbar is drawn on its left side). The bottom edge, border, shadow, gap to the button and the entries are
- *   left as they are; it opens showing its first entries.
+ *   scrollbar is drawn on its left side, and the extra width for it goes to the left). The bottom edge, border,
+ *   shadow, gap to the button and the entries are left as they are; it opens showing its first entries.
  * - After a keyboard opening only (D18: not after a real mouse, touch or pen press), when there is less room than
  *   four entries, the page is first scrolled up just far enough to make it, as far as the button stays in the window.
  * - When the list closes or fits again, the style attribute is given back exactly as it was, the classes and the
@@ -241,29 +241,39 @@ export class ListFitDirective implements OnInit, OnDestroy {
       this.addedTabindex = true;
     }
     const cs = getComputedStyle(list);
-    const borders = (parseFloat(cs.borderLeftWidth) || 0) + (parseFloat(cs.borderRightWidth) || 0);
+    const borderRight = parseFloat(cs.borderRightWidth) || 0;
+    const scrollbarWidth = list.offsetWidth - list.clientWidth - (parseFloat(cs.borderLeftWidth) || 0) - borderRight;
     const width = listFitWidth({
       naturalWidth: m.width,
-      scrollbarWidth: list.offsetWidth - list.clientWidth - borders,
+      scrollbarWidth,
       contentWidth: list.scrollWidth,
       innerWidth: list.clientWidth
     });
     if (width !== null) {
       list.style.width = width + 'px';
+    }
+    // A list that reaches past the window's right edge (songsie.b at 991 to 1024 pixels wide, as before D23) would
+    // have its scrollbar, classic or overlay, outside the window, where it cannot be used: it goes to the list's left
+    // side then (css/a11y.css section 8). The room the scrollbar takes (the browser itself makes a list sized by its
+    // content that much wider, Chrome measured: 274 to 289 pixels; or the width above) is then added on the left, so
+    // that the entries stay exactly where they were and their text runs no further past the window than before.
+    let box = list.getBoundingClientRect();
+    if (box.left >= 0 && box.right - borderRight > listFitBrowser.viewportWidth() + 0.5) {
+      list.classList.add(SCROLLBAR_LEFT);
+      this.addedScrollbarLeft = true;
+      const grown = box.width - m.width;
+      if (grown > 0.5) {
+        list.style.left = (parseFloat(cs.left) || 0) - grown + 'px';
+        box = list.getBoundingClientRect();
+      }
+    }
+    if (box.width > m.width + 0.5) {
       // Wider, it may now reach under a part of the banner that hangs below it.
-      const under = this.bannerBottom(list.getBoundingClientRect());
+      const under = this.bannerBottom(box);
       const wider = under > m.bannerBottom ? listFitHeight({ ...m, bannerBottom: under }) : null;
       if (wider !== null) {
         list.style.maxHeight = wider + 'px';
       }
-    }
-    // A list that reaches past the window's right edge (songsie.b at 991 to 1024 pixels wide, as before D23) would
-    // have its scrollbar, classic or overlay, outside the window, where it cannot be used: it goes to the list's left
-    // side then (css/a11y.css section 8). The box does not move or change size.
-    const box = list.getBoundingClientRect();
-    if (box.left >= 0 && box.right - (parseFloat(cs.borderRightWidth) || 0) > listFitBrowser.viewportWidth() + 0.5) {
-      list.classList.add(SCROLLBAR_LEFT);
-      this.addedScrollbarLeft = true;
     }
     list.scrollTop = atEnd ? list.scrollHeight - list.clientHeight : scrollTop;
   }

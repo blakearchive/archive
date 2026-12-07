@@ -345,7 +345,8 @@ nav.navbar.menu-closed ul.navbar-nav {
  *    be used: the class below, set only by ListFitDirective in exactly that
  *    case and taken away with the rest, draws the scrollbar on the list's
  *    left side instead (Chrome, Firefox). The entries keep their own
- *    left-to-right text; the list keeps its place, width and look.
+ *    left-to-right text and their place: where an always-shown scrollbar
+ *    needs room, the directive makes the list wider to the left.
  * ------------------------------------------------------------------------- */
 .a11y-list-scrollbar-left {
   direction: rtl;

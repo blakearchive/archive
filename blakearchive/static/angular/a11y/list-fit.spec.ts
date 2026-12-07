@@ -392,6 +392,18 @@ describe('ListFitDirective (D23)', () => {
     const before = list.outerHTML;
     await open('pointer');
     expect(list.outerHTML).toBe(before);
+    await open('pointer', false);
+    // With an always-shown scrollbar that would cut the text off, the extra width goes to the left: the entries
+    // stay where they were.
+    page.listBottomAtTop = 200;
+    Object.defineProperty(list, 'clientWidth', { configurable: true, get: () => (list.style.overflowY === 'auto' ? 143 : 158) });
+    Object.defineProperty(list, 'scrollWidth', { configurable: true, get: () => 155 });
+    await open('pointer');
+    expect(list.classList.contains('a11y-list-scrollbar-left')).toBe(true);
+    expect(list.style.width).toBe('175px');
+    expect(list.style.left).toBe('-15px');
+    await open('pointer', false);
+    expect(list.getAttribute('style')).toBe(written);
   });
 
   it('widens the list by an always-shown scrollbar that would cut the text off', async () => {
