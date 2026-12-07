@@ -274,15 +274,23 @@ export class BlakeDataService {
   }
 
   getObjectsForCopy(copyId: string): Observable<any> {
-    const url = `${this.directoryPrefix}/api/copy/${copyId}/objects`;
-    
     // A copy whose objects cannot be read is a copy with no objects, not a failure.
+    return this.getObjectsForCopyOrFail(copyId).pipe(catchError(() => of([])));
+  }
+
+  /**
+   * The same request, for a caller that must tell a failed request from a copy with no objects (Reading
+   * Mode's "Compare with" says which happened): the failure is logged as above and then passed on.
+   */
+  getObjectsForCopyOrFail(copyId: string): Observable<any> {
+    const url = `${this.directoryPrefix}/api/copy/${copyId}/objects`;
+
     return this.http.get(url).pipe(
       map((response: any) => this.createBlakeObject(response.results)),
       catchError(error => {
         console.error('XHR Failed for getObjectsForCopy', error);
         console.error('Requesting:', url);
-        return of([]);
+        return throwError(() => error);
       })
     );
   }

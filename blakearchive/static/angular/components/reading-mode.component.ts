@@ -790,12 +790,15 @@ export class ReadingModeComponent implements OnInit, DoCheck, OnDestroy {
     const request = ++this.compareRequest;
     // The announcement says what the page shows, so it waits for both answers: the copy (its name) and its
     // objects (how many of this copy's objects now have one of them beside them; null: they did not arrive).
-    let copyKnown = false;
+    // copy: 'known', or 'unnamed' when it did not arrive and the button names no copy ("Copy (Printed )").
+    // When it did not arrive and the button still names a copy compared before, nothing is said: the page
+    // names that copy, which is not the one shown (as on the AngularJS site; what is drawn is not changed).
+    let copy: 'known' | 'unnamed' | 'stale' | null = null;
     let objects: { matched: number | null; total: number } | null = null;
     const announceWhenKnown = () => {
-      if (byKey && request === this.compareRequest && copyKnown && objects) {
-        this.announcer.announce(compareAnnouncement(this.compareCopyId, this.compareCopyPrintDateString,
-          objects.matched, objects.total));
+      if (byKey && request === this.compareRequest && (copy === 'known' || copy === 'unnamed') && objects) {
+        this.announcer.announce(compareAnnouncement(copy === 'known' ? this.compareCopyId : null,
+          this.compareCopyPrintDateString, objects.matched, objects.total));
       }
     };
 
@@ -807,12 +810,17 @@ export class ReadingModeComponent implements OnInit, DoCheck, OnDestroy {
         this.compareCopy = resultingCopy;
         this.compareCopyId = this.compareCopy.archive_copy_id;
         this.compareCopyPrintDateString = this.compareCopy.print_date_string;
-        copyKnown = true;
+        copy = 'known';
         announceWhenKnown();
       },
-      error: () => {}
+      error: () => {
+        copy = this.compareCopyId ? 'stale' : 'unnamed';
+        announceWhenKnown();
+      }
     });
-    this.bds.getObjectsForCopy(badId).subscribe({
+    // Unlike getObjectsForCopy(), this passes a failed request on, so that it is not said to be a copy
+    // none of whose objects matches. What is drawn is the same either way: nothing beside the objects.
+    this.bds.getObjectsForCopyOrFail(badId).subscribe({
       next: resultingCopyObjects => {
         (this.bds.copyObjects || []).forEach(copyObject => {
           const match = (resultingCopyObjects || []).find((compareCopyObject: any) =>
@@ -1011,10 +1019,14 @@ export function copyName(copyId: string | null | undefined, printDate: string | 
 /**
  * What a screen reader is told after a copy was chosen in "Compare with" from the keyboard: the copy (as
  * the button under the strip names it) and what changed on the page. matched: how many of the total objects
- * drawn now have an object of that copy beside them; null when its objects did not arrive.
+ * drawn now have an object of that copy beside them; null when its objects did not arrive. copyId null: the
+ * copy itself did not arrive (the button then names no copy).
  */
-export function compareAnnouncement(copyId: string, printDate: string, matched: number | null, total: number): string {
-  const copy = copyName(copyId, printDate);
+export function compareAnnouncement(copyId: string | null, printDate: string, matched: number | null, total: number): string {
+  if (copyId === null && matched === null) {
+    return 'The chosen copy could not be loaded, so nothing is shown beside the objects of this copy';
+  }
+  const copy = copyId === null ? 'the chosen copy (its name could not be loaded)' : copyName(copyId, printDate);
   let shown: string;
   if (matched === null) {
     shown = 'its objects could not be loaded, so nothing is shown beside the objects of this copy';

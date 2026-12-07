@@ -26,7 +26,7 @@ describe('ReadingModeComponent', () => {
       changeObject: jest.fn(() => of(undefined)),
       changeCopy: jest.fn(() => of(undefined)),
       getCopy: jest.fn(() => of({ archive_copy_id: 'D', print_date_string: 'c. 1789' })),
-      getObjectsForCopy: jest.fn(() => of([
+      getObjectsForCopyOrFail: jest.fn(() => of([
         { desc_id: 'thel.d.illbk.05', bentley_id: 2 },
         { desc_id: 'thel.d.illbk.01', bentley_id: 1 },
         { desc_id: 'thel.d.illbk.09', bentley_id: 1 }
@@ -92,37 +92,41 @@ describe('ReadingModeComponent', () => {
       beforeEach(() => focusRestore.keyboardInitiated.mockReturnValue(true));
 
       it('no object of that copy matches: nothing is said to be shown beside them', () => {
-        bds.getObjectsForCopy = jest.fn(() => of([{ desc_id: 'thel.d.illbk.07', bentley_id: 7 }]));
+        bds.getObjectsForCopyOrFail = jest.fn(() => of([{ desc_id: 'thel.d.illbk.07', bentley_id: 7 }]));
         reading.showCompareWithFaster('thel.d');
         expect(said()).toEqual(['Comparing with copy D (Printed c. 1789): none of its objects matches an object of this copy, so nothing is shown beside them']);
       });
 
       it('some match: how many of the objects drawn have one beside them (supplemental views are not drawn)', () => {
-        bds.getObjectsForCopy = jest.fn(() => of([{ desc_id: 'thel.d.illbk.05', bentley_id: 2 }]));
+        bds.getObjectsForCopyOrFail = jest.fn(() => of([{ desc_id: 'thel.d.illbk.05', bentley_id: 2 }]));
         reading.showCompareWithFaster('thel.d');
         expect(said()).toEqual(['Comparing with copy D (Printed c. 1789): its objects are shown beside 1 of the 2 objects of this copy']);
       });
 
-      it('its objects do not arrive: that is said, not that they are shown', () => {
-        bds.getObjectsForCopy = jest.fn(() => throwError(() => new Error('offline')));
-        reading.showCompareWithFaster('thel.d');
-        expect(said()).toEqual(['Comparing with copy D (Printed c. 1789): its objects could not be loaded, so nothing is shown beside the objects of this copy']);
-      });
+      // Failed requests: reading-mode-compare-requests.spec.ts (the real BlakeDataService, failing HTTP requests).
 
       it('waits for the objects: nothing is said while only the copy is known, once when both are', () => {
         const objects = new Subject<any>();
-        bds.getObjectsForCopy = jest.fn(() => objects);
+        bds.getObjectsForCopyOrFail = jest.fn(() => objects);
         reading.showCompareWithFaster('thel.d');
         expect(said()).toEqual([]);
         objects.next([{ desc_id: 'thel.d.illbk.01', bentley_id: 1 }, { desc_id: 'thel.d.illbk.05', bentley_id: 2 }]);
         expect(said()).toEqual(['Comparing with copy D (Printed c. 1789): its objects are shown beside the objects of this copy']);
       });
 
-      it('the copy does not arrive: nothing is said (the button still names the copy shown before)', () => {
+      it('the copy does not arrive, its objects do: what is shown is said, without a name (the button names none)', () => {
         bds.getCopy = jest.fn(() => throwError(() => new Error('offline')));
         reading.showCompareWithFaster('thel.d');
-        expect(said()).toEqual([]);
+        expect(said()).toEqual(['Comparing with the chosen copy (its name could not be loaded): its objects are shown beside the objects of this copy']);
         expect(focusRestore.focusIfLost).toHaveBeenCalledTimes(1);
+      });
+
+      it('the copy does not arrive while the button still names a copy compared before: nothing is said', () => {
+        reading.showCompareWithFaster('thel.d');
+        bds.getCopy = jest.fn(() => throwError(() => new Error('offline')));
+        reading.showCompareWithFaster('thel.e');
+        expect(said()).toEqual(['Comparing with copy D (Printed c. 1789): its objects are shown beside the objects of this copy']);
+        expect(focusRestore.focusIfLost).toHaveBeenCalledTimes(2);
       });
     });
 

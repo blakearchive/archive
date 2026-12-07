@@ -26,7 +26,7 @@ describe('ReadingModeComponent (rendered, keyboard and screen readers)', () => {
       changeObject: jest.fn(() => of(undefined)),
       changeCopy: jest.fn(() => of(undefined)),
       getCopy: jest.fn(() => of({ archive_copy_id: 'D' })),
-      getObjectsForCopy: jest.fn(() => of([]))
+      getObjectsForCopyOrFail: jest.fn(() => of([]))
     };
     await TestBed.configureTestingModule({
       imports: [ReadingModeComponent],
@@ -222,7 +222,7 @@ describe('ReadingModeComponent (rendered, keyboard and screen readers)', () => {
     }
 
     it('Enter on a copy: focus goes to the button that now names the copy, which is announced', () => {
-      bds.getObjectsForCopy = jest.fn(() => of([{ desc_id: 'thel.d.illbk.01', dbi: 'thel.d.p1', bentley_id: 1 }, { desc_id: 'thel.d.illbk.02', dbi: 'thel.d.p2', bentley_id: 2 }]));
+      bds.getObjectsForCopyOrFail = jest.fn(() => of([{ desc_id: 'thel.d.illbk.01', dbi: 'thel.d.p1', bentley_id: 1 }, { desc_id: 'thel.d.illbk.02', dbi: 'thel.d.p2', bentley_id: 2 }]));
       const { fixture } = render();
       const first = toggle(fixture.nativeElement);
       const item = openList(fixture);

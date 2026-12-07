@@ -128,11 +128,36 @@ describe('BlakeDataService', () => {
 
   it('logs a failed list request and leaves the copy without objects', () => {
     const log = jest.spyOn(console, 'error').mockImplementation(() => {});
+    log.mockClear();
     const seen: any[] = [];
     bds.getObjectsForCopy('x').subscribe(v => seen.push(v));
     http.fail('/api/copy/x/objects');
     expect(seen).toEqual([[]]);
+    expect(log.mock.calls.map(c => c[0])).toEqual(['XHR Failed for getObjectsForCopy', 'Requesting:']);
     log.mockRestore();
+  });
+
+  it('getObjectsForCopyOrFail passes a failed list request on, logged as getObjectsForCopy logs it', () => {
+    const log = jest.spyOn(console, 'error').mockImplementation(() => {});
+    log.mockClear();
+    const seen: any[] = [];
+    let error: any;
+    bds.getObjectsForCopyOrFail('x').subscribe({ next: v => seen.push(v), error: e => (error = e) });
+    http.fail('/api/copy/x/objects');
+    expect(seen).toEqual([]);
+    expect(error).toEqual({ status: 500 });
+    expect(log.mock.calls.map(c => c[0])).toEqual(['XHR Failed for getObjectsForCopy', 'Requesting:']);
+    expect(log.mock.calls[1][1]).toBe('/api/copy/x/objects');
+    log.mockRestore();
+  });
+
+  it('getObjectsForCopyOrFail gives the objects as getObjectsForCopy does', () => {
+    const seen: any[] = [];
+    bds.getObjectsForCopyOrFail('x').subscribe(v => seen.push(v.map((o: any) => o.desc_id)));
+    bds.getObjectsForCopy('x').subscribe(v => seen.push(v.map((o: any) => o.desc_id)));
+    http.answer('/api/copy/x/objects', { results: [object('x.1'), object('x.2')] });
+    http.answer('/api/copy/x/objects', { results: [object('x.1'), object('x.2')] });
+    expect(seen).toEqual([['x.1', 'x.2'], ['x.1', 'x.2']]);
   });
 
   function answerSameX(id: string, fail: string[] = []) {
