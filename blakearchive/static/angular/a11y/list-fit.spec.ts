@@ -126,7 +126,7 @@ describe('listRingCut (D24, the focus ring at the window\'s edge)', () => {
   standalone: true,
   imports: [ListFitDirective, NgFor],
   template: `
-    <nav class="navbar-fixed-top" style="position:fixed;top:0"><span class="wrap"><span class="hang" style="background-color:#eee"></span></span><span class="label">100 DPI</span><div class="tooltip bottom fade"><div class="tooltip-inner">Reading Mode</div></div></nav>
+    <nav class="navbar-fixed-top" style="position:fixed;top:0"><span class="wrap"><span class="hang" style="background-color:#eee"></span></span><span class="label">100 DPI</span><div class="tooltip bottom fade"><div class="tooltip-inner" style="background-color:#000">Reading Mode</div></div></nav>
     <span class="dropdown" [class.open]="open"><button dropdown-toggle>Compare with</button>
       <ul class="dropdown-menu" style="border-radius:0px;top:inherit;bottom:100%;margin:2px 0 2px" [a11yListFit]="true">
         <li *ngFor="let c of copies"><a tabindex="0">{{ c }}</a></li>
@@ -301,6 +301,9 @@ describe('ListFitDirective (D23, D24)', () => {
     await open('key');
     expect(window.scrollBy).toHaveBeenCalledTimes(1);
     expect((window.scrollBy as jest.Mock).mock.calls[0][0].top).toBe(-88);
+    // At once, whatever scroll-behavior the page sets: the list is measured again right after.
+    expect((window.scrollBy as jest.Mock).mock.calls[0][0].behavior).toBe('instant');
+    expect((window.scrollBy as jest.Mock).mock.calls[0][0].left).toBe(0);
     expect(page.scrollY).toBe(432);
     expect(list.style.maxHeight).toBe('116px');
   });
@@ -518,6 +521,29 @@ describe('ListFitDirective (D23, D24)', () => {
     hang.style.opacity = '';
     frame();
     expect(list.style.maxHeight).toBe('219px');
+    await open('pointer', false);
+    // Transparent through a parent inside the banner.
+    (fixture.nativeElement.querySelector('.wrap') as HTMLElement).style.opacity = '0';
+    await open('pointer');
+    expect(list.outerHTML).toBe(before);
+  });
+
+  it('leaves a11y-ring-inset alone when the list already had it for another reason', async () => {
+    const { list, open, written } = build();
+    list.classList.add('a11y-ring-inset');
+    page.listBottomAtTop = 200; // it scrolls
+    page.listLeft = 900; page.win = 1024; // and is moved
+    await open('pointer');
+    expect(list.style.maxHeight).toBe('148px');
+    expect(list.className).toBe('dropdown-menu a11y-ring-inset');
+    page.scrollY = -200; // fits again, only moved
+    frame();
+    page.win = 1400; // inside the window: nothing of ours left
+    frame();
+    expect(list.getAttribute('style')).toBe(written);
+    expect(list.className).toBe('dropdown-menu a11y-ring-inset');
+    await open('pointer', false);
+    expect(list.className).toBe('dropdown-menu a11y-ring-inset');
   });
 
   it('after a keyboard opening under a fading tooltip the page is scrolled only as far as the banner needs (R5)', async () => {
@@ -734,12 +760,26 @@ describe('ListFitDirective (D23, D24)', () => {
   });
 
   // D24, the focus ring at the window's edge: the ring (css/a11y.css section 1) reaches 4 px outside an entry.
-  /** Every write of the list's style attribute (also one that writes the same value). */
+  /**
+   * Every write of the list's style attribute (also one that writes the same value). The records are counted as the
+   * observer is given them (after an await they are no longer in takeRecords()), and those still waiting are added.
+   */
   const styleWrites = (list: HTMLElement) => {
-    const watch = new MutationObserver(() => undefined);
+    let seen = 0;
+    const watch = new MutationObserver(records => { seen += records.length; });
     watch.observe(list, { attributes: true, attributeFilter: ['style'] });
-    return () => watch.takeRecords().length;
+    return () => seen + watch.takeRecords().length;
   };
+
+  it('the count of style writes sees writes made before an await', async () => {
+    const { list } = build();
+    const writes = styleWrites(list);
+    list.style.left = '1px';
+    await Promise.resolve();
+    await Promise.resolve();
+    list.setAttribute('style', list.getAttribute('style') || '');
+    expect(writes()).toBe(2);
+  });
 
   it('a moved list that fits gets the class in the same pass as the move, and loses both on closing (style byte for byte)', async () => {
     const { list, open, written } = build();
