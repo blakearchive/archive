@@ -73,6 +73,11 @@ class DebugSettingTests(unittest.TestCase):
         exec(compile(read("blakearchive", "config.py.example"), "config.py.example", "exec"), namespace)
         self.assertIs(namespace["debug"], False)
 
+    def test_the_json_answers_stay_indented_with_debugging_off(self):
+        # With debugging on, Flask 2.1's jsonify indented its JSON; run.py keeps that form with this setting.
+        statements = [ast.unparse(node) for node in self.tree.body if isinstance(node, ast.Assign)]
+        self.assertIn("app.config['JSONIFY_PRETTYPRINT_REGULAR'] = True", statements)
+
 
 # The three methods of services.BlakeDataService as they were at commit fbaa34df, debugging blocks included.
 OLD_SERVICE_METHODS = '''

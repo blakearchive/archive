@@ -10,6 +10,8 @@ Run from the top folder: python -m unittest test.test_http_security
 """
 import functools
 import importlib
+import importlib.metadata as importlib_metadata
+import io
 import json
 import os
 import shutil
@@ -202,15 +204,24 @@ class RequestBodyLimitTests(AppTestCase):
         self.assertEqual(response.status_code, 200)
 
     def test_a_body_that_is_not_a_json_object_gets_400(self):
-        for data in ["[1, 2]", "[]", "12", '"tyger"', "null", "true", "{not json", ""]:
+        for data in ["[1, 2]", "[]", "12", '"tyger"', "null", "true", "{not json"]:
             for path in SEARCH_PATHS:
                 with self.subTest(data=data, path=path):
                     response = self.client.post(path, data=data, content_type="application/json")
                     self.assertEqual(response.status_code, 400)
         self.assertEqual(StubDataService.calls, [])
 
+    def test_an_empty_body_gets_400(self):
+        # A hand-made environ with Content-Length: 0. Werkzeug 2.1's test client sends no Content-Length at all
+        # for empty data, which is the 411 case above.
+        for path in SEARCH_PATHS:
+            with self.subTest(path=path):
+                status, _ = self.call_wsgi(self.post_environ(path, io.BytesIO(b""), 0))
+                self.assertEqual(status, 400)
+        self.assertEqual(StubDataService.calls, [])
+
     def test_a_body_that_is_not_labelled_json_is_refused(self):
-        # Werkzeug 2.1 get_json returns None for it (400 here); Werkzeug 2.3 and later answer 415 themselves.
+        # Werkzeug 2.1 answers 400 itself (get_json raises BadRequest); Werkzeug 2.3 and later answer 415.
         response = self.client.post("/api/query_works", data=json.dumps(BROWSER_SEARCH),
                                     content_type="text/plain")
         self.assertIn(response.status_code, (400, 415))
@@ -455,6 +466,35 @@ class DebugSettingHttpTests(unittest.TestCase):
         self.assertEqual(app.config["SECRET_KEY"], config.app_secret_key)
         self.assertEqual(app.config["SQLALCHEMY_DATABASE_URI"], config.db_connection_string)
         self.assertIs(app.config["SQLALCHEMY_TRACK_MODIFICATIONS"], False)
+
+
+class JsonFormatTests(AppTestCase):
+    """With debugging off, the answers built with jsonify keep the indented form they had with debugging on."""
+
+    def test_answers_built_with_jsonify_are_indented_as_before(self):
+        value = {"b": "Thél", "a": [1, 2], "c": {"d": None}}
+
+        class Row(object):
+            to_dict = value
+
+        class OneRowService(StubDataService):
+            @classmethod
+            def get_objects(cls, ids=None):
+                return [Row()]
+
+        app.config["BLAKE_DATA_SERVICE"] = OneRowService
+        response = self.client.get("/api/object/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.mimetype, "application/json")
+        data = response.get_data()
+        self.assertEqual(json.loads(data), {"results": [value]})
+        self.assertTrue(
+            data.startswith(b'{\n  "results": [\n    {\n      "a": [\n        1,'),
+            "the JSON is no longer indented; on Flask 2.3 and later run.py must set app.json.compact = False")
+        if tuple(int(n) for n in importlib_metadata.version("flask").split(".")[:2]) < (2, 2):
+            # Flask 2.1 with debugging on: indent 2, keys sorted, ", " and ": " as separators, a final newline.
+            self.assertEqual(data, (json.dumps({"results": [value]}, indent=2, separators=(", ", ": "),
+                                               sort_keys=True) + "\n").encode("utf-8"))
 
 
 if __name__ == "__main__":

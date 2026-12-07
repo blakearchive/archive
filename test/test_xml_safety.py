@@ -107,16 +107,30 @@ class ExternalEntityTests(TemporaryFolderTestCase):
         tree = etree.parse(path, etree.XMLParser(resolve_entities=True, no_network=True))
         self.assertIn(SECRET, etree.tostring(tree, encoding="unicode"))
 
+    # libxml2 2.9 (under lxml 4.9.1 on the servers) refuses this document itself: it does not load the parameter
+    # entity, so "inner" is undeclared, which that version reports as a syntax error. libxml2 2.14 passes the
+    # reference on and parse_editors_xml refuses it. Either way the import stops and the file is not read.
+    OLD_LIBXML2_REFUSES_ITSELF = {"parameter_entity.xml"}
+
     def test_external_entities_raise_and_never_yield_the_file(self):
         for name, text in self.attack_documents().items():
             path = self.write(name, text)
             with self.subTest(name=name):
-                with self.assertRaises(xml_safety.UnexpandedEntityError) as caught:
+                refusals = (xml_safety.UnexpandedEntityError,)
+                if name in self.OLD_LIBXML2_REFUSES_ITSELF:
+                    refusals += (etree.XMLSyntaxError,)
+                with self.assertRaises(refusals) as caught:
                     xml_safety.parse_editors_xml(path)
-                self.assertIn(path, str(caught.exception))
+                if isinstance(caught.exception, xml_safety.UnexpandedEntityError):
+                    self.assertIn(path, str(caught.exception))
                 self.assertNotIn(SECRET, str(caught.exception))
-                tree = etree.parse(path, xml_safety.safe_parser())
-                self.assertNotIn(SECRET, etree.tostring(tree, encoding="unicode"))
+                try:
+                    tree = etree.parse(path, xml_safety.safe_parser())
+                except etree.XMLSyntaxError as error:
+                    self.assertIn(name, self.OLD_LIBXML2_REFUSES_ITSELF)
+                    self.assertNotIn(SECRET, str(error))
+                else:
+                    self.assertNotIn(SECRET, etree.tostring(tree, encoding="unicode"))
 
     def test_a_file_object_is_named_in_the_error(self):
         path = self.write("absolute.xml", self.attack_documents()["absolute.xml"])
