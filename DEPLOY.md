@@ -550,12 +550,14 @@ Run on the test server unless a development machine is named:
 - A build with a deliberate error, on a development machine: it ended with
   an error status and left the old `bundle.js` untouched.
 - The deploy steps 1 to 4, including the checksum of the file as served, on
-  7 December 2026 with no new commit waiting (the merge had nothing to do).
+  7 December 2026: once with no new commit waiting, and once with a new
+  commit that changed only text files.
 - Going back and returning, on a development machine between two commits
   with different bundles: the older commit gave its own bundle, and
-  returning gave the first checksum again. On the test server between two
-  commits with the same site code, returning with `git switch <branch>` and
-  `git merge --ff-only`.
+  returning gave the first checksum again.
+- "To an earlier commit" and "Returning to the branch" as written, on the
+  test server, between commits with the same site code and with a new
+  commit arriving on the way back.
 - The server tests in a separate copy: 77 tests, `OK`.
 - `touch` on `wsgi.py`, once, on 7 December 2026: the new Python code
   answered afterwards. The `ps` line, separately.
@@ -568,15 +570,13 @@ Run on the test server unless a development machine is named:
 
 Not run:
 
-- The deploy steps with a new commit arriving, and "Returning to the branch"
-  with `git fetch origin <branch>:<branch>`.
 - The restart as three lines in a row (`touch`, `curl`, `ps`).
 - Putting a database copy back with `pg_restore`.
 - The `psql` count of the home page's rows.
 - `git pull` in the data folder, and going back to an earlier data commit.
-- Anything with pip since the environment was first made: the trial
-  environment, `pip freeze`, installing after a change of
-  `requirements.txt`, and going back to earlier packages.
+- Installing with pip since the environment was first made: the trial
+  environment, installing after a change of `requirements.txt`, and going
+  back to earlier packages.
 - Going back across a commit that changes Python files, packages or
   settings.
 - Tags.
