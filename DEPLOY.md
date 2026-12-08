@@ -117,7 +117,10 @@ server built the same thing:
 ### The packages and their versions
 
 `package-lock.json` fixes the version of every package, about 800 in all,
-and `npm ci` installs exactly those. `package.json` names an exact version
+and `npm ci` installs exactly those versions. It leaves out the optional
+packages that are made for other systems or do not build on the machine:
+117 on the test server in December 2026, where npm reported
+`added 678 packages`. `package.json` names an exact version
 of each package the project asks for itself, so that a refresh of the lock
 file cannot move those. The packages they bring with them can still move
 when the lock file is refreshed: by `npm update`, by `npm audit fix`, or
@@ -198,8 +201,16 @@ styles are live from this moment.
     npm run build
 
 `npm ci` took about half a minute on the test server and does not touch the
-files the site is serving. The build took about a minute there and must end
-with `compiled successfully`.
+files the site is serving. It may print `npm warn deprecated` lines, and its
+last lines count `vulnerabilities` (known security problems in the
+packages) and suggest `npm audit fix` and `npm audit fix --force`. All of
+that is expected, and none of it stops the install or the build. Run
+neither command on a server: they change the lock file and the packages,
+and the checkout then no longer matches the commit. To act on them, change
+versions on a development machine (see "The packages and their versions").
+
+The build took about a minute on the test server and must end with
+`compiled successfully`.
 
 If the build fails, the site now has the new pages and the old application.
 Do not leave it like that: repair it within minutes, or go back at once (see
@@ -604,7 +615,10 @@ Run on the test server unless a development machine is named:
 - The server tests in a separate copy: 77 tests, `OK`.
 - `touch` on `wsgi.py`, once, on 7 December 2026: the new Python code
   answered afterwards. The `ps` line, separately.
-- `npm ci` on the test server, last on 4 December 2026.
+- `npm ci` on the test server, last on 7 December 2026, after the versions
+  in `package.json` were made exact. It took 28 seconds and left the
+  checkout unchanged. Each installed package then had the version the lock
+  file names, and the build gave the same bundle as before.
 - The exact versions in `package.json`, on a development machine on
   7 December 2026. In a copy of the two files, with `--offline` and
   `--package-lock-only` or `--dry-run`, so that nothing was installed or
@@ -637,7 +651,8 @@ Not run:
   settings.
 - Changing a package's version for real with
   `npm install <name>@<version>`, `npm update` and `npm audit fix`.
-- `npm ci` itself since the versions were made exact (only its dry run).
+- `npm ci` on a development machine since the versions were made exact
+  (only its dry run).
 - A build with a Node version other than 18.20 and 22.17.
 - Tags.
 - Anything on the public site's server.
