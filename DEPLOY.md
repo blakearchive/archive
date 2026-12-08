@@ -66,8 +66,9 @@ Three things follow from this:
 ## What you need
 
 - **Node.js and npm.** The site was built with Node 18.20 (test server) and
-  Node 22.17 (a development machine). From the same commit and the same
-  `package-lock.json` both give the same `bundle.js`, byte for byte.
+  Node 22.17 (a development machine), and on GitHub's machines with Node
+  18.20, 22.23 and 24.22. From the same commit and the same
+  `package-lock.json` all of them give the same `bundle.js`, byte for byte.
   `package.json` names, under `engines`, the Node versions that the build
   and unit-test tools say they accept (the browser checks need Node 22 or
   later). With another version `npm ci` prints a warning with the word
@@ -94,7 +95,7 @@ Three things follow from this:
   npm 12 and later leave those scripts out by themselves unless
   `package.json` allows them (npm's command for that is
   `npm install-scripts approve`), so expect the same failure there. That
-  was not tried: the project was installed with npm 10 only.
+  was not tried: the project was installed with npm 10 and npm 11 only.
 - `npm run build` makes the bundle the servers use (minified). `npm run
   build-dev` makes a readable one for debugging, and `npm run build-watch`
   rebuilds it after each change. Neither of those two belongs on a server.
@@ -175,12 +176,14 @@ maintainer approves its run.
   with a report of how many tests ran.
 
 On GitHub a green tick or a red cross then stands beside the commit, and
-the "Actions" tab lists all runs. Open a run to see which step failed and
-what it printed. The three checksums and the number of server tests are on
-the run's page under "Annotations". The checksums should be equal, and
-equal to the one from your machine and from a server (see "Deploying to a
-server", step 4). To run the checks again without a new commit, press
-"Re-run all jobs" or "Re-run failed jobs" on the run's page.
+the "Actions" tab lists all runs. Open a run to see which step failed. The
+page shows what the step printed only after you sign in to GitHub. The
+three checksums and the number of server tests are on the run's page under
+"Annotations", for everybody. The checksums should be equal, and equal to
+the one from your machine and from a server (see "Deploying to a server",
+step 4). To run the checks again without a new commit, press "Re-run all
+jobs" or "Re-run failed jobs" on the run's page. That needs a sign-in with
+the right to push to the repository.
 
 What the checks do not do:
 
@@ -654,7 +657,7 @@ centrally, and a change made by hand is overwritten.
 | A blank page, and `bundle.js` is missing | the first build in a new checkout failed, or the build folder was removed | `ls -l blakearchive/static/build/`, then `npm run build` and read its last lines |
 | A blank page, and `bundle.js` is there | the new application fails in the browser | open the browser's console to see the error, then go back to the last good commit (see "Going back") |
 | `npm ci` stops with `ERESOLVE` | `.npmrc` is missing or was overridden | run `npm ci` in the repository folder, without options |
-| `npm ci` prints `EBADENGINE` | the Node version is not one the tools say they accept | compare `node --version` with `engines` in `package.json`. The install goes on. Builds were tried only with Node 18.20 and 22.17 |
+| `npm ci` prints `EBADENGINE` | the Node version is not one the tools say they accept | compare `node --version` with `engines` in `package.json`. The install goes on. Builds were tried with Node 18.20, 22.17, 22.23 and 24.22 |
 | The build fails | an error in the code, or packages that do not match the lock file | the old `bundle.js` is still being served, with the new pages. Read the error, run `npm ci`, build again, or go back |
 | The bundle's checksum differs from your machine's or GitHub's | a different commit, changes that were not committed, or different packages | `git log --oneline -1`, `git status --short` and `npm ci` on both sides, then build again |
 | The old site still shows in a browser | the tab was open before the deploy | reload the page |
@@ -703,6 +706,15 @@ Run on the test server unless a development machine is named:
   and the type check passed.
 - The Node versions under `engines`, against what each package in the lock
   file says it accepts.
+- The checks on GitHub, first on 7 December 2026: all four jobs passed, in
+  under two minutes. Node 18.20.8 with npm 10.8.2, Node 22.23.5 with npm
+  10.9.9 and Node 24.22.3 with npm 11.19.1 each built the same bundle as
+  the development machine and the test server. The server tests ran with
+  Python 3.9.25 and packages installed fresh from `requirements.txt`: 77
+  tests. Without a sign-in the run's page showed the four reports under
+  "Annotations", and asked for a sign-in before showing what the steps
+  printed.
+- The listing of an action's versions with `git ls-remote`, as written.
 - The database copy with `pg_dump` (November 2026), and reading and listing
   it with `pg_restore -f /dev/null` and `pg_restore -l` (December).
 - The three importers in the order given, once, in November 2026. The check
@@ -724,6 +736,8 @@ Not run:
   `npm install <name>@<version>`, `npm update` and `npm audit fix`.
 - `npm ci` on a development machine since the versions were made exact
   (only its dry run).
-- A build with a Node version other than 18.20 and 22.17.
+- Installing with npm 12 or later.
+- On GitHub: a run for a pull request or for a tag, a run that fails, and
+  running a run again.
 - Tags.
 - Anything on the public site's server.
