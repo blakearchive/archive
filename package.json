@@ -21,7 +21,13 @@
     "build-watch": "webpack --watch --mode development",
     "test": "jest",
     "test:watch": "jest --watch",
-    "test:coverage": "jest --coverage"
+    "test:coverage": "jest --coverage",
+    "browser:server": "node test/browser/server.js",
+    "browser:check": "node test/browser/run.js",
+    "browser:a11y": "node test/browser/run.js --only a11y",
+    "browser:titles": "node test/browser/run.js --only titles",
+    "browser:shots": "node test/browser/run.js --only shots",
+    "browser:compare": "node test/browser/suites/shots/compare.js"
   },
   "dependencies": {
     "@angular/common": "^17.0.0",

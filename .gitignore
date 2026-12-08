@@ -14,3 +14,6 @@ blakearchive/static/build/
 # Stray runtime logs
 flask_output.log
 *.log
+
+# Browser checks: saved answers, results, pictures, locks (see test/browser/README.md)
+test/browser/.work/

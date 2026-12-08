@@ -1,0 +1,4 @@
+{
+  "about": "Rectangles (window pixels, x0,y0,x1,y1 inclusive) that compare.js does not compare, per <screen>-<width>, each with the reason. Only for what varies between two runs of the same build and could not be made still.",
+  "masks": {}
+}
