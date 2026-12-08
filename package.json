@@ -2,18 +2,18 @@
   "name": "BlakeArchive",
   "version": "0.1.0",
   "devDependencies": {
-    "@angular/compiler-cli": "^17.0.0",
+    "@angular/compiler-cli": "17.3.12",
     "@babel/core": "7.23.9",
     "@ngtools/webpack": "17.3.17",
-    "@types/jest": "^30.0.0",
-    "babel-loader": "^8.3.0",
-    "fabric": "^1.7.22",
-    "jest": "^30.0.5",
-    "jest-preset-angular": "^14.1.0",
-    "markdown-it": "^8.4.2",
-    "typescript": "^5.2.0",
-    "webpack": "^5.89.0",
-    "webpack-cli": "^5.1.4"
+    "@types/jest": "30.0.0",
+    "babel-loader": "8.4.1",
+    "fabric": "1.7.22",
+    "jest": "30.0.5",
+    "jest-preset-angular": "14.1.0",
+    "markdown-it": "8.4.2",
+    "typescript": "5.4.5",
+    "webpack": "5.101.3",
+    "webpack-cli": "5.1.4"
   },
   "scripts": {
     "build": "webpack",
@@ -30,18 +30,21 @@
     "browser:compare": "node test/browser/suites/shots/compare.js"
   },
   "dependencies": {
-    "@angular/common": "^17.0.0",
-    "@angular/compiler": "^17.0.0",
-    "@angular/core": "^17.0.0",
-    "@angular/forms": "^17.0.0",
-    "@angular/platform-browser": "^17.0.0",
-    "@angular/platform-browser-dynamic": "^17.0.0",
-    "@angular/router": "^17.3.12",
-    "dexie": "^1.5.1",
-    "fabric": "^1.7.22",
-    "openseadragon": "^2.4.2",
-    "rxjs": "^7.8.0",
-    "tslib": "^2.3.0",
-    "zone.js": "^0.14.0"
+    "@angular/common": "17.3.12",
+    "@angular/compiler": "17.3.12",
+    "@angular/core": "17.3.12",
+    "@angular/forms": "17.3.12",
+    "@angular/platform-browser": "17.3.12",
+    "@angular/platform-browser-dynamic": "17.3.12",
+    "@angular/router": "17.3.12",
+    "dexie": "1.5.1",
+    "fabric": "1.7.22",
+    "openseadragon": "2.4.2",
+    "rxjs": "7.8.2",
+    "tslib": "2.8.1",
+    "zone.js": "0.14.10"
+  },
+  "engines": {
+    "node": "^18.14.0 || ^20.9.0 || ^22.0.0 || >=24.0.0"
   }
 }

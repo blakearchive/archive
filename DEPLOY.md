@@ -68,6 +68,11 @@ Three things follow from this:
 - **Node.js and npm.** The site was built with Node 18.20 (test server) and
   Node 22.17 (a development machine). From the same commit and the same
   `package-lock.json` both give the same `bundle.js`, byte for byte.
+  `package.json` names, under `engines`, the Node versions that the build
+  and unit-test tools say they accept (the browser checks need Node 22 or
+  later). With another version `npm ci` prints a warning with the word
+  `EBADENGINE` and goes on. It stops only if npm's `engine-strict` setting
+  is on.
 - **Python 3.9** with the packages in `requirements.txt`, in a virtual
   environment. On a server this is `$APP`, and mod_wsgi must be built for the
   same Python version.
@@ -108,6 +113,41 @@ server built the same thing:
 
     shasum -a 256 blakearchive/static/build/bundle.js     # macOS
     sha256sum blakearchive/static/build/bundle.js         # Linux
+
+### The packages and their versions
+
+`package-lock.json` fixes the version of every package, about 800 in all,
+and `npm ci` installs exactly those. `package.json` names an exact version
+of each package the project asks for itself, so that a refresh of the lock
+file cannot move those. The packages they bring with them can still move
+when the lock file is refreshed: by `npm update`, by `npm audit fix`, or
+when the file is deleted. Treat such a refresh like a change of version.
+
+To change a version, on a development machine:
+
+    npm install <name>@<version>
+    npm run build
+    npm test
+    npx tsc -p tsconfig.app.json --noEmit
+
+`npm install` rewrites both files. Commit them together. Always give the
+version: `<name>` alone, or `<name>@latest`, takes the newest one there is.
+`.npmrc` makes npm write the version exactly (`save-exact`). Without that
+setting npm writes a `^` in front of it, and a later refresh of the lock
+file may then pick a newer version.
+
+Two limits, while the project uses Angular 17:
+
+- TypeScript has to stay at 5.2, 5.3 or 5.4. `@angular/compiler-cli` and
+  `@ngtools/webpack` both say so (`>=5.2 <5.5`).
+- The `@angular/...` packages ask for each other at one and the same
+  version, so change them together. `@ngtools/webpack` has a version number
+  of its own and accepts any `@angular/compiler-cli` 17.
+
+npm does not check these limits in this project: `.npmrc` turns that check
+off (`legacy-peer-deps`, which another package needs). `npm install
+typescript@latest` goes through without a word. Compare the version with
+the limits yourself.
 
 ## Deploying to a server
 
@@ -253,7 +293,9 @@ new packages into the site's environment and let pip check them:
 
 `pip check` must print `No broken requirements found.` The first line is
 for going back. (`Pipfile`, `Pipfile.lock` and `setup.py` also list packages
-and do not all agree. The test server was set up from `requirements.txt`.)
+and do not all agree. The test server was set up from `requirements.txt`,
+which names the same exact versions that `pip freeze` lists there: compared
+on 7 December 2026.)
 
 **4. Restart** with the three lines under "What restarts it". Then open the
 site and try what the change was about.
@@ -530,6 +572,7 @@ centrally, and a change made by hand is overwritten.
 | A blank page, and `bundle.js` is missing | the first build in a new checkout failed, or the build folder was removed | `ls -l blakearchive/static/build/`, then `npm run build` and read its last lines |
 | A blank page, and `bundle.js` is there | the new application fails in the browser | open the browser's console to see the error, then go back to the last good commit (see "Going back") |
 | `npm ci` stops with `ERESOLVE` | `.npmrc` is missing or was overridden | run `npm ci` in the repository folder, without options |
+| `npm ci` prints `EBADENGINE` | the Node version is not one the tools say they accept | compare `node --version` with `engines` in `package.json`. The install goes on. Builds were tried only with Node 18.20 and 22.17 |
 | The build fails | an error in the code, or packages that do not match the lock file | the old `bundle.js` is still being served, with the new pages. Read the error, run `npm ci`, build again, or go back |
 | The bundle's checksum differs from your machine's | a different commit, changes that were not committed, or different packages | `git log --oneline -1`, `git status --short` and `npm ci` on both sides, then build again |
 | The old site still shows in a browser | the tab was open before the deploy | reload the page |
@@ -562,6 +605,19 @@ Run on the test server unless a development machine is named:
 - `touch` on `wsgi.py`, once, on 7 December 2026: the new Python code
   answered afterwards. The `ps` line, separately.
 - `npm ci` on the test server, last on 4 December 2026.
+- The exact versions in `package.json`, on a development machine on
+  7 December 2026. In a copy of the two files, with `--offline` and
+  `--package-lock-only` or `--dry-run`, so that nothing was installed or
+  downloaded: npm's own rewrite of the lock file left it as it was;
+  `npm ci` accepted the two files, and refused them when `package.json`
+  named a version the lock file does not hold; a made-up Node range gave
+  the `EBADENGINE` warning, and stopped `npm ci` with `engine-strict`; with
+  `save-exact`, `npm install rxjs` wrote the version without a `^`;
+  `npm install typescript@latest` went through unchecked. In the
+  repository: the build gave the same bundle as before, and the unit tests
+  and the type check passed.
+- The Node versions under `engines`, against what each package in the lock
+  file says it accepts.
 - The database copy with `pg_dump` (November 2026), and reading and listing
   it with `pg_restore -f /dev/null` and `pg_restore -l` (December).
 - The three importers in the order given, once, in November 2026. The check
@@ -579,5 +635,9 @@ Not run:
   back to earlier packages.
 - Going back across a commit that changes Python files, packages or
   settings.
+- Changing a package's version for real with
+  `npm install <name>@<version>`, `npm update` and `npm audit fix`.
+- `npm ci` itself since the versions were made exact (only its dry run).
+- A build with a Node version other than 18.20 and 22.17.
 - Tags.
 - Anything on the public site's server.
