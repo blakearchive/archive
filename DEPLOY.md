@@ -659,6 +659,7 @@ centrally, and a change made by hand is overwritten.
 | `npm ci` stops with `ERESOLVE` | `.npmrc` is missing or was overridden | run `npm ci` in the repository folder, without options |
 | `npm ci` prints `EBADENGINE` | the Node version is not one the tools say they accept | compare `node --version` with `engines` in `package.json`. The install goes on. Builds were tried with Node 18.20, 22.17, 22.23 and 24.22 |
 | The build fails | an error in the code, or packages that do not match the lock file | the old `bundle.js` is still being served, with the new pages. Read the error, run `npm ci`, build again, or go back |
+| The connection to the server breaks during a deploy | the network, or a VPN that dropped | log in again. `git log --oneline -1` shows whether step 2 was done. Then do step 3 and step 4 again: a build can be repeated any number of times |
 | The bundle's checksum differs from your machine's or GitHub's | a different commit, changes that were not committed, or different packages | `git log --oneline -1`, `git status --short` and `npm ci` on both sides, then build again |
 | The old site still shows in a browser | the tab was open before the deploy | reload the page |
 | A Python change does not show | the mod_wsgi process has not restarted | the three lines under "What restarts it" |
@@ -715,6 +716,9 @@ Run on the test server unless a development machine is named:
   "Annotations", and asked for a sign-in before showing what the steps
   printed.
 - The listing of an action's versions with `git ls-remote`, as written.
+- A connection that broke during the build, on 8 December 2026. After
+  logging in again the checkout was at the new commit and clean, and no
+  build was running. Building again and step 4 gave the same checksum.
 - The database copy with `pg_dump` (November 2026), and reading and listing
   it with `pg_restore -f /dev/null` and `pg_restore -l` (December).
 - The three importers in the order given, once, in November 2026. The check
