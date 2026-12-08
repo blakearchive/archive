@@ -1,5 +1,13 @@
 # Blake Archive
 
+How to build the browser application, put a new version on a server, import
+the data and go back to an earlier version is described in
+[DEPLOY.md](DEPLOY.md). The checks that load the site in a real browser are
+described in [test/browser/README.md](test/browser/README.md). Parts of the
+setup steps below are older than the present code (for example the Python
+version and the order of the importers); where they differ, DEPLOY.md is the
+newer one.
+
 ## Requirements
 
 ### Postgres == 14.x
@@ -41,7 +49,13 @@ On Unix:
 ```python --version```
 
 ### Node.js
-
+Node.js with npm. The browser application is built with it (the site was
+built with Node 18.20 and Node 22.17):
+```bash
+npm ci
+npm run build
+```
+See [DEPLOY.md](DEPLOY.md) for the tests and for what the build makes.
 
 ## Local Development Setup (works with Mac/Unix)
 
