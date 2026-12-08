@@ -1,0 +1,74 @@
+# GitHub runs this file after every push to a branch that contains it, and
+# for pull requests into such a branch, on a fresh machine of its own. It
+# runs the checks that DEPLOY.md lists under "Building and testing on your
+# own machine", plus the server tests. DEPLOY.md, "The checks that run on
+# GitHub", says where to see the results and how to renew the versions named
+# here.
+
+name: Checks
+
+on:
+  push:
+  pull_request:
+
+# The checks only read the repository.
+permissions:
+  contents: read
+
+jobs:
+  browser-side:
+    name: Build and unit tests (Node ${{ matrix.node }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      # A failure with one Node version does not stop the other two.
+      fail-fast: false
+      matrix:
+        # 18 is the version on the test server. 22 and 24 stand for the
+        # newest release of each that GitHub's machine holds.
+        node: [18, 22, 24]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+          # No cache: every run downloads the packages again.
+          package-manager-cache: false
+      - name: Install the packages
+        run: npm ci
+      - name: Type check
+        run: npx tsc -p tsconfig.app.json --noEmit
+      - name: Unit tests
+        run: npm test
+      - name: Build
+        run: npm run build
+      - name: Report the checksum of bundle.js
+        # The line shows on the run's page under "Annotations".
+        run: |
+          sum=$(sha256sum blakearchive/static/build/bundle.js | cut -d' ' -f1)
+          echo "::notice title=bundle.js built with Node $(node --version) and npm $(npm --version)::sha256 $sum"
+
+  server-side:
+    name: Server tests (Python 3.9)
+    # GitHub offers Python 3.9 for Ubuntu 22.04 and 24.04 only.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.9'
+      - name: Install the packages
+        run: python -m pip install -r requirements.txt
+      - name: Make a settings file from the example
+        run: cp blakearchive/config.py.example blakearchive/config.py
+      - name: Server tests
+        # "tee" keeps a copy of what the tests print. The last line puts the
+        # number of tests that ran on the run's page under "Annotations".
+        run: |
+          python -m unittest discover -s test -t . 2>&1 | tee server-tests.log
+          echo "::notice title=Server tests with $(python --version)::$(grep -E '^Ran [0-9]+ test' server-tests.log)"

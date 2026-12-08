@@ -91,6 +91,10 @@ Three things follow from this:
   change the lock file.
 - Run `npm ci` without extra options. `.npmrc` already sets the one this
   project needs. With `--ignore-scripts` the unit tests fail afterwards.
+  npm 12 and later leave those scripts out by themselves unless
+  `package.json` allows them (npm's command for that is
+  `npm install-scripts approve`), so expect the same failure there. That
+  was not tried: the project was installed with npm 10 only.
 - `npm run build` makes the bundle the servers use (minified). `npm run
   build-dev` makes a readable one for debugging, and `npm run build-watch`
   rebuilds it after each change. Neither of those two belongs on a server.
@@ -105,8 +109,9 @@ and lxml. Run them from the repository folder:
     python3 -m unittest test.test_source_checks test.test_solr_query test.test_xml_safety
 
 The other two need Flask and the site's other packages (see "The Python
-side"). The checks that load the built site in a real browser are described
-in [test/browser/README.md](test/browser/README.md).
+side"). The checks on GitHub run all five (see "The checks that run on
+GitHub"). The checks that load the built site in a real browser are
+described in [test/browser/README.md](test/browser/README.md).
 
 Note the checksum of the bundle you tested. It is the simplest check that a
 server built the same thing:
@@ -152,10 +157,74 @@ off (`legacy-peer-deps`, which another package needs). `npm install
 typescript@latest` goes through without a word. Compare the version with
 the limits yourself.
 
+## The checks that run on GitHub
+
+After every push to a branch that contains `.github/workflows/checks.yml`,
+and for pull requests into such a branch, GitHub runs the checks in that
+file on a fresh machine of its own. At present the development branch and
+branches made from it contain the file. `master` does not, so nothing is
+checked there. Pushing a tag such as `test-2026-12-08` starts a run as
+well, if the tagged commit contains the file. A pull request from somebody
+new to the repository waits, by GitHub's default setting, until a
+maintainer approves its run.
+
+- With Node 18, with Node 22 and with Node 24: `npm ci`, the type check, the
+  unit tests and the build. The last step reports the checksum of the built
+  `bundle.js`, with the exact Node and npm versions.
+- With Python 3.9: `pip install -r requirements.txt` and the server tests,
+  with a report of how many tests ran.
+
+On GitHub a green tick or a red cross then stands beside the commit, and
+the "Actions" tab lists all runs. Open a run to see which step failed and
+what it printed. The three checksums and the number of server tests are on
+the run's page under "Annotations". The checksums should be equal, and
+equal to the one from your machine and from a server (see "Deploying to a
+server", step 4). To run the checks again without a new commit, press
+"Re-run all jobs" or "Re-run failed jobs" on the run's page.
+
+What the checks do not do:
+
+- They stop nothing. A commit with a red cross can still be deployed, so
+  look before you deploy.
+- They do not load the site in a real browser. Those checks need saved
+  answers that are not in the repository (see
+  [test/browser/README.md](test/browser/README.md)).
+- They use no database, no search index and no data.
+
+GitHub can send a mail about a finished or a failed run to the person who
+started it (who pushed). Each person sets this on github.com under
+Settings, Notifications, "Actions".
+
+The file names the system the checks run on (`ubuntu-24.04`), the Node and
+Python versions, and three ready-made steps from GitHub, called actions
+(`actions/checkout`, `actions/setup-node`, `actions/setup-python`), each
+fixed to one commit with its version beside it. GitHub retires old systems
+and old versions of its actions after some years. A run then prints a
+warning, and later fails before any check starts. To renew an action, list
+its versions, newest first:
+
+    git ls-remote --tags --sort=-v:refname https://github.com/actions/checkout.git
+
+Take the first line with a full number of the form `vX.Y.Z` (not `v7`
+alone, not one with `-beta`). If a line with the same name and `^{}` at its
+end stands beside it, that line's id is the commit: use that one. Otherwise
+use the id on the line itself. Put the id after the `@` and the version in
+the comment. Before moving to a new major version (from v7 to v8), read
+"What's new" at the top of the action's page on github.com (for example
+github.com/actions/checkout).
+
+The server tests run on `ubuntu-24.04` because GitHub has Python 3.9 for no
+newer system. When GitHub retires `ubuntu-24.04` (it announces this months
+ahead on github.com/actions/runner-images, then makes runs fail for a few
+hours at a time), the server tests can no longer run on GitHub until the
+site moves to a newer Python. The Node checks can then move to a newer
+system by changing `runs-on`.
+
 ## Deploying to a server
 
 Before you start: the commit is pushed to `<branch>`, the tests pass on your
-machine, and you know the bundle's checksum.
+machine or the checks on GitHub are green for it, and you know the bundle's
+checksum. GitHub's run reports it too.
 
 **1. Look at what will arrive.**
 
@@ -221,11 +290,11 @@ Do not leave it like that: repair it within minutes, or go back at once (see
     sha256sum blakearchive/static/build/bundle.js
     curl -s <site>/static/build/bundle.js | sha256sum
 
-Both must give the checksum from your machine. The second line is what
-visitors get. It has to be run from an address the site accepts, and the
-server itself is one. Then open the site: the home page, a work, a copy, a
-search. Reload a tab that was already open, so that it loads the new
-application.
+Both must give the checksum from your machine, or the one GitHub's run
+reports for the server's Node version. The second line is what visitors
+get. It has to be run from an address the site accepts, and the server
+itself is one. Then open the site: the home page, a work, a copy, a search.
+Reload a tab that was already open, so that it loads the new application.
 
 If the checksum differs, the two sides built different code or different
 packages. Compare `git log --oneline -1` and `git status --short` on both,
@@ -279,9 +348,10 @@ The last line of the tests' output must be `OK`. If `mkdir` says the folder
 exists, an earlier check was left behind: remove it with the last line and
 start again.
 
-The tests run with the packages that are installed now. If the commit also
-changes `requirements.txt`, try the new packages first, in an environment of
-their own, before the `rm` line:
+The checks on GitHub run the same tests with packages installed fresh from
+`requirements.txt`. Here they run with the packages the server has now. If
+the commit also changes `requirements.txt`, try the new packages first, in
+an environment of their own, before the `rm` line:
 
     python3.9 -m venv ~/blake-check-env
     ~/blake-check-env/bin/pip install -r ~/blake-check/requirements.txt
@@ -580,12 +650,13 @@ centrally, and a change made by hand is overwritten.
 
 | What you see | Likely cause | What to do |
 | --- | --- | --- |
+| A red cross beside a commit on GitHub | a check failed for that commit | open the run in the "Actions" tab and read the failed step. If only one Node version failed, compare it with the version on the server. If it looks like chance (a download that broke off, a time limit in a test), press "Re-run failed jobs": a second failure is real. Do not deploy until it is understood |
 | A blank page, and `bundle.js` is missing | the first build in a new checkout failed, or the build folder was removed | `ls -l blakearchive/static/build/`, then `npm run build` and read its last lines |
 | A blank page, and `bundle.js` is there | the new application fails in the browser | open the browser's console to see the error, then go back to the last good commit (see "Going back") |
 | `npm ci` stops with `ERESOLVE` | `.npmrc` is missing or was overridden | run `npm ci` in the repository folder, without options |
 | `npm ci` prints `EBADENGINE` | the Node version is not one the tools say they accept | compare `node --version` with `engines` in `package.json`. The install goes on. Builds were tried only with Node 18.20 and 22.17 |
 | The build fails | an error in the code, or packages that do not match the lock file | the old `bundle.js` is still being served, with the new pages. Read the error, run `npm ci`, build again, or go back |
-| The bundle's checksum differs from your machine's | a different commit, changes that were not committed, or different packages | `git log --oneline -1`, `git status --short` and `npm ci` on both sides, then build again |
+| The bundle's checksum differs from your machine's or GitHub's | a different commit, changes that were not committed, or different packages | `git log --oneline -1`, `git status --short` and `npm ci` on both sides, then build again |
 | The old site still shows in a browser | the tab was open before the deploy | reload the page |
 | A Python change does not show | the mod_wsgi process has not restarted | the three lines under "What restarts it" |
 | The site shows no works | an import is running, or it failed after the tables were removed | wait for the import. If it failed, see "Going back", "The data" |

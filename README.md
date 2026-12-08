@@ -2,7 +2,9 @@
 
 How to build the browser application, put a new version on a server, import
 the data and go back to an earlier version is described in
-[DEPLOY.md](DEPLOY.md). The checks that load the site in a real browser are
+[DEPLOY.md](DEPLOY.md). GitHub checks every push to this branch by itself:
+the type check, the unit tests, the build and the server tests (DEPLOY.md
+says where to look). The checks that load the site in a real browser are
 described in [test/browser/README.md](test/browser/README.md). Parts of the
 setup steps below are older than the present code (for example the Python
 version and the order of the importers); where they differ, DEPLOY.md is the

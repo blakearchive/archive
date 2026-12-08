@@ -210,8 +210,9 @@ describe('HighlightPipe', () => {
     expect(hl("Thel's Motto", '"\'"')).toBe('Thel' + mark("'") + 's Motto');
   });
 
-  it('finishes in under 50 ms on 2,000 characters for the phrases that froze the tab', () => {
+  it('finishes within a second on 2,000 characters for the phrases that froze the tab', () => {
     // Patterns in quotes, or after a blank, that go back over the text without end (findings CF-1 and PR-3).
+    // The limit is wide on purpose: a pause on a shared test machine must not fail the test, a call of seconds must.
     const freezing = ['tyger "(\\w+\\s?)+#"', '"(\\w+\\s?)+$$"', ' (\\w+\\s?)+#', '"(.*.*)*#"', ' (([A-Za-z]+\\s*)+)+%',
       '"((a|b|c|d|e|f|g|h|i|j|k|l|m|n|o|p|q|r|s|t|u|v|w|x|y|z|\\s)+)+#"'];
     [undefined, textMatches].forEach(tab => {
@@ -219,7 +220,7 @@ describe('HighlightPipe', () => {
       freezing.forEach(phrase => {
         const start = Date.now();
         const result = hl(text2000, phrase);
-        expect([phrase, Date.now() - start < 50]).toEqual([phrase, true]);
+        expect([phrase, Date.now() - start < 1000]).toEqual([phrase, true]);
         // The pattern characters are not in the text, so only plain words can be marked.
         expect(result.replace(/<span class="highlighted(Match)?">|<\/span>/g, '')).toBe(text2000);
       });
@@ -232,7 +233,7 @@ describe('HighlightPipe', () => {
     ['tyger ' + 'span '.repeat(12), 'tyger ' + 'class '.repeat(14), 'TYGER SPAN SPAN SPAN SPAN', 'tyger sp spa cl cla hig highl s c'].forEach(phrase => {
       const start = Date.now();
       expect(hl(text2000, phrase)).toBe(text2000.replace(/Tyger/g, mark('Tyger')));
-      expect([phrase, Date.now() - start < 50]).toEqual([phrase, true]);
+      expect([phrase, Date.now() - start < 1000]).toEqual([phrase, true]);
     });
 
     // A word that is in the phrase several times is marked inside its own mark: 33 characters more each time,
